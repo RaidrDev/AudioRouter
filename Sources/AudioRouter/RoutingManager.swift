@@ -360,7 +360,10 @@ final class RoutingManager: ObservableObject {
 
     /// macOS already plays every app on the default output. A route is only needed to change its volume.
     private func follow(_ defaultDevice: OutputDevice?, gain: Float) -> Target {
-        guard gain != 1, let defaultDevice else { return .leave }
+        guard gain != 1 else { return .leave }
+        // For an instant after the default device is unplugged there's no default. Letting go of
+        // the app then would play it at full volume on whatever macOS picks next.
+        guard let defaultDevice else { return .silence }
         return .play(defaultDevice, gain: gain)
     }
 

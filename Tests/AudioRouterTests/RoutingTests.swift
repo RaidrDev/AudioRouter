@@ -323,6 +323,20 @@ final class RoutingTests: XCTestCase {
         XCTAssertEqual(live.map(\.gain), [0.4], "remembered")
     }
 
+    func testUnpluggingTheDefaultOutputNeverPlaysAtFullVolume() {
+        save(AppPreference(volume: 0.2))
+        processes.add(100, pid: 1, app: "music", playing: true)
+        launch()
+        changeDevices([.speakers, .headphones], defaultUID: "headphones")
+        assertNeverReleased {
+            changeDevices([.speakers], defaultUID: "headphones") // macOS hasn't chosen another one yet.
+            XCTAssertEqual(live.map(\.device), [nil])
+            changeDevices([.speakers], defaultUID: "speakers")
+        }
+        XCTAssertEqual(live.map(\.device), [.speakers])
+        XCTAssertEqual(live[0].gain, 0.2)
+    }
+
     func testDraggingPastFullVolumeDoesNotDropTheRoute() {
         processes.add(100, pid: 1, app: "music", playing: true)
         launch()

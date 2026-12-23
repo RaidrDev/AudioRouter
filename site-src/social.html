@@ -2,11 +2,12 @@
 <meta charset="utf-8">
 <link rel="stylesheet" href="SITE/styles.css">
 <style>
-  body { width: 1200px; height: 630px; overflow: hidden; display: grid; grid-template-columns: 520px 1fr; gap: 56px; align-items: center; padding-left: 64px; background: var(--field); color: white; }
-  h1 { font-size: 76px; margin: 36px 0 28px; }
-  p { font-size: 27px; line-height: 1.4; color: var(--on-field); }
-  .brand { font-size: 27px; } .brand img { width: 52px; height: 52px; border-radius: 12px; }
-  .shot { width: 660px; border-radius: 16px; }
+  body { width: 1200px; height: 630px; overflow: hidden; display: grid; grid-template-columns: 480px 560px; gap: 36px; align-items: center; padding-left: 64px; background: var(--night) url('SITE/assets/desktop.webp') 50% 0 / cover; color: white; }
+  h1 { font-size: 76px; margin: 40px 0 28px; }
+  p { font-size: 27px; line-height: 1.35; }
+  .brand { display: flex; align-items: center; gap: 16px; font-size: 28px; font-weight: 700; }
+  .brand img { width: 60px; height: 60px; }
+  .shot { width: 560px; border-radius: 16px; box-shadow: var(--shadow-night); }
 </style>
 <div><span class="brand"><img src="SITE/assets/icon-256.png" alt="">AudioRouter</span><h1>{{h1}}</h1><p>{{social_text}}</p></div>
 <img class="shot" src="SITE/assets/panel-{{lang}}.webp" alt="">

@@ -183,7 +183,7 @@ struct RouteCheck {
         let delay = await atFirst.waitForSound(timeout: 5)
         try await Task.sleep(for: .milliseconds(300))
         heard = await atFirst.listen()
-        Report.check(heard.left.isTone(1000) && heard.left.peak > 0.3, "with its boost back (\(heard))")
+        Report.check(heard.left.isTone(1000) && abs(heard.left.peak - 0.375) < 0.03, "with its boost back (\(heard))")
         Report.check(delay.map { $0 < 2 } ?? false, "it plays as soon as there's a device (\(delay.map { "\($0) s" } ?? "never"))")
         Report.check(atSecond.peakSinceReset == 0, "without a sound on the default output in between (\(atSecond.peakSinceReset))")
     }

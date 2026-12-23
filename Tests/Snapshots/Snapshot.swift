@@ -110,6 +110,16 @@ struct Scenario {
             Scenario(name: "permission", permission: .notDetermined, preferences: [:]),
             Scenario(name: "denied", permission: .denied),
             Scenario(name: "missing", devices: [speakers, monitor]),
+            Scenario(name: "volume", apps: [("com.apple.Music", true), ("com.apple.Safari", true), ("com.apple.FaceTime", true)], preferences: [
+                "com.apple.Music": AppPreference(deviceUID: "headphones", deviceName: "AirPods Pro", volume: 0.4),
+                "com.apple.Safari": AppPreference(volume: 1.3),
+                "com.apple.FaceTime": AppPreference(deviceUID: "speakers", deviceName: speakers.name, isMuted: true),
+            ]),
+            Scenario(name: "prepared", apps: [("com.apple.Music", true)], preferences: [
+                "com.apple.Music": AppPreference(deviceUID: "headphones", deviceName: "AirPods Pro", volume: 0.65),
+                "com.apple.podcasts": AppPreference(deviceUID: "headphones", deviceName: "AirPods Pro", appName: "Podcasts", volume: 0.8),
+                "com.apple.TV": AppPreference(deviceUID: "monitor", deviceName: "LG HDR 4K", appName: "TV", volume: 1),
+            ]),
             Scenario(name: "missing-boosted", devices: [speakers, monitor], preferences: boosted),
             Scenario(name: "missing-boosted-monitor", devices: [speakers, monitor], preferences: boosted, fallback: .device(uid: "monitor", name: "LG HDR 4K")),
             Scenario(name: "missing-silent", devices: [speakers, monitor], preferences: boosted, fallback: .silence),

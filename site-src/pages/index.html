@@ -1,79 +1,56 @@
 <section class="hero">
   <div class="wrap">
-    <h1>{{h1}}</h1>
-    <div class="hero-side">
+    <div class="pitch">
+      <h1>{{h1}}</h1>
       <p class="lede">{{lede}}</p>
       <a class="btn" href="{{download_url}}">{{icon_download}}{{cta}}</a>
       <p class="facts">{{hero_facts}}</p>
     </div>
-  </div>
-  <div class="wrap" id="{{id_how}}">
-    <div class="bay" role="group" aria-label="{{bay_label}}">
-      <div class="bay-apps">
-      <div class="bay-app music" role="radiogroup" aria-labelledby="bay-music">
-        <p id="bay-music">{{icon_music}}<span>{{node_music}}</span></p>
-        <div>
-        <label title="{{out_speakers}}"><input type="radio" name="music" value="speakers">{{icon_speaker}}<span class="sr">{{out_speakers}}</span></label>
-        <label title="{{out_headphones}}"><input type="radio" name="music" value="headphones" checked>{{icon_headphones}}<span class="sr">{{out_headphones}}</span></label>
-        <label title="{{out_monitor}}"><input type="radio" name="music" value="monitor">{{icon_display}}<span class="sr">{{out_monitor}}</span></label>
-        </div>
-      </div>
-      <div class="bay-app browser" role="radiogroup" aria-labelledby="bay-browser">
-        <p id="bay-browser">{{icon_globe}}<span>{{node_browser}}</span></p>
-        <div>
-        <label title="{{out_speakers}}"><input type="radio" name="browser" value="speakers" checked>{{icon_speaker}}<span class="sr">{{out_speakers}}</span></label>
-        <label title="{{out_headphones}}"><input type="radio" name="browser" value="headphones">{{icon_headphones}}<span class="sr">{{out_headphones}}</span></label>
-        <label title="{{out_monitor}}"><input type="radio" name="browser" value="monitor">{{icon_display}}<span class="sr">{{out_monitor}}</span></label>
-        </div>
-      </div>
-      <div class="bay-app call" role="radiogroup" aria-labelledby="bay-call">
-        <p id="bay-call">{{icon_call}}<span>{{node_call}}</span></p>
-        <div>
-        <label title="{{out_speakers}}"><input type="radio" name="call" value="speakers">{{icon_speaker}}<span class="sr">{{out_speakers}}</span></label>
-        <label title="{{out_headphones}}"><input type="radio" name="call" value="headphones" checked>{{icon_headphones}}<span class="sr">{{out_headphones}}</span></label>
-        <label title="{{out_monitor}}"><input type="radio" name="call" value="monitor">{{icon_display}}<span class="sr">{{out_monitor}}</span></label>
-        </div>
-      </div>
-      </div>
-      <svg class="bay-cables" viewBox="0 0 400 312" preserveAspectRatio="none" aria-hidden="true">
-        <g class="cable music"><path class="edge" d="M29.5,11.6 C135.3,47.5 264.7,34.6 370.5,-5.7"/><path d="M0,0 C120,54 280,36 400,-18"/></g>
-        <g class="cable browser"><path class="edge" d="M29.5,11.9 C135.3,50 264.7,50 370.5,11.9"/><path d="M0,0 C120,54 280,54 400,0"/></g>
-        <g class="cable call"><path class="edge" d="M29.5,12.3 C135.3,52.6 264.7,65.5 370.5,29.6"/><path d="M0,0 C120,54 280,72 400,18"/></g>
-      </svg>
-      <ul class="bay-outs">
-      <li class="bay-out speakers">{{icon_speaker}}<span>{{out_speakers}}</span></li>
-      <li class="bay-out headphones">{{icon_headphones}}<span>{{out_headphones}}</span></li>
-      <li class="bay-out monitor">{{icon_display}}<span>{{out_monitor}}</span></li>
-      </ul>
-    </div>
-    <p class="bay-note">{{bay_note}}</p>
+    <img class="shot" {{panel_image}} alt="{{shot_alt}}" fetchpriority="high">
   </div>
 </section>
 
-<section class="panel">
+<section class="features" id="{{id_how}}">
   <div class="wrap">
-    <img src="/assets/panel-{{lang}}.webp" alt="{{shot_alt}}" width="{{shot_width}}" height="{{shot_height}}">
-    <div>
+    <div class="head">
       <h2>{{panel_title}}</h2>
-      <p class="intro">{{panel_text}} <span class="note">{{shot_caption}}</span></p>
-      <h3>{{f1}}</h3><p>{{f1_text}}</p>
-      <h3>{{f2}}</h3><p>{{f2_text}}</p>
-      <h3>{{f3}}</h3><p>{{f3_text}}</p>
+      <p>{{panel_text}}</p>
     </div>
+    <div class="tile">
+      <h3>{{f1}}</h3>
+      <p>{{f1_text}}</p>
+      <img class="shot" {{volume_image}} alt="{{f1_alt}}" loading="lazy">
+    </div>
+    <div class="tile">
+      <h3>{{f2}}</h3>
+      <p>{{f2_text}}</p>
+      <img class="shot" {{ahead_image}} alt="{{f2_alt}}" loading="lazy">
+    </div>
+    <div class="tile wide">
+      <div>
+        <h3>{{f3}}</h3>
+        <p>{{f3_text}}</p>
+        <p>{{f3_tip}}</p>
+      </div>
+      <img class="shot" {{missing_image}} alt="{{f3_alt}}" loading="lazy">
+    </div>
+    <p class="note">{{shot_caption}}</p>
   </div>
 </section>
 
 <section class="guides">
   <div class="wrap">
     <h2>{{guides_title}}</h2>
-    <a class="guide first" href="{{help}}#{{g1_id}}"><b>{{g1}}</b><span>{{g1_text}}</span></a>
-    <a class="guide second" href="{{help}}#{{g2_id}}"><b>{{g2}}</b><span>{{g2_text}}</span></a>
+    <ul>
+      <li><a href="{{help}}#{{g1_id}}"><span class="pair">{{icon_music}}{{icon_headphones}}</span><b>{{g1}}</b><span>{{g1_text}}</span></a></li>
+      <li><a href="{{help}}#{{g2_id}}"><span class="pair">{{icon_speaker}}{{icon_muted}}</span><b>{{g2}}</b><span>{{g2_text}}</span></a></li>
+    </ul>
   </div>
 </section>
 
 <section class="install">
   <div class="wrap">
-    <div class="intro">
+    <div class="head">
       <h2>{{install_title}}</h2>
       <p>{{install_text}}</p>
     </div>
@@ -88,24 +65,25 @@
 <section class="trust">
   <div class="wrap">
     <h2>{{trust_title}}</h2>
-    <div><h3>{{f4}}</h3><p>{{f4_text}}</p></div>
-    <div><h3>{{f5}}</h3><p>{{f5_text}}</p></div>
-    <div><h3>{{f6}}</h3><p>{{f6_text}}</p></div>
+    <div class="list">
+      <div><h3>{{f4}}</h3><p>{{f4_text}}</p></div>
+      <div><h3>{{f5}}</h3><p>{{f5_text}}</p></div>
+      <div><h3>{{f6}}</h3><p>{{f6_text}}</p></div>
+    </div>
   </div>
 </section>
 
 <section class="download" id="{{id_download}}">
   <div class="wrap">
+    <img src="/assets/icon-256.png" alt="" width="112" height="112" loading="lazy">
     <h2>{{dl_title}}</h2>
-    <div>
-      <a class="btn" href="{{download_url}}">{{icon_download}}{{download_button}} {{version}}</a>
-      <p class="facts">{{hero_facts}} <a href="{{help}}">{{more_help}}</a>.</p>
-      <details>
-        <summary>{{verify_title}}</summary>
-        <p>{{verify_text}}</p>
-        <pre tabindex="0"><code>shasum -a 256 ~/Downloads/{{dmg}}
+    <a class="btn" href="{{download_url}}">{{icon_download}}{{download_button}} {{version}}</a>
+    <p class="facts">{{hero_facts}} <a href="{{help}}">{{more_help}}</a>.</p>
+    <details>
+      <summary>{{verify_title}}</summary>
+      <p>{{verify_text}}</p>
+      <pre tabindex="0"><code>shasum -a 256 ~/Downloads/{{dmg}}
 {{sha256}}</code></pre>
-      </details>
-    </div>
+    </details>
   </div>
 </section>

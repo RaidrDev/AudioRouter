@@ -111,24 +111,6 @@ const inspect = `(() => {
   };
 })()`;
 
-// The patch bay on the home page: whatever is chosen, each cable has to end on its output.
-const patchBay = `(() => {
-  const rows = { speakers: 0, headphones: 1, monitor: 2 }, wrong = [];
-  const bay = document.querySelector('.bay'), top = () => bay.getBoundingClientRect().top;
-  for (const input of [...bay.querySelectorAll('input'), ...bay.querySelectorAll('input[checked]')]) {
-    input.click();
-    // Skipped to the end instead of waited for: background tabs don't run animations.
-    document.getAnimations().forEach((animation) => animation.finish());
-    const path = bay.querySelector('.cable.' + input.name + ' path:last-child'), matrix = path.getScreenCTM();
-    const [start, end] = [0, path.getTotalLength()].map((at) => path.getPointAtLength(at).matrixTransform(matrix));
-    const app = input.closest('.bay-app').getBoundingClientRect(), output = bay.querySelector('.bay-out.' + input.value).getBoundingClientRect();
-    if (Math.hypot(start.x - app.right, start.y - app.top - 52) > 2) wrong.push(input.name + ' starts off its socket');
-    if (Math.abs(end.x - output.left) > 2 || Math.abs(end.y - output.top - 52) > 20) wrong.push(input.name + ' misses ' + input.value);
-  }
-  for (const item of bay.querySelectorAll('.bay-out, .bay-app')) if (item.scrollWidth > item.clientWidth + 10) wrong.push(item.textContent.trim() + ' is cut off');
-  return wrong;
-})()`;
-
 async function audit(base, folder) {
   fs.mkdirSync(folder, { recursive: true });
   const pages = { home: '/', inicio: '/es/', help: '/help/', ayuda: '/es/ayuda/', privacy: '/privacy/', privacidad: '/es/privacidad/' };
@@ -156,10 +138,6 @@ async function audit(base, folder) {
       if (mode.media?.length && animations) issues.push(`${animations} animations with reduced motion`);
       const foreign = responses.filter((r) => new URL(r.url).host !== new URL(base).host && !r.url.startsWith('data:')).map((r) => r.url);
       if (foreign.length) issues.push(`third parties ${foreign}`);
-      if (/^(home|inicio)/.test(name) && !mode.slow) {
-        const wrong = await tab.evaluate(patchBay);
-        if (wrong.length) issues.push(`patch bay: ${wrong.join(', ')}`);
-      }
       const errors = tab.seen.filter((e) => e.method === 'Runtime.exceptionThrown' || (e.method === 'Log.entryAdded' && e.params.entry.level === 'error'));
       if (errors.length) issues.push(`console ${JSON.stringify(errors.map((e) => e.params.entry?.text))}`);
       problems += issues.length;

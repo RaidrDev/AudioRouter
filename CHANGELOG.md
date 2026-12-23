@@ -26,7 +26,7 @@ Versions follow [Semantic Versioning](https://semver.org). Dates are year-month-
 - A crash risk when listing devices with more than one output stream.
 - AudioRouter no longer keeps the Mac awake while a routed app is paused.
 - Unplugging a device no longer makes the app jump to full volume on the speakers. A boost
-  above 100% isn't carried over either.
+  above 100% isn't carried over either, and the panel says so.
 - Changing the volume keeps the left/right balance.
 - Boosting above 100% no longer clips.
 - CPU use with the panel closed no longer grows each time you open it.

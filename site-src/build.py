@@ -34,15 +34,17 @@ ICONS = {
     "download": '<path d="M12 3v13"/><path d="m6 11 6 6 6-6"/><path d="M5 21h14"/>',
     "globe": '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/>',
     "music": '<path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/>',
-    "call": '<rect x="2" y="6" width="13" height="12" rx="2"/><path d="m15 11 6-4v10l-6-4z"/>',
     "speaker": '<path d="M3 10v4h4l5 5V5L7 10H3Z"/><path d="M17 8a5 5 0 0 1 0 8M20 5a9 9 0 0 1 0 14"/>',
     "headphones": '<path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="3" y="14" width="4" height="6" rx="1.5"/><rect x="17" y="14" width="4" height="6" rx="1.5"/>',
-    "display": '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>',
-    "plug": '<path d="M12 22v-5M9 8V2M15 8V2M6 8h12v4a6 6 0 0 1-12 0V8Z"/>',
-    "chip": '<path d="M13 2 3 14h7l-1 8 10-12h-7l1-8Z"/>',
-    "shield": '<path d="M12 2 4 6v6c0 5 3.5 8.7 8 10 4.5-1.3 8-5 8-10V6l-8-4Z"/><path d="m9 12 2 2 4-4"/>',
-    "code": '<path d="m8 7-5 5 5 5M16 7l5 5-5 5"/>',
+    "muted": '<path d="M3 10v4h4l5 5V5L7 10H3Z"/><path d="m16 9 6 6M22 9l-6 6"/>',
 }
+# The app's own icon in the menu bar. On the home page the header is one, and the panel hangs from it.
+MENU_ICON = (
+    '<span class="menu-icon" aria-hidden="true"><svg viewBox="0 0 16 20" fill="currentColor" fill-rule="evenodd">'
+    '<path d="M3 0h10a3 3 0 0 1 3 3v14a3 3 0 0 1-3 3H3a3 3 0 0 1-3-3V3a3 3 0 0 1 3-3Z'
+    'M8 2.6a2 2 0 1 0 0 4 2 2 0 0 0 0-4ZM8 8.4a4.4 4.4 0 1 0 0 8.8 4.4 4.4 0 0 0 0-8.8ZM8 10.9a1.9 1.9 0 1 1 0 3.8 1.9 1.9 0 0 1 0-3.8Z"/></svg></span>'
+)
+PICTURES = ("panel", "volume", "ahead", "missing")
 
 
 def fill(template, values):
@@ -135,15 +137,18 @@ def build():
                 "version": offer["version"], "download_url": offer["url"], "sha256": offer["sha256"],
                 "dmg": release_tools.dmg_name(offer["version"]), "minimum_os": offer["minimum_os"],
                 "size": f"{megabytes.replace('.', ',') if lang == 'es' else megabytes} MB",
-                "head_extra": "", "draft_notice": draft_notice(strings, offer),
+                "head_extra": "", "menu_icon": "", "draft_notice": draft_notice(strings, offer),
                 "robots": "" if is_ready(offer) else '<meta name="robots" content="noindex">\n',
             }
             if page == "index":
                 content = (SOURCE / "pages/index.html").read_text()
-                width, height = webp_size(SITE / f"assets/panel-{lang}.webp")
+                for picture in PICTURES:
+                    width, height = webp_size(SITE / f"assets/{picture}-{lang}.webp")
+                    # Rendered at three times its size.
+                    values[f"{picture}_image"] = f'src="/assets/{picture}-{lang}.webp" width="{width // 3}" height="{height // 3}"'
                 values |= {
                     "title": strings["index_title"], "description": strings["index_description"],
-                    "shot_width": width // 2, "shot_height": height // 2,
+                    "menu_icon": MENU_ICON,
                     "head_extra": structured_data(strings, offer, lang),
                 }
             else:

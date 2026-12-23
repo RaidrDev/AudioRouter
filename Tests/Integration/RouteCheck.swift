@@ -1,4 +1,5 @@
 import AppKit
+import AVFoundation
 import CoreAudio
 
 /// Routes a real app with real process taps between two loopback devices and listens to what
@@ -34,6 +35,7 @@ struct RouteCheck {
         else { return Report.fail("loopback devices not found") }
         let permission = AudioCapturePermission.currentStatus()
         Report.check(permission == .authorized, "audio capture permission is readable and granted (\(permission))")
+        Report.note("microphone permission, for listening to the loopback devices: \(AVCaptureDevice.authorizationStatus(for: .audio).rawValue) (3 is granted)")
 
         try await route(from: sixteen, to: two)
         try await route(from: two, to: sixteen)
@@ -48,7 +50,9 @@ struct RouteCheck {
         try SystemAudioObject.setDefaultOutputDevice(original.objectID)
         let player = try await launchPlayer()
         defer { player.terminate() }
+        Report.note("player launched")
         let atOriginal = try Recorder(original), atTarget = try Recorder(target)
+        Report.note("listening")
 
         var heard = await atOriginal.listen()
         Report.check(heard.left.isTone(1000), "before routing it plays on the original device (\(heard))")

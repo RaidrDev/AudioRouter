@@ -66,7 +66,7 @@ struct Snapshot {
         window.setContentSize(view.fittingSize)
         RunLoop.main.run(until: Date().addingTimeInterval(0.2))
         if appearance.name == .darkAqua { accessibilityTrees[scenario.name] = accessibilityTree(of: view) }
-        let scale = 2.0
+        let scale = 3.0
         let image = NSBitmapImageRep(
             bitmapDataPlanes: nil, pixelsWide: Int(view.bounds.width * scale), pixelsHigh: Int(view.bounds.height * scale),
             bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
@@ -102,6 +102,7 @@ struct Scenario {
     ]
 
     var failsToRoute = false
+    var fallback = FallbackOutput.systemDefault
 
     static var all: [Scenario] {
         [
@@ -109,6 +110,9 @@ struct Scenario {
             Scenario(name: "permission", permission: .notDetermined, preferences: [:]),
             Scenario(name: "denied", permission: .denied),
             Scenario(name: "missing", devices: [speakers, monitor]),
+            Scenario(name: "missing-boosted", devices: [speakers, monitor], preferences: boosted),
+            Scenario(name: "missing-boosted-monitor", devices: [speakers, monitor], preferences: boosted, fallback: .device(uid: "monitor", name: "LG HDR 4K")),
+            Scenario(name: "missing-silent", devices: [speakers, monitor], preferences: boosted, fallback: .silence),
             Scenario(name: "empty", apps: [], preferences: [:]),
             Scenario(name: "ahead", apps: [("com.apple.Music", true)], preferences: [
                 "com.apple.Music": AppPreference(volume: 0.4),
@@ -122,6 +126,7 @@ struct Scenario {
         ]
     }
 
+    static let boosted = ["com.apple.Music": AppPreference(deviceUID: "headphones", deviceName: "AirPods Pro", volume: 1.5)]
     static let isSpanish = Locale.preferredLanguages.first?.hasPrefix("es") ?? false
     static let speakers = OutputDevice(objectID: 1, uid: "speakers", name: isSpanish ? "Altavoces del MacBook Pro" : "MacBook Pro Speakers", transportType: kAudioDeviceTransportTypeBuiltIn)
     static let headphones = OutputDevice(objectID: 2, uid: "headphones", name: "AirPods Pro", transportType: kAudioDeviceTransportTypeBluetooth)
@@ -143,6 +148,7 @@ struct Scenario {
         devices.mutes = ["speakers": false, "headphones": false]
         let defaults = UserDefaults.temporary("snapshot-\(Self.isSpanish ? "es" : "en")") // Both run at once.
         AppPreferenceStore(defaults: defaults).save(preferences)
+        AppPreferenceStore(defaults: defaults).saveFallback(fallback)
         let scheduler = ManualScheduler()
         return AppServices(
             processStore: AudioProcessStore(source: processes, scheduler: scheduler),

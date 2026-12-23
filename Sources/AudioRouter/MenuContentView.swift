@@ -436,6 +436,11 @@ private struct AppRow: View {
         switch routing.states[app.id] {
         case .reconnecting(let name):
             return String(localized: "Waiting for \(displayName(name)) to come back…")
+        // A boost isn't carried over, and the slider still shows it: say what is really playing.
+        case .deviceMissing(let name, .systemDefault) where preference.gain > 1:
+            return String(localized: "\(displayName(name)) isn't connected. Playing on the system default at 100% until it's back.")
+        case .deviceMissing(let name, .device(let substitute)) where preference.gain > 1:
+            return String(localized: "\(displayName(name)) isn't connected. Playing on \(substitute) at 100% until it's back.")
         case .deviceMissing(let name, .systemDefault):
             return String(localized: "\(displayName(name)) isn't connected. Playing on the system default until it's back.")
         case .deviceMissing(let name, .device(let substitute)):

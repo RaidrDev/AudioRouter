@@ -21,6 +21,22 @@
         }
       }
     },
+    "%@ isn't connected. Playing on %@ at 100%% until it's back." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ isn't connected. Playing on %2$@ at 100%% until it's back."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ no está conectado. Suena por %2$@ al 100 %% hasta que vuelva."
+          }
+        }
+      }
+    },
     "%@ isn't connected. Playing on %@ until it's back." : {
       "localizations" : {
         "en" : {
@@ -33,6 +49,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%1$@ no está conectado. Suena por %2$@ hasta que vuelva."
+          }
+        }
+      }
+    },
+    "%@ isn't connected. Playing on the system default at 100%% until it's back." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ no está conectado. Suena por la salida predeterminada al 100 %% hasta que vuelva."
           }
         }
       }

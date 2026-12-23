@@ -106,6 +106,16 @@ main:focus { outline: none; }
   padding: 0 32px;
 }
 
+.draft {
+  margin: 0;
+  padding: 10px 20px;
+  background: #fbbf24;
+  color: #1a1400;
+  font-size: 15px;
+  font-weight: 600;
+  text-align: center;
+}
+
 /* ---------- header ---------- */
 
 .site-header {

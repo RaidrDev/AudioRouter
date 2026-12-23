@@ -35,7 +35,9 @@ Never change these. `release.sh` refuses to build if they do change:
    to `site/appcast.xml` and rebuilds the website with the new version. Commit it.
 7. Deploy the site: `cd site && vercel --prod`, then
    `vercel alias set <deployment> audiorouter-app.vercel.app`. **This is what offers the update
-   to everyone.**
+   to everyone.** Vercel refuses a production deployment while the pages describe a version
+   newer than the one in the appcast (`DESCRIBES` in `site-src/build.py`). Until then every
+   page carries a draft notice.
 8. `./release.sh verify` downloads every published version and checks its size and signature.
    CI also does this when a release is published.
 

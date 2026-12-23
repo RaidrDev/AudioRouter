@@ -63,5 +63,6 @@
   "more_help": "Dudas, cómo desinstalarla y qué no puede hacer",
   "app_list_help": "La lista muestra las apps que están reproduciendo algo y las que ya configuraste. Reproduce algo en la app y aparecerá.",
   "missing_device_help": "La app suena por la salida predeterminada del Mac, con el volumen que le habías puesto. Cuando el dispositivo vuelve, la app regresa a él.",
-  "tested": "La probamos en macOS 15 y 26."
+  "tested": "La probamos en macOS 15 y 26.",
+  "draft": "Borrador. Esta web describe AudioRouter DESCRIBED, que aún no se ha publicado. La descarga sigue siendo la OFFERED."
 }

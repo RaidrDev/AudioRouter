@@ -1,4 +1,6 @@
 {
+  "buildCommand": "if [ \"$VERCEL_ENV\" = production ] && ! grep -q '\"ready\": true' release.json; then echo 'The site describes a version that is not on offer yet. See docs/RELEASING.md.'; cat release.json; exit 1; fi",
+  "outputDirectory": ".",
   "trailingSlash": true,
   "headers": [
     {

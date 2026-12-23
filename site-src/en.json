@@ -63,5 +63,6 @@
   "more_help": "Questions, uninstalling and what it can't do",
   "app_list_help": "The list shows apps that are playing something, plus the ones you've already set up. Start playing something in the app and it appears.",
   "missing_device_help": "The app plays on the Mac's default output, at the volume you had set for it. When the device is back, the app returns to it.",
-  "tested": "We test on macOS 15 and 26."
+  "tested": "We test on macOS 15 and 26.",
+  "draft": "Draft. This site describes AudioRouter DESCRIBED, which isn't out yet. The download is still OFFERED."
 }

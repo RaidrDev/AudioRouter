@@ -194,6 +194,7 @@ verify() {
       fi
     done
   done < <(python3 scripts/release_tools.py list)
+  python3 scripts/release_tools.py check-site || failed=1
   return $failed
 }
 

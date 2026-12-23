@@ -1,0 +1,67 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Tests (${{ matrix.sanitizer }} sanitizer)
+    runs-on: macos-26
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        sanitizer: [address, thread]
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install xcodegen
+      - run: xcodegen generate
+      - name: Test
+        run: |
+          case "${{ matrix.sanitizer }}" in
+            address) flags="-enableAddressSanitizer YES -enableUndefinedBehaviorSanitizer YES" ;;
+            thread) flags="-enableThreadSanitizer YES" ;;
+          esac
+          set -o pipefail
+          xcodebuild test -project AudioRouter.xcodeproj -scheme AudioRouter \
+            -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO $flags | tee test.log | grep -E "error:|warning: |Executed|\*\* TEST"
+
+  build:
+    name: Release build (universal, unsigned)
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install xcodegen
+      - run: xcodegen generate
+      - name: Build
+        run: |
+          set -o pipefail
+          xcodebuild build -project AudioRouter.xcodeproj -scheme AudioRouter -configuration Release \
+            -destination 'generic/platform=macOS' -derivedDataPath build/dd CODE_SIGNING_ALLOWED=NO | grep -E "error:|warning: |\*\* BUILD"
+          lipo -archs build/dd/Build/Products/Release/AudioRouter.app/Contents/MacOS/AudioRouter | tee archs.txt
+          grep -q arm64 archs.txt && grep -q x86_64 archs.txt
+
+  # Real process taps between loopback devices, in GitHub's throwaway VM.
+  integration:
+    name: Real routing on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-26]
+    steps:
+      - uses: actions/checkout@v4
+      - run: ./Tests/Integration/run.sh
+        env:
+          DEVELOPER_DIR: ${{ matrix.os == 'macos-15' && '/Applications/Xcode_26.3.app/Contents/Developer' || '' }}

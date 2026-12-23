@@ -1,0 +1,113 @@
+import AppKit
+import CoreAudio
+import SwiftUI
+
+/// Renders the real panel with sample apps and devices, for the website, the README and for
+/// reviewing the interface. Only Core Audio and the updater are replaced.
+/// Usage: Snapshot <output folder> <suffix>
+@main
+struct Snapshot {
+    @MainActor static func main() {
+        let app = NSApplication.shared
+        app.setActivationPolicy(.accessory)
+        let folder = URL(fileURLWithPath: CommandLine.arguments[1]), suffix = CommandLine.arguments[2]
+        for scenario in Scenario.all {
+            for (theme, name) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
+                let appearance = NSAppearance(named: name)!
+                NSApp.appearance = appearance
+                let image = render(scenario, appearance: appearance)
+                let file = folder.appending(path: "panel-\(scenario.name)-\(theme)-\(suffix).png")
+                try! image.representation(using: .png, properties: [:])!.write(to: file)
+            }
+        }
+        exit(0)
+    }
+
+    @MainActor static func render(_ scenario: Scenario, appearance: NSAppearance) -> NSBitmapImageRep {
+        let services = scenario.makeServices()
+        services.start()
+        services.panelVisibilityChanged(true)
+        let isDark = appearance.name == .darkAqua
+        // The live panel is translucent; this is what it looks like over a plain desktop.
+        let background = isDark ? Color(red: 0.13, green: 0.13, blue: 0.15) : Color(red: 0.95, green: 0.95, blue: 0.96)
+        let view = NSHostingView(rootView: MenuContentView(services: services)
+            .environmentObject(UpdaterController())
+            .environmentObject(LaunchAtLoginController())
+            .environment(\.locale, .current)
+            .background(background))
+        let window = NSWindow(contentRect: NSRect(x: -4000, y: -4000, width: 460, height: 600), styleMask: [.borderless], backing: .buffered, defer: false)
+        window.appearance = appearance
+        window.contentView = view
+        window.setContentSize(view.fittingSize)
+        window.orderFrontRegardless()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.6))
+        window.setContentSize(view.fittingSize)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+        let scale = 2.0
+        let image = NSBitmapImageRep(
+            bitmapDataPlanes: nil, pixelsWide: Int(view.bounds.width * scale), pixelsHigh: Int(view.bounds.height * scale),
+            bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+        image.size = view.bounds.size
+        view.cacheDisplay(in: view.bounds, to: image)
+        window.close()
+        return image
+    }
+}
+
+@MainActor final class UpdaterController: ObservableObject {
+    @Published var canCheckForUpdates = true
+    func checkForUpdates() {}
+}
+
+@MainActor
+struct Scenario {
+    var name: String
+    var permission = AudioCapturePermission.Status.authorized
+    var devices: [OutputDevice] = [speakers, headphones, monitor]
+    var apps: [(bundleID: String, playing: Bool)] = [("com.apple.Music", true), ("com.apple.Safari", true)]
+    var preferences: [String: AppPreference] = [
+        "com.apple.Music": AppPreference(deviceUID: "headphones", deviceName: "AirPods Pro", volume: 0.65),
+    ]
+
+    static var all: [Scenario] {
+        [
+            Scenario(name: "main"),
+            Scenario(name: "permission", permission: .notDetermined, preferences: [:]),
+            Scenario(name: "denied", permission: .denied),
+            Scenario(name: "missing", devices: [speakers, monitor]),
+            Scenario(name: "empty", apps: [], preferences: [:]),
+        ]
+    }
+
+    static let isSpanish = Locale.preferredLanguages.first?.hasPrefix("es") ?? false
+    static let speakers = OutputDevice(objectID: 1, uid: "speakers", name: isSpanish ? "Altavoces del MacBook Pro" : "MacBook Pro Speakers", transportType: kAudioDeviceTransportTypeBuiltIn)
+    static let headphones = OutputDevice(objectID: 2, uid: "headphones", name: "AirPods Pro", transportType: kAudioDeviceTransportTypeBluetooth)
+    static let monitor = OutputDevice(objectID: 3, uid: "monitor", name: "LG HDR 4K", transportType: kAudioDeviceTransportTypeDisplayPort)
+
+    func makeServices() -> AppServices {
+        let processes = FakeProcessSource(), devices = FakeDeviceSource(), alert = FakeAlertVolume()
+        for (index, app) in apps.enumerated() {
+            let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: app.bundleID)
+            let name = url.map { FileManager.default.displayName(atPath: $0.path).replacingOccurrences(of: ".app", with: "") } ?? app.bundleID
+            processes.entries[AudioObjectID(100 + index)] = .init(
+                pid: pid_t(100 + index),
+                identity: ProcessIdentity(key: app.bundleID, name: name, bundleID: app.bundleID, bundleURL: url, kind: .app),
+                playing: app.playing)
+        }
+        devices.list = self.devices
+        devices.defaultUID = "speakers"
+        devices.volumes = ["speakers": 0.5, "headphones": 0.4]
+        devices.mutes = ["speakers": false, "headphones": false]
+        let defaults = UserDefaults.temporary("snapshot")
+        AppPreferenceStore(defaults: defaults).save(preferences)
+        let scheduler = ManualScheduler()
+        return AppServices(
+            processStore: AudioProcessStore(source: processes, scheduler: scheduler),
+            systemAudio: SystemAudioController(source: devices, alert: alert, scheduler: scheduler),
+            routing: RoutingManager(store: AppPreferenceStore(defaults: defaults), permission: FakePermission(permission), scheduler: scheduler) {
+                let route = FakeRoute(process: $0, device: $1, gain: $2)
+                route.level = 0.3
+                return route
+            })
+    }
+}

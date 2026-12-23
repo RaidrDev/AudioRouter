@@ -1,19 +1,39 @@
 import SwiftUI
 
 struct MenuContentView: View {
-    @EnvironmentObject var processStore: AudioProcessStore
-    @EnvironmentObject var routing: RoutingManager
-    @EnvironmentObject var systemAudio: SystemAudioController
+    private let services: AppServices
+    @ObservedObject private var processStore: AudioProcessStore
+    @ObservedObject private var routing: RoutingManager
+    @ObservedObject private var systemAudio: SystemAudioController
     @EnvironmentObject var updater: UpdaterController
     @EnvironmentObject var launchAtLogin: LaunchAtLoginController
+    @State private var isPanelVisible = false
 
-    private var devices: [OutputDevice] { OutputDevice.listAll() }
+    init(services: AppServices) {
+        self.services = services
+        processStore = services.processStore
+        routing = services.routing
+        systemAudio = services.systemAudio
+    }
 
     private var audioProcesses: [AudioProcess] {
-        processStore.processes.filter { $0.kind == .app && ($0.isRunningAudio || routing.activeRoutes[$0.id] != nil) }
+        processStore.processes.filter { $0.kind == .app && ($0.isRunningAudio || routing.preferences[$0.id] != nil) }
     }
 
     var body: some View {
+        content
+            .environmentObject(processStore)
+            .environmentObject(routing)
+            .environmentObject(systemAudio)
+            .environment(\.isPanelVisible, isPanelVisible)
+            .background(WindowVisibilityReader { visible in
+                isPanelVisible = visible
+                services.panelVisibilityChanged(visible)
+                if visible { launchAtLogin.refresh() }
+            })
+    }
+
+    private var content: some View {
         VStack(alignment: .leading, spacing: 0) {
             header
 
@@ -23,11 +43,8 @@ struct MenuContentView: View {
 
             Divider().opacity(0.5)
 
-            if let error = routing.lastError {
-                Text(error)
-                    .font(.caption)
-                    .foregroundStyle(.red)
-                    .padding(10)
+            if routing.permission == .denied || routing.permission == .notDetermined {
+                PermissionBanner(status: routing.permission) { routing.requestPermission() }
                 Divider().opacity(0.5)
             }
 
@@ -43,7 +60,7 @@ struct MenuContentView: View {
             } else {
                 VStack(spacing: 2) {
                     ForEach(audioProcesses) { process in
-                        AppRow(process: process, devices: devices)
+                        AppRow(process: process, devices: systemAudio.devices)
                     }
                 }
                 .padding(.bottom, 6)
@@ -63,12 +80,6 @@ struct MenuContentView: View {
         #else
         .background(VisualEffectView())
         #endif
-        .onAppear {
-            processStore.refresh()
-            systemAudio.refresh()
-            routing.pruneRouters(activeIDs: Set(processStore.processes.map(\.id)))
-            routing.reapplySavedAssignments(processes: processStore.processes, availableDevices: devices)
-        }
     }
 
     private func sectionLabel(_ title: LocalizedStringKey) -> some View {
@@ -85,7 +96,7 @@ struct MenuContentView: View {
         VStack(alignment: .leading, spacing: 2) {
             sectionLabel("OUTPUT DEVICES")
 
-            ForEach(devices) { device in
+            ForEach(systemAudio.devices) { device in
                 OutputDeviceRow(device: device)
             }
 
@@ -151,7 +162,7 @@ struct MenuContentView: View {
             Divider()
 
             Button("Privacy Settings…") {
-                NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")!)
+                SystemSettings.openAudioCapturePrivacy()
             }
         } label: {
             Image(systemName: "gearshape.fill")
@@ -194,12 +205,6 @@ private struct OutputDeviceRow: View {
 
     private var isDefault: Bool { systemAudio.defaultDeviceUID == device.uid }
     private var isMuted: Bool { systemAudio.deviceMutes[device.uid] ?? false }
-    private var volumeBinding: Binding<Float> {
-        Binding(
-            get: { systemAudio.deviceVolumes[device.uid] ?? 1 },
-            set: { systemAudio.setVolume($0, for: device) }
-        )
-    }
 
     var body: some View {
         HStack(spacing: 9) {
@@ -224,25 +229,32 @@ private struct OutputDeviceRow: View {
 
             Spacer(minLength: 6)
 
-            Button {
-                systemAudio.toggleMute(for: device)
-            } label: {
-                Image(systemName: isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(isMuted ? Color.red : Color.secondary)
-                    .frame(width: 16)
+            if let volume = systemAudio.deviceVolumes[device.uid] {
+                Button {
+                    systemAudio.toggleMute(for: device)
+                } label: {
+                    Image(systemName: isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(isMuted ? Color.red : Color.secondary)
+                        .frame(width: 16)
+                }
+                .buttonStyle(.plain)
+                .disabled(systemAudio.deviceMutes[device.uid] == nil)
+
+                FlatSlider(value: Binding(get: { volume }, set: { systemAudio.setVolume($0, for: device) }), range: 0...1)
+                    .disabled(isMuted)
+                    .opacity(isMuted ? 0.35 : 1)
+
+                Text("\(Int((volume * 100).rounded()))%")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+                    .frame(width: 32, alignment: .trailing)
+            } else {
+                Text("Volume is set on the device")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
             }
-            .buttonStyle(.plain)
-
-            FlatSlider(value: volumeBinding, range: 0...1)
-                .disabled(isMuted)
-                .opacity(isMuted ? 0.35 : 1)
-
-            Text("\(Int(volumeBinding.wrappedValue * 100))%")
-                .font(.system(size: 11))
-                .foregroundStyle(.secondary)
-                .monospacedDigit()
-                .frame(width: 32, alignment: .trailing)
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 5)
@@ -258,19 +270,17 @@ private struct AppRow: View {
     @EnvironmentObject var routing: RoutingManager
     @State private var isHovering = false
 
-    private var currentDevice: OutputDevice? { routing.activeRoutes[process.id] }
-    private var isMuted: Bool { (routing.gains[process.id] ?? 1) <= 0 }
-    private var gainBinding: Binding<Float> {
-        Binding(
-            get: { routing.gains[process.id] ?? 1.0 },
-            set: { routing.setGain($0, for: process.id) }
-        )
+    private var preference: AppPreference { routing.preference(for: process.id) }
+    private var isRouted: Bool { preference.deviceUID != nil }
+    private var isMuted: Bool { preference.gain <= 0 }
+    private var volumeBinding: Binding<Float> {
+        Binding(get: { preference.gain }, set: { routing.setVolume($0, for: process.id) })
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 10) {
-                Image(nsImage: process.icon)
+                Image(nsImage: AppIcons.icon(for: process.bundleURL))
                     .resizable()
                     .frame(width: 24, height: 24)
                     .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
@@ -294,20 +304,28 @@ private struct AppRow: View {
                         .frame(width: 16)
                 }
                 .buttonStyle(.plain)
-                .disabled(currentDevice == nil)
+                .disabled(!isRouted)
 
-                FlatSlider(value: gainBinding)
-                    .disabled(currentDevice == nil)
+                FlatSlider(value: volumeBinding)
+                    .disabled(!isRouted)
 
-                Text("\(Int(gainBinding.wrappedValue * 100))%")
+                Text("\(Int((preference.gain * 100).rounded()))%")
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
                     .monospacedDigit()
                     .frame(width: 34, alignment: .trailing)
 
-                LevelMeterView(level: routing.levels[process.id] ?? 0)
+                LevelMeter { [routing, id = process.id] in routing.level(for: id) }
+                    .frame(width: 7, height: 14)
             }
-            .opacity(currentDevice == nil ? 0.35 : 1)
+            .opacity(isRouted ? 1 : 0.35)
+
+            if let notice {
+                Text(notice)
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 7)
@@ -317,18 +335,31 @@ private struct AppRow: View {
         .onHover { isHovering = $0 }
     }
 
+    private var notice: String? {
+        switch routing.states[process.id] {
+        case .deviceMissing(let name):
+            let name = name ?? String(localized: "The chosen device")
+            return String(localized: "\(name) isn't connected. Playing on the system default until it's back.")
+        case .needsPermission:
+            return String(localized: "Waiting for permission to record system audio.")
+        case .failed(let message):
+            return String(localized: "Couldn't route \(process.name). \(message)")
+        case .active, nil:
+            return nil
+        }
+    }
+
     private var deviceMenu: some View {
         DevicePicker(
             devices: devices,
-            includeSystemDefaultOption: true,
+            missingDevice: preference.deviceUID.flatMap { uid in
+                devices.contains { $0.uid == uid } ? nil : (uid, preference.deviceName)
+            },
             selectedUID: Binding(
-                get: { currentDevice?.uid },
+                get: { preference.deviceUID },
                 set: { uid in
-                    if let uid, let device = devices.first(where: { $0.uid == uid }) {
-                        routing.route(process: process, to: device)
-                    } else {
-                        routing.resetToDefault(process: process)
-                    }
+                    guard uid != preference.deviceUID else { return }
+                    routing.setDevice(devices.first { $0.uid == uid }, for: process.id)
                 }
             )
         )
@@ -339,13 +370,14 @@ private struct AppRow: View {
 /// drawing at all, so it renders exactly like every other dropdown in the system.
 private struct DevicePicker: View {
     let devices: [OutputDevice]
-    let includeSystemDefaultOption: Bool
+    let missingDevice: (uid: String, name: String?)?
     @Binding var selectedUID: String?
 
     var body: some View {
         Picker("", selection: $selectedUID) {
-            if includeSystemDefaultOption {
-                Text("System Default").tag(String?.none)
+            Text("System Default").tag(String?.none)
+            if let missingDevice {
+                Text("\(missingDevice.name ?? String(localized: "Unknown device")) (not connected)").tag(Optional(missingDevice.uid))
             }
             ForEach(devices) { device in
                 Text(device.name).tag(Optional(device.uid))
@@ -388,53 +420,10 @@ private struct SystemVolumeRow: View {
     }
 }
 
-/// Classic single-bar VU meter. Only shows real data — fills with the live peak level
-/// while the app is routed through our own tap; sits empty otherwise (no invented
-/// animation when there's no actual signal to show, e.g. "System Default").
-private struct LevelMeterView: View {
-    var level: Float
-
-    private let width: CGFloat = 7
-    private let height: CGFloat = 14
-    private let cornerRadius: CGFloat = 3.5
-
-    var body: some View {
-        // sqrt boosts quiet moments instead of only reacting to loud peaks — reads as
-        // a much livelier, more sensitive meter.
-        let fraction = level > 0.001 ? min(sqrt(CGFloat(level)) * 1.5, 1) : 0
-
-        bar(fraction: fraction)
-            .animation(.easeOut(duration: 0.06), value: level)
-            .frame(width: width, height: height)
-    }
-
-    private func bar(fraction: CGFloat) -> some View {
-        ZStack(alignment: .bottom) {
-            RoundedRectangle(cornerRadius: cornerRadius)
-                .fill(Color.white.opacity(0.12))
-
-            RoundedRectangle(cornerRadius: cornerRadius)
-                .fill(fraction > 0.85 ? AnyShapeStyle(Color.red.gradient) : AnyShapeStyle(Color.accentColor.gradient))
-                .frame(height: height * fraction)
-        }
-    }
-}
-
 #Preview {
-    let processStore = AudioProcessStore()
-    let routing = RoutingManager()
-    let systemAudio = SystemAudioController()
-    let updater = UpdaterController()
-    let launchAtLogin = LaunchAtLoginController()
-
-    return MenuContentView()
-        .environmentObject(processStore)
-        .environmentObject(routing)
-        .environmentObject(systemAudio)
-        .environmentObject(updater)
-        .environmentObject(launchAtLogin)
-        .onAppear {
-            processStore.start()
-            systemAudio.start()
-        }
+    let services = AppServices()
+    MenuContentView(services: services)
+        .environmentObject(UpdaterController())
+        .environmentObject(LaunchAtLoginController())
+        .onAppear { services.start() }
 }

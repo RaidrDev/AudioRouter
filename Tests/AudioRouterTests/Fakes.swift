@@ -1,0 +1,151 @@
+import CoreAudio
+import Foundation
+
+/// Time only moves when a test says so.
+@MainActor
+final class ManualScheduler: Scheduling {
+    private(set) var now: TimeInterval = 1000
+    private var pending: [Int: (due: TimeInterval, action: @MainActor () -> Void)] = [:]
+    private var nextID = 0
+    var pendingCount: Int { pending.count }
+
+    func schedule(after delay: TimeInterval, _ action: @escaping @MainActor () -> Void) -> ScheduledAction {
+        nextID += 1
+        let id = nextID
+        pending[id] = (now + delay, action)
+        return ScheduledAction { [weak self] in MainActor.assumeIsolated { _ = self?.pending.removeValue(forKey: id) } }
+    }
+
+    func advance(by interval: TimeInterval) {
+        let end = now + interval
+        while let next = pending.filter({ $0.value.due <= end }).min(by: { ($0.value.due, $0.key) < ($1.value.due, $1.key) }) {
+            pending[next.key] = nil
+            now = max(now, next.value.due)
+            next.value.action()
+        }
+        now = end
+    }
+}
+
+@MainActor
+final class FakeRoute: AppRoute {
+    let process: AudioProcess
+    let device: OutputDevice
+    var gain: Float
+    var level: Float = 0
+    private(set) var isRunning = false
+    private(set) var isStopped = false
+    private(set) var starts = 0
+    var callbackCount: UInt32 = 0
+    var responds = true
+    var startError: (any Error)?
+
+    init(process: AudioProcess, device: OutputDevice, gain: Float) {
+        self.process = process
+        self.device = device
+        self.gain = gain
+    }
+
+    func start() throws {
+        if let startError { throw startError }
+        isRunning = true
+        starts += 1
+        if responds { callbackCount += 1 }
+    }
+    func suspend() { isRunning = false }
+    func stop() { isRunning = false; isStopped = true }
+}
+
+@MainActor
+final class FakePermission: PermissionProviding {
+    var status: AudioCapturePermission.Status
+    var requests = 0
+    var answer: AudioCapturePermission.Status = .authorized
+    init(_ status: AudioCapturePermission.Status) { self.status = status }
+
+    func request(completion: @escaping @MainActor () -> Void) {
+        requests += 1
+        status = answer
+        completion()
+    }
+}
+
+/// Counts observers still alive, to prove nothing is registered twice.
+@MainActor
+final class ObserverList {
+    private final class Token {}
+    private var handlers: [(token: () -> AnyObject?, handler: @MainActor () -> Void)] = []
+    var liveCount: Int { handlers.count { $0.token() != nil } }
+
+    func add(_ handler: @escaping @MainActor () -> Void) -> AnyObject {
+        let token = Token()
+        handlers.append(({ [weak token] in token }, handler))
+        return token
+    }
+
+    func fire() { for entry in handlers where entry.token() != nil { entry.handler() } }
+}
+
+@MainActor
+final class FakeProcessSource: AudioProcessSource {
+    struct Entry { var pid: pid_t; var identity: ProcessIdentity; var playing: Bool }
+    var entries: [AudioObjectID: Entry] = [:]
+    let list = ObserverList(), activity = ObserverList(), applications = ObserverList()
+    var enumerations = 0
+    var identityLookups = 0
+
+    func add(_ objectID: AudioObjectID, pid: pid_t, app: String, playing: Bool) {
+        entries[objectID] = Entry(pid: pid, identity: ProcessIdentity(key: app, name: app, bundleID: app, bundleURL: nil, kind: .app), playing: playing)
+    }
+
+    func objectIDs() -> [AudioObjectID]? { enumerations += 1; return entries.keys.sorted() }
+    func pid(of objectID: AudioObjectID) -> pid_t? { entries[objectID]?.pid }
+    func identity(of objectID: AudioObjectID, pid: pid_t) -> ProcessIdentity { identityLookups += 1; return entries[objectID]!.identity }
+    func isPlaying(_ objectID: AudioObjectID) -> Bool { entries[objectID]?.playing ?? false }
+    func observeProcessList(_ handler: @escaping @MainActor () -> Void) -> AnyObject? { list.add(handler) }
+    func observeActivity(of objectID: AudioObjectID, _ handler: @escaping @MainActor () -> Void) -> AnyObject? { activity.add(handler) }
+    func observeApplications(_ handler: @escaping @MainActor () -> Void) -> AnyObject? { applications.add(handler) }
+}
+
+@MainActor
+final class FakeDeviceSource: OutputDeviceSource {
+    var list: [OutputDevice] = []
+    var defaultUID: String?
+    var volumes: [String: Float] = [:]
+    var mutes: [String: Bool] = [:]
+    var enumerations = 0
+    let deviceChanges = ObserverList(), formatChanges = ObserverList(), volumeChanges = ObserverList()
+
+    func devices() -> [OutputDevice] { enumerations += 1; return list }
+    func defaultDeviceUID() -> String? { defaultUID }
+    func setDefault(_ device: OutputDevice) { defaultUID = device.uid }
+    func volume(of device: OutputDevice) -> Float? { volumes[device.uid] }
+    func setVolume(_ value: Float, of device: OutputDevice) { volumes[device.uid] = value }
+    func isMuted(_ device: OutputDevice) -> Bool? { mutes[device.uid] }
+    func setMuted(_ muted: Bool, of device: OutputDevice) { mutes[device.uid] = muted }
+    func observeDevices(_ handler: @escaping @MainActor () -> Void) -> AnyObject? { deviceChanges.add(handler) }
+    func observeFormat(of device: OutputDevice, _ handler: @escaping @MainActor () -> Void) -> AnyObject? { formatChanges.add(handler) }
+    func observeVolume(of device: OutputDevice, _ handler: @escaping @MainActor () -> Void) -> AnyObject? { volumeChanges.add(handler) }
+}
+
+@MainActor
+final class FakeAlertVolume: AlertVolumeControlling {
+    var value: Float = 0.5
+    var reads = 0, writes = 0
+    func read() -> Float? { reads += 1; return value }
+    func write(_ value: Float) { writes += 1; self.value = value }
+}
+
+extension OutputDevice {
+    static let speakers = OutputDevice(objectID: 10, uid: "speakers", name: "Speakers", transportType: 0)
+    static let headphones = OutputDevice(objectID: 20, uid: "headphones", name: "Headphones", transportType: 0)
+}
+
+extension UserDefaults {
+    /// Empty and in memory only as far as other tests and the real app are concerned.
+    static func temporary(_ name: String = UUID().uuidString) -> UserDefaults {
+        let defaults = UserDefaults(suiteName: "dev.raidr.audiorouter.tests.\(name)")!
+        defaults.removePersistentDomain(forName: "dev.raidr.audiorouter.tests.\(name)")
+        return defaults
+    }
+}

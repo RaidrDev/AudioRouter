@@ -1,0 +1,274 @@
+import AppKit
+import CoreAudio
+
+/// Routes a real app with real process taps between two loopback devices and listens to what
+/// comes out of each. It changes the default output, so it only runs on a disposable machine:
+/// see run.sh.
+@main
+struct RouteCheck {
+    static let playerID = "dev.raidr.audiorouter.toneplayer"
+
+    @MainActor static func main() {
+        let app = NSApplication.shared
+        app.setActivationPolicy(.accessory)
+        Task { @MainActor in
+            do {
+                try await run()
+            } catch {
+                Report.fail("aborted: \((error as? CoreAudioError)?.logDescription ?? "\(error)")")
+            }
+            Report.finish()
+        }
+        app.run()
+    }
+
+    @MainActor static func run() async throws {
+        guard ProcessInfo.processInfo.environment["AR_DISPOSABLE_MACHINE"] == "1" else {
+            return Report.fail("refusing to run: this changes the default output device")
+        }
+        Report.note("macOS \(ProcessInfo.processInfo.operatingSystemVersionString)")
+        let devices = OutputDevice.listAll()
+        for device in devices { Report.note("device \(device.name): out \(device.format.streamChannelCounts), \(device.format.inputStreamCount) input streams, \(device.format.sampleRate) Hz") }
+        guard let two = devices.first(where: { $0.name.contains("2ch") }),
+              let sixteen = devices.first(where: { $0.name.contains("16ch") })
+        else { return Report.fail("loopback devices not found") }
+        let permission = AudioCapturePermission.currentStatus()
+        Report.check(permission == .authorized, "audio capture permission is readable and granted (\(permission))")
+
+        try await route(from: sixteen, to: two)
+        try await route(from: two, to: sixteen)
+        try await wholeApp(defaultDevice: sixteen, target: two)
+    }
+
+    // MARK: One route at a time
+
+    @MainActor static func route(from original: OutputDevice, to target: OutputDevice) async throws {
+        Report.section("\(original.name) → \(target.name)")
+        try SystemAudioObject.setDefaultOutputDevice(original.objectID)
+        let player = try await launchPlayer()
+        defer { player.terminate() }
+        let atOriginal = try Recorder(original), atTarget = try Recorder(target)
+
+        var heard = await atOriginal.listen()
+        Report.check(heard.left.isTone(1000), "before routing it plays on the original device (\(heard))")
+
+        let process = try await playerProcess()
+        let route = try ProcessRouter(process: process, outputDevice: target, gain: 1)
+        defer { route.stop() }
+        try await Task.sleep(for: .milliseconds(300))
+        heard = await atOriginal.listen()
+        Report.check(heard.isSilent, "a prepared route silences the original device before starting (\(heard))")
+
+        try route.start()
+        try await Task.sleep(for: .milliseconds(700))
+        heard = await atTarget.listen()
+        Report.check(heard.left.isTone(1000) && heard.right.isTone(500), "left and right arrive on the right channels, at the right pitch (\(heard))")
+        Report.check(abs(heard.left.peak - 0.25) < 0.02, "at the original level (\(heard.left.peak))")
+        Report.check(heard.othersPeak == 0, "nothing on the other channels")
+        heard = await atOriginal.listen()
+        Report.check(heard.isSilent, "nothing leaks to the original device (\(heard))")
+
+        route.gain = 0.5
+        try await Task.sleep(for: .milliseconds(300))
+        heard = await atTarget.listen()
+        Report.check(abs(heard.left.peak - 0.125) < 0.02, "volume applies (\(heard.left.peak))")
+
+        route.suspend()
+        try await Task.sleep(for: .milliseconds(500))
+        let suspendedTarget = await atTarget.listen(), suspendedOriginal = await atOriginal.listen()
+        Report.check(suspendedTarget.isSilent && suspendedOriginal.isSilent, "a suspended route is silent everywhere")
+
+        route.gain = 1
+        try route.start()
+        try await Task.sleep(for: .milliseconds(500))
+        heard = await atTarget.listen()
+        Report.check(heard.left.isTone(1000), "it plays again after resuming (\(heard))")
+
+        route.stop()
+        try await Task.sleep(for: .milliseconds(500))
+        heard = await atOriginal.listen()
+        Report.check(heard.left.isTone(1000), "removing the route gives the app back to macOS (\(heard))")
+    }
+
+    // MARK: The whole app, without its panel
+
+    @MainActor static func wholeApp(defaultDevice: OutputDevice, target: OutputDevice) async throws {
+        Report.section("Whole app, panel never opened")
+        try SystemAudioObject.setDefaultOutputDevice(defaultDevice.objectID)
+        let defaults = UserDefaults(suiteName: "dev.raidr.audiorouter.routecheck")!
+        AppPreferenceStore(defaults: defaults).save([playerID: AppPreference(deviceUID: target.uid, deviceName: target.name, volume: 0.5)])
+        let services = AppServices(routing: RoutingManager(store: AppPreferenceStore(defaults: defaults)))
+        services.start()
+        defer { services.routing.shutDown() }
+        let atTarget = try Recorder(target), atDefault = try Recorder(defaultDevice)
+
+        var player = try await launchPlayer()
+        var delay = await atTarget.waitForSound(timeout: 5)
+        Report.check(delay.map { $0 < 2 } ?? false, "saved route is applied when the app starts (\(delay.map { "\($0) s" } ?? "never"))")
+        try await Task.sleep(for: .milliseconds(300))
+        let heard = await atTarget.listen()
+        Report.check(abs(heard.left.peak - 0.125) < 0.02, "with its saved volume (\(heard.left.peak))")
+
+        player.terminate()
+        try await Task.sleep(for: .seconds(1))
+        player = try await launchPlayer()
+        delay = await atTarget.waitForSound(timeout: 5)
+        Report.check(delay.map { $0 < 2 } ?? false, "relaunched app returns to its device (\(delay.map { "\($0) s" } ?? "never"))")
+
+        kill(player.processIdentifier, SIGUSR1)
+        try await Task.sleep(for: .seconds(RoutingManager.idleGrace - 5))
+        let before = assertions()
+        try await Task.sleep(for: .seconds(9))
+        // The recorders keep the devices running, so look only at what this route holds.
+        Report.check(before.contains("AudioRouter-") || before.contains("context.preventuseridlesleep"), "while a route runs, macOS keeps the Mac awake")
+        let quiet = await atTarget.listen()
+        Report.check(quiet.isSilent, "the paused app is silent")
+        atDefault.reset()
+        kill(player.processIdentifier, SIGUSR2)
+        delay = await atTarget.waitForSound(timeout: 5)
+        Report.check(delay.map { $0 < 2 } ?? false, "it resumes on its device (\(delay.map { "\($0) s" } ?? "never"))")
+        Report.check(atDefault.peakSinceReset == 0, "without a sound on the default output (\(atDefault.peakSinceReset))")
+        player.terminate()
+    }
+
+    static func assertions() -> String {
+        let process = Process(), pipe = Pipe()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/pmset")
+        process.arguments = ["-g", "assertions"]
+        process.standardOutput = pipe
+        try? process.run()
+        return String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+    }
+
+    @MainActor static func launchPlayer() async throws -> NSRunningApplication {
+        let url = Bundle.main.bundleURL.deletingLastPathComponent().appending(path: "TonePlayer.app")
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.activates = false
+        return try await NSWorkspace.shared.openApplication(at: url, configuration: configuration)
+    }
+
+    @MainActor static func playerProcess() async throws -> AudioProcess {
+        let store = AudioProcessStore()
+        for _ in 0..<50 {
+            store.refresh()
+            if let process = store.processes.first(where: { $0.id == playerID && $0.isRunningAudio }) { return process }
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        throw CoreAudioError.noResponse
+    }
+}
+
+@MainActor
+enum Report {
+    private static var failures = 0
+    private static let file: FileHandle? = {
+        let path = ProcessInfo.processInfo.environment["AR_REPORT"] ?? "/tmp/route-check.txt"
+        FileManager.default.createFile(atPath: path, contents: nil)
+        return FileHandle(forWritingAtPath: path)
+    }()
+
+    private static func write(_ line: String) { file?.write(Data((line + "\n").utf8)) }
+    static func section(_ name: String) { write("\n## \(name)") }
+    static func note(_ text: String) { write("- \(text)") }
+    static func fail(_ text: String) { check(false, text) }
+    static func check(_ passed: Bool, _ text: String) {
+        if !passed { failures += 1 }
+        write("- \(passed ? "PASS" : "FAIL") \(text)")
+    }
+    static func finish() -> Never {
+        write(failures == 0 ? "\nRESULT: PASS" : "\nRESULT: FAIL (\(failures))")
+        exit(failures == 0 ? 0 : 1)
+    }
+}
+
+/// Records what a loopback device is playing.
+final class Recorder: @unchecked Sendable {
+    struct Channel {
+        var peak: Float
+        var frequency: Double
+        func isTone(_ expected: Double) -> Bool { peak > 0.01 && abs(frequency - expected) < expected * 0.01 }
+    }
+
+    struct Heard: CustomStringConvertible {
+        var left: Channel
+        var right: Channel
+        var othersPeak: Float
+        var isSilent: Bool { left.peak == 0 && right.peak == 0 && othersPeak == 0 }
+        var description: String {
+            String(format: "L %.0f Hz %.3f, R %.0f Hz %.3f, others %.3f", left.frequency, left.peak, right.frequency, right.peak, othersPeak)
+        }
+    }
+
+    private let device: OutputDevice
+    private var procID: AudioDeviceIOProcID?
+    private let lock = NSLock()
+    private var channels: [[Float]] = []
+    private var peak: Float = 0
+
+    init(_ device: OutputDevice) throws {
+        self.device = device
+        let block: AudioDeviceIOBlock = { [weak self] _, input, _, _, _ in
+            self?.store(UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: input)))
+        }
+        var status = AudioDeviceCreateIOProcIDWithBlock(&procID, device.objectID, DispatchQueue(label: "recorder"), block)
+        guard status == noErr else { throw CoreAudioError.osStatus("recorder", status) }
+        status = AudioDeviceStart(device.objectID, procID)
+        guard status == noErr else { throw CoreAudioError.osStatus("recorder start", status) }
+    }
+
+    deinit {
+        if let procID {
+            AudioDeviceStop(device.objectID, procID)
+            AudioDeviceDestroyIOProcID(device.objectID, procID)
+        }
+    }
+
+    private func store(_ list: UnsafeMutableAudioBufferListPointer) {
+        lock.lock()
+        defer { lock.unlock() }
+        var first = 0
+        for buffer in list {
+            let count = Int(buffer.mNumberChannels), frames = Int(buffer.mDataByteSize) / 4 / max(count, 1)
+            while channels.count < first + count { channels.append([]) }
+            if let data = buffer.mData?.assumingMemoryBound(to: Float.self) {
+                for channel in 0..<count {
+                    for frame in 0..<frames {
+                        let sample = data[frame * count + channel]
+                        peak = max(peak, abs(sample))
+                        channels[first + channel].append(sample)
+                    }
+                }
+            }
+            first += count
+        }
+    }
+
+    func reset() { lock.withLock { channels = []; peak = 0 } }
+    var peakSinceReset: Float { lock.withLock { peak } }
+
+    func listen(seconds: Double = 0.5) async -> Heard {
+        reset()
+        try? await Task.sleep(for: .seconds(seconds))
+        let recorded = lock.withLock { channels }
+        func channel(_ index: Int) -> Channel {
+            guard index < recorded.count else { return Channel(peak: 0, frequency: 0) }
+            let samples = recorded[index]
+            var crossings: [Int] = []
+            for i in samples.indices.dropFirst() where samples[i - 1] < 0 && samples[i] >= 0 { crossings.append(i) }
+            let span = (crossings.last ?? 0) - (crossings.first ?? 0)
+            let frequency = span > 0 ? Double(crossings.count - 1) / Double(span) * device.format.sampleRate : 0
+            return Channel(peak: samples.map(abs).max() ?? 0, frequency: frequency)
+        }
+        return Heard(left: channel(0), right: channel(1), othersPeak: recorded.dropFirst(2).joined().map(abs).max() ?? 0)
+    }
+
+    func waitForSound(timeout: Double) async -> Double? {
+        reset()
+        let start = Date()
+        while Date().timeIntervalSince(start) < timeout {
+            if peakSinceReset > 0.01 { return Date().timeIntervalSince(start) }
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        return nil
+    }
+}

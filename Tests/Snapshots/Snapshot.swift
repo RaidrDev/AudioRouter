@@ -20,7 +20,34 @@ struct Snapshot {
                 try! image.representation(using: .png, properties: [:])!.write(to: file)
             }
         }
+        let text = accessibilityTrees.sorted { $0.key < $1.key }.map { "## \($0.key)\n\($0.value.joined(separator: "\n"))\n" }.joined(separator: "\n")
+        try! text.write(to: folder.appending(path: "accessibility-\(suffix).txt"), atomically: true, encoding: .utf8)
         exit(0)
+    }
+
+    @MainActor static var accessibilityTrees: [String: [String]] = [:]
+
+    /// What VoiceOver finds in the panel, in order.
+    @MainActor static func accessibilityTree(of view: NSView) -> [String] {
+        // SwiftUI only builds its accessibility tree when something asks for it like this.
+        NSApp.accessibilitySetValue(true, forAttribute: NSAccessibility.Attribute(rawValue: "AXEnhancedUserInterface"))
+        RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+        var lines: [String] = []
+        // SwiftUI's elements answer the accessibility methods without declaring the protocol.
+        func ask(_ element: NSObject, _ name: String) -> Any? {
+            element.responds(to: Selector((name))) ? element.value(forKey: name) : nil
+        }
+        func visit(_ element: NSObject, depth: Int) {
+            guard depth < 40 else { return }
+            let role = ask(element, "accessibilityRole") as? String ?? ""
+            let text = ["accessibilityLabel", "accessibilityTitle", "accessibilityValue", "accessibilityValueDescription", "accessibilityHelp"]
+                .compactMap { ask(element, $0) }.map { "\($0)" }.filter { !$0.isEmpty }
+            let isShown = !role.isEmpty && role != "AXUnknown" && !(role == "AXGroup" && text.isEmpty)
+            if isShown { lines.append(String(repeating: "  ", count: depth) + role + " " + text.joined(separator: " | ")) }
+            for child in ask(element, "accessibilityChildren") as? [NSObject] ?? [] { visit(child, depth: isShown ? depth + 1 : depth) }
+        }
+        visit(view, depth: 0)
+        return lines
     }
 
     @MainActor static func render(_ scenario: Scenario, appearance: NSAppearance) -> NSBitmapImageRep {
@@ -38,6 +65,7 @@ struct Snapshot {
         RunLoop.main.run(until: Date().addingTimeInterval(0.6))
         window.setContentSize(view.fittingSize)
         RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+        if appearance.name == .darkAqua { accessibilityTrees[scenario.name] = accessibilityTree(of: view) }
         let scale = 2.0
         let image = NSBitmapImageRep(
             bitmapDataPlanes: nil, pixelsWide: Int(view.bounds.width * scale), pixelsHigh: Int(view.bounds.height * scale),
@@ -73,6 +101,8 @@ struct Scenario {
         "com.apple.Music": AppPreference(deviceUID: "headphones", deviceName: "AirPods Pro", volume: 0.65),
     ]
 
+    var failsToRoute = false
+
     static var all: [Scenario] {
         [
             Scenario(name: "main"),
@@ -80,6 +110,15 @@ struct Scenario {
             Scenario(name: "denied", permission: .denied),
             Scenario(name: "missing", devices: [speakers, monitor]),
             Scenario(name: "empty", apps: [], preferences: [:]),
+            Scenario(name: "ahead", apps: [("com.apple.Music", true)], preferences: [
+                "com.apple.Music": AppPreference(volume: 0.4),
+                "com.apple.Safari": AppPreference(deviceUID: "monitor", deviceName: "LG HDR 4K", appName: "Safari", volume: 0.8),
+                "com.apple.podcasts": AppPreference(deviceUID: "gone", deviceName: isSpanish ? "Auriculares de la oficina con un nombre largo" : "Office headphones with a long name", appName: "Podcasts"),
+            ]),
+            Scenario(name: "many", apps: [("com.apple.Music", true)], preferences: Dictionary(uniqueKeysWithValues: (1...8).map {
+                ("app\($0)", AppPreference(appName: "App \($0)", isPinned: true))
+            })),
+            Scenario(name: "failed", preferences: ["com.apple.Music": AppPreference(deviceUID: "headphones", deviceName: "AirPods Pro")], failsToRoute: true),
         ]
     }
 
@@ -102,13 +141,14 @@ struct Scenario {
         devices.defaultUID = "speakers"
         devices.volumes = ["speakers": 0.5, "headphones": 0.4]
         devices.mutes = ["speakers": false, "headphones": false]
-        let defaults = UserDefaults.temporary("snapshot")
+        let defaults = UserDefaults.temporary("snapshot-\(Self.isSpanish ? "es" : "en")") // Both run at once.
         AppPreferenceStore(defaults: defaults).save(preferences)
         let scheduler = ManualScheduler()
         return AppServices(
             processStore: AudioProcessStore(source: processes, scheduler: scheduler),
             systemAudio: SystemAudioController(source: devices, alert: alert, scheduler: scheduler),
-            routing: RoutingManager(store: AppPreferenceStore(defaults: defaults), permission: FakePermission(permission), scheduler: scheduler) {
+            routing: RoutingManager(store: AppPreferenceStore(defaults: defaults), permission: FakePermission(permission), scheduler: scheduler) { [failsToRoute] in
+                if failsToRoute { throw CoreAudioError.noResponse }
                 let route = FakeRoute(process: $0, device: $1, gain: $2)
                 route.level = 0.3
                 return route

@@ -50,23 +50,25 @@ final class ProcessRouter: AppRoute {
     var callbackCount: UInt32 { renderer?.callbacks.count ?? 0 }
 
     /// Creates the tap, which silences the app everywhere else, without starting the device.
-    init(process: AudioProcess, outputDevice: OutputDevice, gain: Float) throws {
+    /// Without a device there's only the tap: the app stays silent.
+    init(process: AudioProcess, outputDevice: OutputDevice?, gain: Float) throws {
         do {
             try create(process: process, outputDevice: outputDevice, gain: gain)
         } catch {
             stop()
             throw error
         }
-        routerLog.notice("created route pids=\(process.pids, privacy: .public) '\(process.name, privacy: .public)' -> '\(outputDevice.name, privacy: .public)' streams=\(outputDevice.format.streamChannelCounts, privacy: .public)")
+        routerLog.notice("created route pids=\(process.pids, privacy: .public) '\(process.name, privacy: .public)' -> '\(outputDevice?.name ?? "silence", privacy: .public)' streams=\(outputDevice?.format.streamChannelCounts ?? [], privacy: .public)")
     }
 
-    private func create(process: AudioProcess, outputDevice: OutputDevice, gain: Float) throws {
+    private func create(process: AudioProcess, outputDevice: OutputDevice?, gain: Float) throws {
         let description = CATapDescription(stereoMixdownOfProcesses: process.objectIDs)
         description.uuid = UUID()
         description.name = OutputDevice.aggregatePrefix + process.id
         description.isPrivate = true
         description.muteBehavior = .muted
         try check(AudioHardwareCreateProcessTap(description, &tapID), "AudioHardwareCreateProcessTap")
+        guard let outputDevice else { return }
 
         let composition: [String: Any] = [
             kAudioAggregateDeviceNameKey: OutputDevice.aggregatePrefix + process.id,

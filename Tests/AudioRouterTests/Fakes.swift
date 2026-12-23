@@ -30,7 +30,8 @@ final class ManualScheduler: Scheduling {
 @MainActor
 final class FakeRoute: AppRoute {
     let process: AudioProcess
-    let device: OutputDevice
+    /// nil for a route that only silences the app.
+    let device: OutputDevice?
     var gain: Float
     var level: Float = 0
     private(set) var isRunning = false
@@ -40,7 +41,7 @@ final class FakeRoute: AppRoute {
     var responds = true
     var startError: (any Error)?
 
-    init(process: AudioProcess, device: OutputDevice, gain: Float) {
+    init(process: AudioProcess, device: OutputDevice?, gain: Float) {
         self.process = process
         self.device = device
         self.gain = gain
@@ -53,7 +54,8 @@ final class FakeRoute: AppRoute {
         if responds { callbackCount += 1 }
     }
     func suspend() { isRunning = false }
-    func stop() { isRunning = false; isStopped = true }
+    var onStop: () -> Void = {}
+    func stop() { isRunning = false; isStopped = true; onStop() }
 }
 
 @MainActor
@@ -139,6 +141,7 @@ final class FakeAlertVolume: AlertVolumeControlling {
 extension OutputDevice {
     static let speakers = OutputDevice(objectID: 10, uid: "speakers", name: "Speakers", transportType: 0)
     static let headphones = OutputDevice(objectID: 20, uid: "headphones", name: "Headphones", transportType: 0)
+    static let monitor = OutputDevice(objectID: 30, uid: "monitor", name: "Monitor", transportType: 0)
 }
 
 extension UserDefaults {

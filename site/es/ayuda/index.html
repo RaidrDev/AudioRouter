@@ -50,7 +50,7 @@
 <h1>Ayuda</h1>
 
 <h2 id="permiso">El permiso para grabar audio</h2>
-<p>La primera vez que eliges un dispositivo para una app, macOS pregunta si AudioRouter puede grabar el audio del sistema. No existe un permiso más limitado para mover el sonido: para reproducir una app en otro sitio, AudioRouter tiene que leer antes su audio. Lo pasa directamente al dispositivo, sin guardarlo ni enviarlo a ninguna parte.</p>
+<p>La primera vez que eliges un dispositivo o cambias el volumen de una app, macOS pregunta si AudioRouter puede grabar el audio del sistema. No existe un permiso más limitado para mover el sonido: para reproducir una app en otro sitio, AudioRouter tiene que leer antes su audio. Lo pasa directamente al dispositivo, sin guardarlo ni enviarlo a ninguna parte.</p>
 <p>Si dijiste que no, las apps siguen sonando donde siempre. Para cambiarlo:</p>
 <ol>
   <li>Abre Ajustes del Sistema → Privacidad y seguridad → Grabación de pantalla y del audio del sistema.</li>
@@ -60,11 +60,11 @@
 
 <h2 id="problemas">Si algo no funciona</h2>
 <h3>Una app no aparece en la lista</h3>
-<p>La lista muestra las apps que están reproduciendo algo y las que ya configuraste. Reproduce algo en la app y aparecerá.</p>
+<p>La lista muestra las apps que están reproduciendo algo y las que ya configuraste. Reproduce algo en la app, o usa «Añadir app» para configurarla de antemano.</p>
 <h3>El dispositivo que elegí no está conectado</h3>
-<p>La app suena por la salida predeterminada del Mac, con el volumen que le habías puesto. Cuando el dispositivo vuelve, la app regresa a él.</p>
-<h3>Dice que no se pudo abrir el dispositivo</h3>
-<p>Desconéctalo y vuelve a conectarlo, o elige otra salida y vuelve a la anterior. Si sigue pasando, <a href="https://github.com/RaidrDev/AudioRouter/issues">cuéntanos</a> qué dispositivo es y tu versión de macOS.</p>
+<p>AudioRouter espera dos segundos en silencio, por si fue un corte breve. Después la app suena por la salida predeterminada del Mac, con el volumen que le habías puesto, aunque nunca por encima del 100 %. Cuando el dispositivo vuelve, la app regresa a él. Para usar otra salida, o quedarte en silencio hasta que vuelva, abre el menú de ajustes del panel y elige «Si se desconecta un dispositivo».</p>
+<h3>Dice que no se pudo enrutar la app</h3>
+<p>Haz clic en «Reintentar». Si no basta, desconecta el dispositivo y vuelve a conectarlo, o elige otra salida y vuelve a la anterior. Si sigue pasando, <a href="https://github.com/RaidrDev/AudioRouter/issues">cuéntanos</a> qué dispositivo es y tu versión de macOS.</p>
 <h3>Un dispositivo no tiene control de volumen</h3>
 <p>Muchos monitores y algunas interfaces de audio no dejan que el Mac cambie su volumen. Usa los controles del propio dispositivo o el volumen de cada app en AudioRouter.</p>
 <h3>Se corta el principio de un sonido tras una pausa larga</h3>

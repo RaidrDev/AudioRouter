@@ -14,7 +14,12 @@ Requires macOS 14.4 or later, on Apple Silicon or Intel.
 
 - **Sends each app to the output you choose** and remembers it when you restart
   the app or your Mac.
-- **Volume for each routed app**, from mute to 150%, with a level meter.
+- **Volume for each app**, from mute to 150%, on its own device or on whichever
+  output your Mac is using.
+- **Set apps up before they play**, with Add App.
+- **Handles devices that disconnect.** Apps go back to theirs when it returns. In the
+  meantime they play on the default output, on another one you choose, or stay
+  silent, and never louder than you had them.
 - **Your outputs in one place**: change the default one and the volume of each
   device that allows it.
 - **Updates itself**, with signed updates and after asking you.
@@ -26,8 +31,8 @@ equalizer. Apps it routes play in stereo.
 ## Install
 
 1. Download the disk image, drag AudioRouter to Applications and open it.
-2. Play something, click the speaker icon in the menu bar and pick an output next
-   to the app.
+2. Click the speaker icon in the menu bar and pick an output next to an app that's
+   playing, or add one that isn't.
 3. macOS asks to let AudioRouter record system audio. Say yes: to play an app's
    sound somewhere else, it has to read it first. It's never saved or sent.
 
@@ -84,7 +89,8 @@ The tests use fake devices and synthetic audio, so they never touch your Mac's
 sound or permissions. CI also routes a real app with real process taps between
 two loopback devices, in a throwaway virtual machine
 ([`Tests/Integration`](Tests/Integration)). `scripts/sync-strings.sh` keeps the
-translations in step with the code, and `scripts/snapshots.sh` renders the panel.
+translations in step with the code, and `scripts/snapshots.sh` renders the panel and lists
+what VoiceOver finds in it.
 
 ### Website
 

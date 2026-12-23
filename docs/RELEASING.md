@@ -1,0 +1,63 @@
+# Releasing AudioRouter
+
+Everything runs from one Mac, because the signing keys never leave it. CI checks the same
+steps without them on every pull request.
+
+## What installed copies depend on
+
+Never change these. `release.sh` refuses to build if they do change:
+
+- Bundle ID `dev.raidr.audiorouter` and team `WV8SAHT65Z`.
+- Update feed `https://audiorouter-app.vercel.app/appcast.xml`.
+- Sparkle public key in `Info.plist`.
+- Every published download address, including the first ones at
+  `https://audiorouter-app.vercel.app/AudioRouter-<version>.dmg`. If a deployment doesn't
+  include the file, `site/vercel.json` sends the request to the same file on GitHub.
+
+## Requirements
+
+- Xcode and `brew install xcodegen gh`.
+- The "Developer ID Application" certificate in the keychain.
+- Notarization credentials: `xcrun notarytool store-credentials "AudioRouter-notary" --apple-id … --team-id WV8SAHT65Z`.
+- The Sparkle private key at `~/.config/audiorouter/sparkle_ed25519_private_key`.
+
+## Steps
+
+1. In `project.yml`, raise `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION`. Both must grow.
+2. In `CHANGELOG.md`, describe the version under `## [x.y.z] - date`. That text becomes the
+   GitHub notes and what the updater shows.
+3. `./release.sh dry-run` builds, packages and checks everything without your keys and without
+   sending anything out. Merge to `main`.
+4. On a clean `main`, `./release.sh build` signs, notarizes and leaves the result in
+   `build/release/<version>`. Install that disk image and try it.
+5. `./release.sh draft` uploads it as a **draft**. Review it on GitHub and publish it.
+6. `./release.sh appcast` downloads the public file, checks it's the one you built and adds it
+   to `site/appcast.xml`. Commit it.
+7. Deploy the site: `cd site && vercel --prod`, then
+   `vercel alias set <deployment> audiorouter-app.vercel.app`. **This is what offers the update
+   to everyone.**
+8. `./release.sh verify` downloads every published version and checks its size and signature.
+   CI also does this when a release is published.
+
+If something goes wrong after step 7, remove the version from `site/appcast.xml` and deploy
+again. Copies that already updated need a new version with a higher build number.
+
+## Repeatable builds
+
+Sparkle is pinned to an exact version, and `build-info.json` records the commit, Xcode, macOS
+and Sparkle used. Building the same commit gives the same app, but not the same bytes: Apple's
+signature and notarization include the date. The published SHA-256 identifies the file.
+
+## Once: earlier versions
+
+Versions up to 0.2.1 were only on the website. `scripts/backfill-releases.sh <folder with the
+DMGs>` checks the original files against their published signatures and shows the plan. Adding
+`--create-drafts` uploads them as drafts for you to publish.
+
+**Publish them before deploying the site from a clean checkout**: the disk images aren't in Git,
+so until then the old download addresses only work if the files are in `site/` when you deploy.
+
+## Homebrew
+
+`build/release/<version>/audiorouter.rb` is a ready-made cask for your own tap
+(`RaidrDev/homebrew-tap`). It isn't published anywhere yet.

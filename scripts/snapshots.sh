@@ -31,15 +31,13 @@ done
 wait
 ls "$OUT"/*.png
 
-# The website and the README show the dark panel.
+# The website shows the light panel and the README the dark one.
 if [[ "${1:-}" == "--publish" ]]; then
   python3 - "$OUT" <<'PY'
 import sys
 from PIL import Image  # pip install pillow
 for language in ("en", "es"):
-    image = Image.open(f"{sys.argv[1]}/panel-main-dark-{language}.png")
-    image.save(f"site/assets/panel-{language}.webp", lossless=True)
-    if language == "en":
-        image.save("docs/screenshot.png", optimize=True)
+    Image.open(f"{sys.argv[1]}/panel-main-light-{language}.png").save(f"site/assets/panel-{language}.webp", lossless=True)
+Image.open(f"{sys.argv[1]}/panel-main-dark-en.png").save("docs/screenshot.png", optimize=True)
 PY
 fi

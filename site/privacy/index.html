@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>AudioRouter privacy: what it reads, stores and sends</title>
 <meta name="description" content="AudioRouter doesn't save or send your audio, has no accounts and no analytics. Here's exactly what it reads, what it stores on your Mac and when it goes online.">
-<meta name="theme-color" content="#08080b">
-<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#2a38c4">
+<meta name="color-scheme" content="light">
 <link rel="canonical" href="https://audiorouter-app.vercel.app/privacy/">
 <link rel="alternate" hreflang="en" href="https://audiorouter-app.vercel.app/privacy/">
 <link rel="alternate" hreflang="es" href="https://audiorouter-app.vercel.app/es/privacidad/">
@@ -25,7 +25,7 @@
 <link rel="icon" href="/assets/favicon-64.png" type="image/png">
 <link rel="apple-touch-icon" href="/assets/icon-256.png">
 <link rel="preload" href="/assets/fonts/hanken-grotesk.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="/assets/fonts/martian-mono.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/assets/fonts/saira.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/styles.css">
 <meta name="robots" content="noindex">
 </head>
@@ -35,20 +35,22 @@
 <header class="site-header">
   <div class="wrap">
     <a class="brand" href="/">
-      <img src="/assets/favicon-64.png" alt="" width="26" height="26">
+      <img src="/assets/favicon-64.png" alt="" width="32" height="32">
       AudioRouter
     </a>
     <nav aria-label="Main">
-      <a class="nav-link" href="/#how-it-works">How it works</a>
+      <a class="nav-link wide" href="/#how-it-works">How it works</a>
       <a class="nav-link" href="/help/">Help</a>
-      <a class="nav-link" href="/privacy/">Privacy</a>
-      <a class="lang-switch" href="/es/privacidad/" lang="es" hreflang="es" aria-label="Ver en español">ES</a>
-      <a class="btn btn-ghost" href="/#download">Download</a>
+      <a class="nav-link wide" href="/privacy/">Privacy</a>
+      <a class="nav-link lang" href="/es/privacidad/" lang="es" hreflang="es" aria-label="Ver en español">Español</a>
+      <a class="nav-link get" href="/#download">Download</a>
     </nav>
   </div>
 </header>
 <main id="main" tabindex="-1">
-<article class="prose wrap">
+<div class="wrap page">
+
+<article class="prose">
 <h1>Privacy</h1>
 <p class="lede">AudioRouter doesn't collect anything about you. This page says exactly what it does.</p>
 
@@ -76,12 +78,12 @@
 <p>Questions? <a href="https://github.com/RaidrDev/AudioRouter/issues">Open an issue on GitHub</a>. Issues are public, so don't include personal information.</p>
 <p class="updated">Last updated: December 24, 2026.</p>
 </article>
+</div>
 </main>
 <footer>
   <div class="wrap">
     <p class="foot-brand">
-      <img src="/assets/favicon-64.png" alt="" width="18" height="18">
-      AudioRouter · free and open source, MIT license
+      AudioRouter by RaidrDev. Free and open source, under the MIT license.
     </p>
     <ul class="foot-links">
       <li><a href="https://github.com/RaidrDev/AudioRouter">Source code</a></li>

@@ -84,6 +84,15 @@ def draft_notice(strings, offer):
     return f'<p class="draft" role="note">{text}</p>\n'
 
 
+def contents(content, strings):
+    """Links to a long page's sections."""
+    sections = re.findall(r'<h2 id="([^"]+)">(.*?)</h2>', content)
+    if len(sections) < 4:
+        return ""
+    links = "".join(f'<li><a href="#{anchor}">{title}</a></li>' for anchor, title in sections)
+    return f'<nav class="toc" aria-labelledby="toc"><p id="toc">{strings["toc"]}</p><ul>{links}</ul></nav>'
+
+
 def structured_data(strings, offer, lang):
     data = {
         "@context": "https://schema.org",
@@ -99,6 +108,7 @@ def structured_data(strings, offer, lang):
         "downloadUrl": offer["url"],
         "license": "https://opensource.org/license/mit",
         "sameAs": release_tools.REPO_URL,
+        "author": {"@type": "Organization", "name": "RaidrDev", "url": "https://github.com/RaidrDev"},
         "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"},
     }
     return f'<script type="application/ld+json">{json.dumps(data, ensure_ascii=False)}</script>\n'
@@ -142,6 +152,7 @@ def build():
                     match = re.search(rf"<!-- {name}: (.*?) -->\n", content)
                     values[name] = match.group(1)
                     content = content.replace(match.group(0), "")
+                values["contents"] = contents(content, strings)
             values["content"] = content.strip()
             files[f"{path.strip('/')}/index.html".lstrip("/")] = fill(layout, values)
 

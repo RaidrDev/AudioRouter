@@ -2,11 +2,11 @@
 <meta charset="utf-8">
 <link rel="stylesheet" href="SITE/styles.css">
 <style>
-  body { width: 1200px; height: 630px; overflow: hidden; display: grid; grid-template-columns: 490px 1fr; gap: 48px; align-items: center; padding: 0 0 0 64px; }
-  h1 { font-size: 54px; line-height: 1.08; margin: 28px 0 24px; }
-  p { font-size: 25px; line-height: 1.45; color: var(--text-1); margin: 0; }
-  .brand { font-size: 22px; } .brand img { width: 44px; height: 44px; }
-  .shot img { width: 548px; max-width: none; }
+  body { width: 1200px; height: 630px; overflow: hidden; display: grid; grid-template-columns: 520px 1fr; gap: 56px; align-items: center; padding-left: 64px; background: var(--field); color: white; }
+  h1 { font-size: 76px; margin: 36px 0 28px; }
+  p { font-size: 27px; line-height: 1.4; color: var(--on-field); }
+  .brand { font-size: 27px; } .brand img { width: 52px; height: 52px; border-radius: 12px; }
+  .shot { width: 660px; border-radius: 16px; }
 </style>
-<div><span class="brand"><img src="SITE/assets/icon-256.png" alt="">AudioRouter</span><h1>{{h1}}</h1><p>macOS {{minimum_os}}+ · {{eyebrow}}</p></div>
-<div class="shot"><img src="SITE/assets/panel-{{lang}}.webp" alt=""></div>
+<div><span class="brand"><img src="SITE/assets/icon-256.png" alt="">AudioRouter</span><h1>{{h1}}</h1><p>{{social_text}}</p></div>
+<img class="shot" src="SITE/assets/panel-{{lang}}.webp" alt="">

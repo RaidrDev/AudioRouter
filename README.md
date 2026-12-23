@@ -1,4 +1,4 @@
-# AudioRouter
+# AudioRouter by RaidrDev
 
 A macOS menu bar app that sends each app's audio to a different output: your
 browser on the speakers and your music on the headphones, at the same time.
@@ -28,6 +28,13 @@ Requires macOS 14.4 or later, on Apple Silicon or Intel.
 It doesn't route microphones, play one app on several devices at once, or have an
 equalizer. Apps it routes play in stereo.
 
+## Two things to try first
+
+- [Spotify on the headphones, Chrome on the speakers](https://audiorouter-app.vercel.app/help/#two-outputs)
+  ([en español](https://audiorouter-app.vercel.app/es/ayuda/#dos-salidas))
+- [Turn down or mute one app](https://audiorouter-app.vercel.app/help/#one-app-volume)
+  ([en español](https://audiorouter-app.vercel.app/es/ayuda/#volumen-de-una-app))
+
 ## Install
 
 1. Download the disk image, drag AudioRouter to Applications and open it.
@@ -38,7 +45,7 @@ equalizer. Apps it routes play in stereo.
 
 If you said no, turn it on in System Settings → Privacy & Security → Screen &
 System Audio Recording → System Audio Recording Only. To uninstall, quit it from
-the panel and move it to the Trash; the
+its settings menu and move it to the Trash; the
 [help page](https://audiorouter-app.vercel.app/help/#uninstall) covers the rest.
 
 ## How it works

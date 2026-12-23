@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>AudioRouter: send each Mac app's audio to a different output</title>
-<meta name="description" content="Play your browser on the speakers and your music on the headphones, at the same time. A free, open-source menu bar app for macOS 14.4 or later.">
-<meta name="theme-color" content="#08080b">
-<meta name="color-scheme" content="dark">
+<title>AudioRouter by RaidrDev: send each Mac app to a different audio output</title>
+<meta name="description" content="Play Chrome on the speakers and Spotify on the headphones, at the same time. AudioRouter by RaidrDev is a free, open-source menu bar app for macOS 14.4 or later.">
+<meta name="theme-color" content="#2a38c4">
+<meta name="color-scheme" content="light">
 <link rel="canonical" href="https://audiorouter-app.vercel.app/">
 <link rel="alternate" hreflang="en" href="https://audiorouter-app.vercel.app/">
 <link rel="alternate" hreflang="es" href="https://audiorouter-app.vercel.app/es/">
@@ -15,8 +15,8 @@
 <meta property="og:site_name" content="AudioRouter">
 <meta property="og:locale" content="en_US">
 <meta property="og:url" content="https://audiorouter-app.vercel.app/">
-<meta property="og:title" content="AudioRouter: send each Mac app's audio to a different output">
-<meta property="og:description" content="Play your browser on the speakers and your music on the headphones, at the same time. A free, open-source menu bar app for macOS 14.4 or later.">
+<meta property="og:title" content="AudioRouter by RaidrDev: send each Mac app to a different audio output">
+<meta property="og:description" content="Play Chrome on the speakers and Spotify on the headphones, at the same time. AudioRouter by RaidrDev is a free, open-source menu bar app for macOS 14.4 or later.">
 <meta property="og:image" content="https://audiorouter-app.vercel.app/assets/social-en.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -25,10 +25,10 @@
 <link rel="icon" href="/assets/favicon-64.png" type="image/png">
 <link rel="apple-touch-icon" href="/assets/icon-256.png">
 <link rel="preload" href="/assets/fonts/hanken-grotesk.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="/assets/fonts/martian-mono.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/assets/fonts/saira.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/styles.css">
 <meta name="robots" content="noindex">
-<script type="application/ld+json">{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "AudioRouter", "description": "Play your browser on the speakers and your music on the headphones, at the same time. A free, open-source menu bar app for macOS 14.4 or later.", "url": "https://audiorouter-app.vercel.app/", "inLanguage": "en", "image": "https://audiorouter-app.vercel.app/assets/icon-1024.png", "applicationCategory": "UtilitiesApplication", "operatingSystem": "macOS 14.4 or later", "softwareVersion": "0.2.1", "downloadUrl": "https://audiorouter-app.vercel.app/AudioRouter-0.2.1.dmg", "license": "https://opensource.org/license/mit", "sameAs": "https://github.com/RaidrDev/AudioRouter", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}}</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "AudioRouter", "description": "Play Chrome on the speakers and Spotify on the headphones, at the same time. AudioRouter by RaidrDev is a free, open-source menu bar app for macOS 14.4 or later.", "url": "https://audiorouter-app.vercel.app/", "inLanguage": "en", "image": "https://audiorouter-app.vercel.app/assets/icon-1024.png", "applicationCategory": "UtilitiesApplication", "operatingSystem": "macOS 14.4 or later", "softwareVersion": "0.2.1", "downloadUrl": "https://audiorouter-app.vercel.app/AudioRouter-0.2.1.dmg", "license": "https://opensource.org/license/mit", "sameAs": "https://github.com/RaidrDev/AudioRouter", "author": {"@type": "Organization", "name": "RaidrDev", "url": "https://github.com/RaidrDev"}, "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}}</script>
 </head>
 <body>
 <a class="skip-link" href="#main">Skip to content</a>
@@ -36,109 +36,127 @@
 <header class="site-header">
   <div class="wrap">
     <a class="brand" href="/">
-      <img src="/assets/favicon-64.png" alt="" width="26" height="26">
+      <img src="/assets/favicon-64.png" alt="" width="32" height="32">
       AudioRouter
     </a>
     <nav aria-label="Main">
-      <a class="nav-link" href="/#how-it-works">How it works</a>
+      <a class="nav-link wide" href="/#how-it-works">How it works</a>
       <a class="nav-link" href="/help/">Help</a>
-      <a class="nav-link" href="/privacy/">Privacy</a>
-      <a class="lang-switch" href="/es/" lang="es" hreflang="es" aria-label="Ver en español">ES</a>
-      <a class="btn btn-ghost" href="/#download">Download</a>
+      <a class="nav-link wide" href="/privacy/">Privacy</a>
+      <a class="nav-link lang" href="/es/" lang="es" hreflang="es" aria-label="Ver en español">Español</a>
+      <a class="nav-link get" href="/#download">Download</a>
     </nav>
   </div>
 </header>
 <main id="main" tabindex="-1">
 <section class="hero">
   <div class="wrap">
+    <h1>Every app, its own output.</h1>
+    <div class="hero-side">
+      <p class="lede">Your browser on the speakers and your music on the headphones, at the same time. AudioRouter by RaidrDev lives in the macOS menu bar and remembers what you chose for each app.</p>
+      <a class="btn" href="https://audiorouter-app.vercel.app/AudioRouter-0.2.1.dmg"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v13"/><path d="m6 11 6 6 6-6"/><path d="M5 21h14"/></svg>Download for Mac</a>
+      <p class="facts">Free and open source. Version 0.2.1, 2.6 MB. For macOS 14.4 or later, on Apple Silicon and Intel.</p>
+    </div>
+  </div>
+  <div class="wrap" id="how-it-works">
+    <div class="bay" role="group" aria-label="Try it: choose where each app plays">
+      <div class="bay-apps">
+      <div class="bay-app music" role="radiogroup" aria-labelledby="bay-music">
+        <p id="bay-music"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg><span>Music</span></p>
+        <div>
+        <label title="Mac speakers"><input type="radio" name="music" value="speakers"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10v4h4l5 5V5L7 10H3Z"/><path d="M17 8a5 5 0 0 1 0 8M20 5a9 9 0 0 1 0 14"/></svg><span class="sr">Mac speakers</span></label>
+        <label title="Headphones"><input type="radio" name="music" value="headphones" checked><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="3" y="14" width="4" height="6" rx="1.5"/><rect x="17" y="14" width="4" height="6" rx="1.5"/></svg><span class="sr">Headphones</span></label>
+        <label title="Monitor"><input type="radio" name="music" value="monitor"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg><span class="sr">Monitor</span></label>
+        </div>
+      </div>
+      <div class="bay-app browser" role="radiogroup" aria-labelledby="bay-browser">
+        <p id="bay-browser"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></svg><span>Browser</span></p>
+        <div>
+        <label title="Mac speakers"><input type="radio" name="browser" value="speakers" checked><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10v4h4l5 5V5L7 10H3Z"/><path d="M17 8a5 5 0 0 1 0 8M20 5a9 9 0 0 1 0 14"/></svg><span class="sr">Mac speakers</span></label>
+        <label title="Headphones"><input type="radio" name="browser" value="headphones"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="3" y="14" width="4" height="6" rx="1.5"/><rect x="17" y="14" width="4" height="6" rx="1.5"/></svg><span class="sr">Headphones</span></label>
+        <label title="Monitor"><input type="radio" name="browser" value="monitor"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg><span class="sr">Monitor</span></label>
+        </div>
+      </div>
+      <div class="bay-app call" role="radiogroup" aria-labelledby="bay-call">
+        <p id="bay-call"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="13" height="12" rx="2"/><path d="m15 11 6-4v10l-6-4z"/></svg><span>Video calls</span></p>
+        <div>
+        <label title="Mac speakers"><input type="radio" name="call" value="speakers"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10v4h4l5 5V5L7 10H3Z"/><path d="M17 8a5 5 0 0 1 0 8M20 5a9 9 0 0 1 0 14"/></svg><span class="sr">Mac speakers</span></label>
+        <label title="Headphones"><input type="radio" name="call" value="headphones" checked><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="3" y="14" width="4" height="6" rx="1.5"/><rect x="17" y="14" width="4" height="6" rx="1.5"/></svg><span class="sr">Headphones</span></label>
+        <label title="Monitor"><input type="radio" name="call" value="monitor"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg><span class="sr">Monitor</span></label>
+        </div>
+      </div>
+      </div>
+      <svg class="bay-cables" viewBox="0 0 400 312" preserveAspectRatio="none" aria-hidden="true">
+        <g class="cable music"><path class="edge" d="M29.5,11.6 C135.3,47.5 264.7,34.6 370.5,-5.7"/><path d="M0,0 C120,54 280,36 400,-18"/></g>
+        <g class="cable browser"><path class="edge" d="M29.5,11.9 C135.3,50 264.7,50 370.5,11.9"/><path d="M0,0 C120,54 280,54 400,0"/></g>
+        <g class="cable call"><path class="edge" d="M29.5,12.3 C135.3,52.6 264.7,65.5 370.5,29.6"/><path d="M0,0 C120,54 280,72 400,18"/></g>
+      </svg>
+      <ul class="bay-outs">
+      <li class="bay-out speakers"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10v4h4l5 5V5L7 10H3Z"/><path d="M17 8a5 5 0 0 1 0 8M20 5a9 9 0 0 1 0 14"/></svg><span>Mac speakers</span></li>
+      <li class="bay-out headphones"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="3" y="14" width="4" height="6" rx="1.5"/><rect x="17" y="14" width="4" height="6" rx="1.5"/></svg><span>Headphones</span></li>
+      <li class="bay-out monitor"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg><span>Monitor</span></li>
+      </ul>
+    </div>
+    <p class="bay-note">Try it here: change where an app plays. The others stay where they are.</p>
+  </div>
+</section>
+
+<section class="panel">
+  <div class="wrap">
+    <img src="/assets/panel-en.webp" alt="The AudioRouter panel: output devices with their volume at the top, and below them each app with the device it plays on. Music plays on AirPods Pro at 65%." width="460" height="342">
     <div>
-      <p class="eyebrow">macOS 14.4+ · free and open source</p>
-      <h1>Every app, <span class="grad">its own output.</span></h1>
-      <p class="lede">Your browser on the speakers and your music on the headphones, at the same time. AudioRouter lives in the menu bar and remembers what you chose for each app.</p>
-      <div class="hero-ctas">
-        <a class="btn btn-primary" href="https://audiorouter-app.vercel.app/AudioRouter-0.2.1.dmg"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v13"/><path d="m6 11 6 6 6-6"/><path d="M5 21h14"/></svg>Download for Mac</a>
-        <a class="btn btn-ghost" href="#how-it-works">See how it works</a>
-      </div>
-      <p class="hero-meta">v0.2.1 · 2.6 MB · Apple Silicon and Intel · notarized by Apple</p>
-    </div>
-    <figure class="shot">
-      <img src="/assets/panel-en.webp" alt="The AudioRouter panel: output devices with their volume at the top, and below them each app with the device it plays on. Music plays on AirPods Pro at 65%." width="460" height="395" fetchpriority="high">
-      <figcaption>The real panel, with sample apps and devices.</figcaption>
-    </figure>
-  </div>
-</section>
-
-<section class="patchbay" id="how-it-works">
-  <div class="wrap">
-    <div class="section-head">
-      <h2>Pick an app, pick where it plays</h2>
-      <p>AudioRouter picks up the app's sound and plays it on the device you chose instead. Everything else keeps using your Mac's default output.</p>
-    </div>
-    <div class="patch-grid">
-      <ul class="patch-col">
-        <li class="patch-node"><span class="ic ic-browser"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></svg></span><span><b>Browser</b><small>videos</small></span></li>
-        <li class="patch-node"><span class="ic ic-music"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg></span><span><b>Music</b><small>your playlist</small></span></li>
-        <li class="patch-node"><span class="ic ic-call"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="13" height="12" rx="2"/><path d="m15 11 6-4v10l-6-4z"/></svg></span><span><b>Video calls</b><small>what you hear</small></span></li>
-      </ul>
-      <div class="patch-cables" aria-hidden="true">
-        <svg viewBox="0 0 400 260" preserveAspectRatio="none">
-          <defs>
-            <linearGradient id="g1" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="200" y2="0"><stop offset="0" stop-color="#3b6bf0"/><stop offset="1" stop-color="#7c3fe0"/></linearGradient>
-            <linearGradient id="g2" gradientUnits="userSpaceOnUse" x1="200" y1="0" x2="400" y2="0"><stop offset="0" stop-color="#7c3fe0"/><stop offset="1" stop-color="#17b6c9"/></linearGradient>
-          </defs>
-          <path d="M0,40 C120,40 140,130 200,130" stroke="url(#g1)"/>
-          <path d="M0,130 L200,130" stroke="url(#g1)"/>
-          <path d="M0,220 C120,220 140,130 200,130" stroke="url(#g1)"/>
-          <path d="M200,130 C260,130 280,40 400,40" stroke="url(#g2)"/>
-          <path d="M200,130 L400,130" stroke="url(#g2)"/>
-          <path d="M200,130 C260,130 280,220 400,220" stroke="url(#g2)"/>
-        </svg>
-        <img src="/assets/icon-256.png" alt="" width="64" height="64" loading="lazy">
-      </div>
-      <ul class="patch-col right">
-        <li class="patch-node"><span class="ic ic-out"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10v4h4l5 5V5L7 10H3Z"/><path d="M17 8a5 5 0 0 1 0 8M20 5a9 9 0 0 1 0 14"/></svg></span><span><b>Mac speakers</b></span></li>
-        <li class="patch-node"><span class="ic ic-out"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="3" y="14" width="4" height="6" rx="1.5"/><rect x="17" y="14" width="4" height="6" rx="1.5"/></svg></span><span><b>Headphones</b></span></li>
-        <li class="patch-node"><span class="ic ic-out"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg></span><span><b>Monitor</b></span></li>
-      </ul>
+      <h2>On your Mac, it looks like this</h2>
+      <p class="intro">Click the speaker icon in the menu bar. Your outputs are at the top. Below them, every app that's playing, with its own output and volume. <span class="note">The real panel, with sample apps and devices.</span></p>
+      <h3>Volume for every app</h3><p>Turn an app down, mute it or boost it up to 150%, on its own device or on whichever output the Mac is using. A limiter stops loud passages from clipping.</p>
+      <h3>Set it once</h3><p>Add an app before it plays, and its device and volume come back every time you restart it or your Mac. Turn on Launch at Login and you can forget about it.</p>
+      <h3>Unplug without surprises</h3><p>If a device disconnects, its apps move to the output you picked for that, keeping their volume, or go silent. When the device is back, so are they.</p>
     </div>
   </div>
 </section>
 
-<section class="features">
+<section class="guides">
   <div class="wrap">
-    <div class="section-head"><h2>Small on purpose</h2></div>
-    <div class="feature-grid">
-      <div class="feature"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg><h3>Volume for every app</h3><p>Turn an app down, mute it or boost it up to 150%, on its own device or on whichever output the Mac is using. A limiter stops loud passages from clipping.</p></div>
-      <div class="feature"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22v-5M9 8V2M15 8V2M6 8h12v4a6 6 0 0 1-12 0V8Z"/></svg><h3>Set it once</h3><p>Add an app before it plays, and its device and volume come back every time you restart it or your Mac. Turn on Launch at Login and you can forget about it.</p></div>
-      <div class="feature"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10v4h4l5 5V5L7 10H3Z"/><path d="M17 8a5 5 0 0 1 0 8M20 5a9 9 0 0 1 0 14"/></svg><h3>Unplug without surprises</h3><p>If a device disconnects, its apps move to the output you picked for that, keeping their volume, or go silent. When the device is back, so are they.</p></div>
-      <div class="feature"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2 3 14h7l-1 8 10-12h-7l1-8Z"/></svg><h3>No drivers</h3><p>It uses the audio capture built into macOS 14.4 and later. No kernel extensions and no virtual devices to install.</p></div>
-      <div class="feature"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2 4 6v6c0 5 3.5 8.7 8 10 4.5-1.3 8-5 8-10V6l-8-4Z"/><path d="m9 12 2 2 4-4"/></svg><h3>Nothing leaves your Mac</h3><p>No accounts and no analytics. It only goes online to check for updates. <a href="/privacy/">Read the details</a>.</p></div>
-      <div class="feature"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m8 7-5 5 5 5M16 7l5 5-5 5"/></svg><h3>Open source</h3><p>Read the code, build it yourself or suggest a change <a href="https://github.com/RaidrDev/AudioRouter">on GitHub</a>.</p></div>
-    </div>
+    <h2>Two things to try first</h2>
+    <a class="guide first" href="/help/#two-outputs"><b>Spotify on the headphones, Chrome on the speakers</b><span>Use two outputs at once, and put everything back when you finish.</span></a>
+    <a class="guide second" href="/help/#one-app-volume"><b>Turn down or mute one app</b><span>The others keep their volume, and you don't have to choose an output.</span></a>
   </div>
 </section>
 
-<section class="install" id="download">
+<section class="install">
   <div class="wrap">
-    <div class="section-head">
+    <div class="intro">
       <h2>Install it in three steps</h2>
       <p>The third one is a permission that sounds worse than it is, so here's why macOS asks.</p>
     </div>
-    <ol class="steps">
+    <ol>
       <li><h3>Drag it to Applications</h3><p>Open the disk image, drag AudioRouter to Applications and open it. Its icon appears in the menu bar, not in the Dock.</p></li>
       <li><h3>Choose a device for an app</h3><p>Click the speaker icon in the menu bar and pick an output next to an app that's playing. With Add App you can set one up before it plays.</p></li>
       <li><h3>Allow audio recording</h3><p>macOS will ask to let AudioRouter record system audio. To move an app's sound, it has to read it first. It goes straight to the device and is never saved or sent.</p></li>
     </ol>
-    <div class="download">
-      <a class="btn btn-primary large" href="https://audiorouter-app.vercel.app/AudioRouter-0.2.1.dmg"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v13"/><path d="m6 11 6 6 6-6"/><path d="M5 21h14"/></svg>Download AudioRouter 0.2.1</a>
-      <p class="hero-meta">.dmg · 2.6 MB · Apple Silicon and Intel · notarized by Apple</p>
+  </div>
+</section>
+
+<section class="trust">
+  <div class="wrap">
+    <h2>Nothing to worry about later</h2>
+    <div><h3>No drivers</h3><p>It uses the audio capture built into macOS 14.4 and later. No kernel extensions and no virtual devices to install.</p></div>
+    <div><h3>Nothing leaves your Mac</h3><p>No accounts and no analytics. It only goes online to check for updates. <a href="/privacy/">Read the details</a>.</p></div>
+    <div><h3>Open source</h3><p>Read the code, build it yourself or suggest a change <a href="https://github.com/RaidrDev/AudioRouter">on GitHub</a>.</p></div>
+  </div>
+</section>
+
+<section class="download" id="download">
+  <div class="wrap">
+    <h2>Give each app its place</h2>
+    <div>
+      <a class="btn" href="https://audiorouter-app.vercel.app/AudioRouter-0.2.1.dmg"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v13"/><path d="m6 11 6 6 6-6"/><path d="M5 21h14"/></svg>Download AudioRouter 0.2.1</a>
+      <p class="facts">Free and open source. Version 0.2.1, 2.6 MB. For macOS 14.4 or later, on Apple Silicon and Intel. <a href="/help/">Read the help</a>.</p>
       <details>
         <summary>Check the download</summary>
         <p>Run this in Terminal. The result has to match the second line:</p>
         <pre tabindex="0"><code>shasum -a 256 ~/Downloads/AudioRouter-0.2.1.dmg
 690d37537cdd93e6bc2185a63ed6f957754d5afe1de5ae3219d4a3ddb7bfda88</code></pre>
       </details>
-      <p class="more"><a href="/help/">Questions, uninstalling and what it can't do</a></p>
     </div>
   </div>
 </section>
@@ -146,8 +164,7 @@
 <footer>
   <div class="wrap">
     <p class="foot-brand">
-      <img src="/assets/favicon-64.png" alt="" width="18" height="18">
-      AudioRouter · free and open source, MIT license
+      AudioRouter by RaidrDev. Free and open source, under the MIT license.
     </p>
     <ul class="foot-links">
       <li><a href="https://github.com/RaidrDev/AudioRouter">Source code</a></li>

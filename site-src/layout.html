@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{title}}</title>
 <meta name="description" content="{{description}}">
-<meta name="theme-color" content="#08080b">
-<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#2a38c4">
+<meta name="color-scheme" content="light">
 <link rel="canonical" href="{{base}}{{path}}">
 <link rel="alternate" hreflang="en" href="{{base}}{{path_en}}">
 <link rel="alternate" hreflang="es" href="{{base}}{{path_es}}">
@@ -25,7 +25,7 @@
 <link rel="icon" href="/assets/favicon-64.png" type="image/png">
 <link rel="apple-touch-icon" href="/assets/icon-256.png">
 <link rel="preload" href="/assets/fonts/hanken-grotesk.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="/assets/fonts/martian-mono.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/assets/fonts/saira.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/styles.css">
 {{robots}}{{head_extra}}</head>
 <body>
@@ -33,15 +33,15 @@
 {{draft_notice}}<header class="site-header">
   <div class="wrap">
     <a class="brand" href="{{home}}">
-      <img src="/assets/favicon-64.png" alt="" width="26" height="26">
+      <img src="/assets/favicon-64.png" alt="" width="32" height="32">
       AudioRouter
     </a>
     <nav aria-label="{{nav_label}}">
-      <a class="nav-link" href="{{home}}#{{id_how}}">{{nav_how}}</a>
+      <a class="nav-link wide" href="{{home}}#{{id_how}}">{{nav_how}}</a>
       <a class="nav-link" href="{{help}}">{{nav_help}}</a>
-      <a class="nav-link" href="{{privacy}}">{{nav_privacy}}</a>
-      <a class="lang-switch" href="{{path_other}}" lang="{{lang_other}}" hreflang="{{lang_other}}" aria-label="{{switch_label}}">{{switch}}</a>
-      <a class="btn btn-ghost" href="{{home}}#{{id_download}}">{{nav_download}}</a>
+      <a class="nav-link wide" href="{{privacy}}">{{nav_privacy}}</a>
+      <a class="nav-link lang" href="{{path_other}}" lang="{{lang_other}}" hreflang="{{lang_other}}" aria-label="{{switch_label}}">{{switch}}</a>
+      <a class="nav-link get" href="{{home}}#{{id_download}}">{{nav_download}}</a>
     </nav>
   </div>
 </header>
@@ -51,7 +51,6 @@
 <footer>
   <div class="wrap">
     <p class="foot-brand">
-      <img src="/assets/favicon-64.png" alt="" width="18" height="18">
       {{foot}}
     </p>
     <ul class="foot-links">

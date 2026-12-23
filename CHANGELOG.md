@@ -33,6 +33,8 @@ Versions follow [Semantic Versioning](https://semver.org). Dates are year-month-
 
 ### Changed
 
+- A shorter panel: updates, help and quitting are now in the settings menu, at the top.
+- App volume sliders mark where 100% is.
 - Each app's volume and mute are remembered.
 - The panel explains the audio recording permission before macOS asks for it, and says when
   it's missing. Without it, apps are left playing normally instead of going silent.

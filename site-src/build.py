@@ -19,6 +19,10 @@ sys.path.insert(0, str(SOURCE.parent / "scripts"))
 import release_tools  # noqa: E402
 
 BASE = release_tools.SITE_URL
+# The oldest version that does what the pages say. Raise it when the copy mentions something
+# new. While the updater still offers an older one, every page says it's a draft and
+# site/vercel.json refuses to deploy it to production.
+DESCRIBES = "0.3.0"
 PAGES = {
     "index": {"en": "/", "es": "/es/"},
     "help": {"en": "/help/", "es": "/es/ayuda/"},
@@ -67,6 +71,19 @@ def release():
     return newest | download
 
 
+def is_ready(offer):
+    def parts(version):
+        return tuple(int(part) for part in version.split("."))
+    return parts(offer["version"]) >= parts(DESCRIBES)
+
+
+def draft_notice(strings, offer):
+    if is_ready(offer):
+        return ""
+    text = strings["draft"].replace("DESCRIBED", DESCRIBES).replace("OFFERED", offer["version"])
+    return f'<p class="draft" role="note">{text}</p>\n'
+
+
 def structured_data(strings, offer, lang):
     data = {
         "@context": "https://schema.org",
@@ -108,7 +125,8 @@ def build():
                 "version": offer["version"], "download_url": offer["url"], "sha256": offer["sha256"],
                 "dmg": release_tools.dmg_name(offer["version"]), "minimum_os": offer["minimum_os"],
                 "size": f"{megabytes.replace('.', ',') if lang == 'es' else megabytes} MB",
-                "head_extra": "",
+                "head_extra": "", "draft_notice": draft_notice(strings, offer),
+                "robots": "" if is_ready(offer) else '<meta name="robots" content="noindex">\n',
             }
             if page == "index":
                 content = (SOURCE / "pages/index.html").read_text()
@@ -137,6 +155,8 @@ def build():
         '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" '
         f'xmlns:xhtml="http://www.w3.org/1999/xhtml">\n{urls}</urlset>\n'
     )
+    state = {"describes": DESCRIBES, "offers": offer["version"], "ready": is_ready(offer)}
+    files["release.json"] = json.dumps(state) + "\n"
     files["robots.txt"] = f"User-agent: *\nAllow: /\n\nSitemap: {BASE}/sitemap.xml\n"
     return files
 

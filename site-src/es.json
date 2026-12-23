@@ -63,5 +63,6 @@
   "more_help": "Dudas, cómo desinstalarla y qué no puede hacer",
   "app_list_help": "La lista muestra las apps que están reproduciendo algo y las que ya configuraste. Reproduce algo en la app, o usa «Añadir app» para configurarla de antemano.",
   "missing_device_help": "AudioRouter espera dos segundos en silencio, por si fue un corte breve. Después la app suena por la salida predeterminada del Mac, con el volumen que le habías puesto, aunque nunca por encima del 100 %. Cuando el dispositivo vuelve, la app regresa a él. Para usar otra salida, o quedarte en silencio hasta que vuelva, abre el menú de ajustes del panel y elige «Si se desconecta un dispositivo».",
-  "tested": "La probamos en macOS 15 y 26."
+  "tested": "La probamos en macOS 15 y 26.",
+  "draft": "Borrador. Esta web describe AudioRouter DESCRIBED, que aún no se ha publicado. La descarga sigue siendo la OFFERED."
 }

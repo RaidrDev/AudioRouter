@@ -13,44 +13,38 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  test:
-    name: Tests (${{ matrix.sanitizer }} sanitizer)
+  # One job for everything quick: macOS runners are scarce and slow to be assigned.
+  app:
+    name: Tests and release build
     runs-on: macos-26
-    timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix:
-        sanitizer: [address, thread]
+    timeout-minutes: 25
+    env:
+      XCODEBUILD: xcodebuild -project AudioRouter.xcodeproj -scheme AudioRouter CODE_SIGNING_ALLOWED=NO
+    defaults:
+      run:
+        shell: bash -o pipefail {0}
     steps:
       - uses: actions/checkout@v4
       - run: brew install xcodegen
       - run: xcodegen generate
-      - name: Test
+      - name: Tests with the address and undefined behavior sanitizers
         run: |
-          case "${{ matrix.sanitizer }}" in
-            address) flags="-enableAddressSanitizer YES -enableUndefinedBehaviorSanitizer YES" ;;
-            thread) flags="-enableThreadSanitizer YES" ;;
-          esac
-          set -o pipefail
-          xcodebuild test -project AudioRouter.xcodeproj -scheme AudioRouter \
-            -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO $flags | tee test.log | grep -E "error:|warning: |Executed|\*\* TEST"
-
-  build:
-    name: Release build (universal, unsigned)
-    runs-on: macos-26
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v4
-      - run: brew install xcodegen
-      - run: xcodegen generate
-      - name: Build
+          $XCODEBUILD test -destination 'platform=macOS' -derivedDataPath build/address \
+            -enableAddressSanitizer YES -enableUndefinedBehaviorSanitizer YES | grep -E "error:|warning: |Executed|\*\* TEST"
+      - name: Tests with the thread sanitizer
+        if: "!cancelled()"
         run: |
-          set -o pipefail
-          xcodebuild build -project AudioRouter.xcodeproj -scheme AudioRouter -configuration Release \
-            -destination 'generic/platform=macOS' -derivedDataPath build/dd CODE_SIGNING_ALLOWED=NO | grep -E "error:|warning: |\*\* BUILD"
+          $XCODEBUILD test -destination 'platform=macOS' -derivedDataPath build/thread \
+            -enableThreadSanitizer YES | grep -E "error:|warning: |Executed|\*\* TEST"
+      - name: Universal release build
+        if: "!cancelled()"
+        run: |
+          $XCODEBUILD build -configuration Release -destination 'generic/platform=macOS' \
+            -derivedDataPath build/dd | grep -E "error:|warning: |\*\* BUILD"
           lipo -archs build/dd/Build/Products/Release/AudioRouter.app/Contents/MacOS/AudioRouter | tee archs.txt
           grep -q arm64 archs.txt && grep -q x86_64 archs.txt
       - name: Translations are complete
+        if: "!cancelled()"
         run: ./scripts/sync-strings.sh --check
 
   release:

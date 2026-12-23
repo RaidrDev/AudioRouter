@@ -44,11 +44,16 @@ make_app TonePlayer dev.raidr.audiorouter.toneplayer Tests/Integration/TonePlaye
 make_app RouteCheck dev.raidr.audiorouter.routecheck Tests/Integration/RouteCheck.swift \
   $(ls Sources/AudioRouter/*.swift | grep -vE '/(AudioRouterApp|UpdaterController|MenuContentView|LevelMeter|PanelSupport)\.swift')
 
-echo "==> Granting audio permissions to the test app in this VM"
+echo "==> Granting audio permissions to the test apps in this VM"
+# The loopback devices have inputs, so macOS asks for the microphone even for an app that only
+# plays on them. Nobody can answer here, and coreaudiod makes every app wait until someone does.
 DB="$HOME/Library/Application Support/com.apple.TCC/TCC.db"
-for service in kTCCServiceAudioCapture kTCCServiceMicrophone; do
-  sqlite3 "$DB" "INSERT OR REPLACE INTO access (service, client, client_type, auth_value, auth_reason, auth_version, indirect_object_identifier, flags) VALUES ('$service', 'dev.raidr.audiorouter.routecheck', 0, 2, 3, 1, 'UNUSED', 0);"
-done
+grant() { # service, bundle id
+  sqlite3 "$DB" "INSERT OR REPLACE INTO access (service, client, client_type, auth_value, auth_reason, auth_version, indirect_object_identifier, flags) VALUES ('$1', '$2', 0, 2, 3, 1, 'UNUSED', 0);"
+}
+grant kTCCServiceAudioCapture dev.raidr.audiorouter.routecheck
+grant kTCCServiceMicrophone dev.raidr.audiorouter.routecheck
+grant kTCCServiceMicrophone dev.raidr.audiorouter.toneplayer
 
 echo "==> Running"
 REPORT="$OUT/report.md"

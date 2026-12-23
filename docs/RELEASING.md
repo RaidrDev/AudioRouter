@@ -32,7 +32,7 @@ Never change these. `release.sh` refuses to build if they do change:
    `build/release/<version>`. Install that disk image and try it.
 5. `./release.sh draft` uploads it as a **draft**. Review it on GitHub and publish it.
 6. `./release.sh appcast` downloads the public file, checks it's the one you built and adds it
-   to `site/appcast.xml`. Commit it.
+   to `site/appcast.xml` and rebuilds the website with the new version. Commit it.
 7. Deploy the site: `cd site && vercel --prod`, then
    `vercel alias set <deployment> audiorouter-app.vercel.app`. **This is what offers the update
    to everyone.**

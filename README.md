@@ -1,51 +1,63 @@
 # AudioRouter
 
-A macOS menu bar app that routes each application's audio to a different
-output device — Chrome to your speakers, Spotify to your headphones, at the
-same time. Free, open source, and doesn't send anything home.
+A macOS menu bar app that sends each app's audio to a different output: your
+browser on the speakers and your music on the headphones, at the same time.
+Free and open source.
 
-![AudioRouter menu bar panel](docs/screenshot.png)
+![The AudioRouter panel: output devices at the top, and below them each app with the device it plays on](docs/screenshot.png)
 
-**[Download the latest release →](https://audiorouter-app.vercel.app)** (also available [en español](https://audiorouter-app.vercel.app/es/))
+**[Download](https://audiorouter-app.vercel.app)** · [Descargar en español](https://audiorouter-app.vercel.app/es/) · [Help](https://audiorouter-app.vercel.app/help/) · [Privacy](https://audiorouter-app.vercel.app/privacy/) · [What's new](CHANGELOG.md)
 
-## Why
+Requires macOS 14.4 or later, on Apple Silicon or Intel.
 
-Tools like SoundSource solve this well but are paid, and the free tier nags
-you with noise every 30 minutes. AudioRouter does the one thing — per-app
-output routing — for free, using Apple's own public APIs.
+## What it does
 
-## Features
+- **Sends each app to the output you choose** and remembers it when you restart
+  the app or your Mac.
+- **Volume for each routed app**, from mute to 150%, with a level meter.
+- **Your outputs in one place**: change the default one and the volume of each
+  device that allows it.
+- **Updates itself**, with signed updates and after asking you.
+- **Speaks English and Spanish.**
 
-- **Per-app output routing** — assign any app to any connected output device.
-- **Independent volume + live level meter per app.**
-- **System-wide controls** — default output device, output volume, and sound
-  effects volume, from the same menu.
-- **Lives in the menu bar** — no Dock icon, no extra windows.
-- **Signed with a Developer ID and notarized by Apple** — Gatekeeper accepts
-  it with no warnings.
-- **Self-updating** via [Sparkle](https://sparkle-project.org).
-- **Localized** — English and Spanish, following your system language.
-- **No telemetry, no accounts, no network access** beyond checking for
-  updates.
+It doesn't route microphones, play one app on several devices at once, or have an
+equalizer. Apps it routes play in stereo.
+
+## Install
+
+1. Download the disk image, drag AudioRouter to Applications and open it.
+2. Play something, click the speaker icon in the menu bar and pick an output next
+   to the app.
+3. macOS asks to let AudioRouter record system audio. Say yes: to play an app's
+   sound somewhere else, it has to read it first. It's never saved or sent.
+
+If you said no, turn it on in System Settings → Privacy & Security → Screen &
+System Audio Recording → System Audio Recording Only. To uninstall, quit it from
+the panel and move it to the Trash; the
+[help page](https://audiorouter-app.vercel.app/help/#uninstall) covers the rest.
 
 ## How it works
 
-AudioRouter uses Core Audio's **Process Tap API**
-(`AudioHardwareCreateProcessTap`, macOS 14.4+) to capture a specific
-process's audio, then plays it back on the output device you choose through
-a private Aggregate Device + IOProc passthrough. No kernel extensions, no
-virtual audio drivers — just the same public API Apple introduced for this
-in Sonoma 14.4.
+AudioRouter captures an app's audio with Core Audio's **process taps**
+(`AudioHardwareCreateProcessTap`, macOS 14.4+) and plays it on the device you
+choose through a private aggregate device. There are no kernel extensions or
+virtual audio drivers.
 
-Because Process Taps don't currently work reliably inside the App Sandbox,
-AudioRouter is distributed outside the Mac App Store, signed with a
-Developer ID and notarized — the same approach apps like Loopback and
-SoundSource use.
+Audio capture uses public APIs only. Asking for the permission and knowing whether
+you granted it has no public API, so for that it uses two private functions from
+macOS (`TCCAccessRequest` and `TCCAccessPreflight`). If they disappear, macOS
+handles the permission by itself.
 
-## Requirements
+Process taps aren't dependable inside the App Sandbox, so AudioRouter isn't on the
+Mac App Store. It's signed with a Developer ID and notarized by Apple.
 
-- macOS 14.4 or later
-- Apple Silicon or Intel
+**Privacy:** no accounts and no analytics. It only goes online to look for updates.
+
+**Alternatives:** [SoundSource](https://rogueamoeba.com/soundsource/) is paid and does
+far more, with effects and support behind it.
+[FineTune](https://github.com/ronitsingh10/FineTune) and
+[Background Music](https://github.com/kyleneideck/BackgroundMusic) are free and open
+source.
 
 ## Building from source
 
@@ -57,7 +69,8 @@ xcodegen generate
 open AudioRouter.xcodeproj
 ```
 
-Then hit Run (⌘R) in Xcode. `project.yml` is the source of truth for the
+Then hit Run (⌘R) in Xcode. A copy you build yourself asks for the audio permission
+separately from the one you download. `project.yml` is the source of truth for the
 Xcode project (via [XcodeGen](https://github.com/yonaskolb/XcodeGen)) — the
 `.xcodeproj` itself isn't committed.
 
@@ -73,12 +86,11 @@ two loopback devices, in a throwaway virtual machine
 ([`Tests/Integration`](Tests/Integration)). `scripts/sync-strings.sh` keeps the
 translations in step with the code, and `scripts/snapshots.sh` renders the panel.
 
-### First run: audio capture permission
+### Website
 
-The first time you route an app's audio, macOS will ask you to grant
-"Screen & System Audio Recording" permission (System Settings → Privacy &
-Security). This is a real system permission dialog, not something the app
-can skip — it's what makes the audio capture possible at all.
+The pages in `site/` are generated from `site-src/`: edit there and run
+`python3 site-src/build.py`. `node scripts/browser.mjs audit <url> <folder>` checks
+layout, contrast, speed and links on phone and desktop sizes.
 
 ### Releasing
 

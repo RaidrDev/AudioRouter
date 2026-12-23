@@ -1,0 +1,29 @@
+<!-- title: Privacidad de AudioRouter: qué lee, qué guarda y qué envía -->
+<!-- description: AudioRouter no guarda ni envía tu audio, no tiene cuentas ni analítica. Esto es exactamente lo que lee, lo que guarda en tu Mac y cuándo se conecta. -->
+<article class="prose wrap">
+<h1>Privacidad</h1>
+<p class="lede">AudioRouter no recopila nada sobre ti. Esta página cuenta exactamente qué hace.</p>
+
+<h2>Tu audio</h2>
+<p>AudioRouter lee el sonido de las apps que enrutas, en memoria, durante el instante que tarda en pasarlo al dispositivo que elegiste. Nunca lo escribe en el disco ni lo envía por la red. No toca las apps que no hayas cambiado y no usa ningún micrófono.</p>
+
+<h2>Qué guarda en tu Mac</h2>
+<ul>
+  <li>De cada app que cambias: su identificador, el dispositivo elegido, y su volumen y silencio.</li>
+  <li>Los ajustes del actualizador, como la fecha de la última búsqueda.</li>
+</ul>
+<p>Se queda en las preferencias de AudioRouter, en tu Mac. La <a href="{{help}}#desinstalar">guía de desinstalación</a> explica cómo borrarlo.</p>
+
+<h2>Cuándo se conecta</h2>
+<p>Solo para buscar actualizaciones y descargarlas. Esa petición incluye la versión que tienes y, como cualquier otra, tu dirección IP. Va a esta web, alojada en Vercel, y las descargas pueden venir de GitHub. Cada uno trata los registros de sus servidores según su propia política: <a href="https://vercel.com/legal/privacy-policy" hreflang="en">Vercel</a>, <a href="https://docs.github.com/es/site-policy/privacy-policies/github-general-privacy-statement">GitHub</a>.</p>
+
+<h2>Esta web</h2>
+<p>Sin cookies, sin analítica, sin JavaScript y sin nada cargado desde otros sitios.</p>
+
+<h2>Cómo comprobarlo</h2>
+<p>Todo el <a href="{{repo}}">código es público</a>. Un detalle que conviene saber: Apple no ofrece una forma pública de pedir el permiso para grabar audio ni de saber si lo diste, así que AudioRouter usa dos funciones privadas de macOS solo para eso. El resto usa funciones públicas.</p>
+
+<h2>Contacto</h2>
+<p>¿Dudas? <a href="{{repo}}/issues">Abre una incidencia en GitHub</a>. Son públicas, así que no incluyas datos personales.</p>
+<p class="updated">Última actualización: 24 de diciembre de 2026.</p>
+</article>

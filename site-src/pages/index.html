@@ -1,0 +1,93 @@
+<section class="hero">
+  <div class="wrap">
+    <div>
+      <p class="eyebrow">macOS {{minimum_os}}+ · {{eyebrow}}</p>
+      <h1>{{h1}}</h1>
+      <p class="lede">{{lede}}</p>
+      <div class="hero-ctas">
+        <a class="btn btn-primary" href="{{download_url}}">{{icon_download}}{{cta}}</a>
+        <a class="btn btn-ghost" href="#{{id_how}}">{{cta_how}}</a>
+      </div>
+      <p class="hero-meta">v{{version}} · {{size}} · {{hero_meta}}</p>
+    </div>
+    <figure class="shot">
+      <img src="/assets/panel-{{lang}}.webp" alt="{{shot_alt}}" width="{{shot_width}}" height="{{shot_height}}" fetchpriority="high">
+      <figcaption>{{shot_caption}}</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section class="patchbay" id="{{id_how}}">
+  <div class="wrap">
+    <div class="section-head">
+      <h2>{{how_title}}</h2>
+      <p>{{how_text}}</p>
+    </div>
+    <div class="patch-grid">
+      <ul class="patch-col">
+        <li class="patch-node"><span class="ic ic-browser">{{icon_globe}}</span><span><b>{{node_browser}}</b><small>{{node_browser_sub}}</small></span></li>
+        <li class="patch-node"><span class="ic ic-music">{{icon_music}}</span><span><b>{{node_music}}</b><small>{{node_music_sub}}</small></span></li>
+        <li class="patch-node"><span class="ic ic-call">{{icon_call}}</span><span><b>{{node_call}}</b><small>{{node_call_sub}}</small></span></li>
+      </ul>
+      <div class="patch-cables" aria-hidden="true">
+        <svg viewBox="0 0 400 260" preserveAspectRatio="none">
+          <defs>
+            <linearGradient id="g1" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="200" y2="0"><stop offset="0" stop-color="#3b6bf0"/><stop offset="1" stop-color="#7c3fe0"/></linearGradient>
+            <linearGradient id="g2" gradientUnits="userSpaceOnUse" x1="200" y1="0" x2="400" y2="0"><stop offset="0" stop-color="#7c3fe0"/><stop offset="1" stop-color="#17b6c9"/></linearGradient>
+          </defs>
+          <path d="M0,40 C120,40 140,130 200,130" stroke="url(#g1)"/>
+          <path d="M0,130 L200,130" stroke="url(#g1)"/>
+          <path d="M0,220 C120,220 140,130 200,130" stroke="url(#g1)"/>
+          <path d="M200,130 C260,130 280,40 400,40" stroke="url(#g2)"/>
+          <path d="M200,130 L400,130" stroke="url(#g2)"/>
+          <path d="M200,130 C260,130 280,220 400,220" stroke="url(#g2)"/>
+        </svg>
+        <img src="/assets/icon-256.png" alt="" width="64" height="64" loading="lazy">
+      </div>
+      <ul class="patch-col right">
+        <li class="patch-node"><span class="ic ic-out">{{icon_speaker}}</span><span><b>{{out_speakers}}</b></span></li>
+        <li class="patch-node"><span class="ic ic-out">{{icon_headphones}}</span><span><b>{{out_headphones}}</b></span></li>
+        <li class="patch-node"><span class="ic ic-out">{{icon_display}}</span><span><b>{{out_monitor}}</b></span></li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section class="features">
+  <div class="wrap">
+    <div class="section-head"><h2>{{features_title}}</h2></div>
+    <div class="feature-grid">
+      <div class="feature">{{icon_music}}<h3>{{f1}}</h3><p>{{f1_text}}</p></div>
+      <div class="feature">{{icon_plug}}<h3>{{f2}}</h3><p>{{f2_text}}</p></div>
+      <div class="feature">{{icon_speaker}}<h3>{{f3}}</h3><p>{{f3_text}}</p></div>
+      <div class="feature">{{icon_chip}}<h3>{{f4}}</h3><p>{{f4_text}}</p></div>
+      <div class="feature">{{icon_shield}}<h3>{{f5}}</h3><p>{{f5_text}}</p></div>
+      <div class="feature">{{icon_code}}<h3>{{f6}}</h3><p>{{f6_text}}</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="install" id="{{id_download}}">
+  <div class="wrap">
+    <div class="section-head">
+      <h2>{{install_title}}</h2>
+      <p>{{install_text}}</p>
+    </div>
+    <ol class="steps">
+      <li><h3>{{s1}}</h3><p>{{s1_text}}</p></li>
+      <li><h3>{{s2}}</h3><p>{{s2_text}}</p></li>
+      <li><h3>{{s3}}</h3><p>{{s3_text}}</p></li>
+    </ol>
+    <div class="download">
+      <a class="btn btn-primary large" href="{{download_url}}">{{icon_download}}{{download_button}} {{version}}</a>
+      <p class="hero-meta">.dmg · {{size}} · {{hero_meta}}</p>
+      <details>
+        <summary>{{verify_title}}</summary>
+        <p>{{verify_text}}</p>
+        <pre tabindex="0"><code>shasum -a 256 ~/Downloads/{{dmg}}
+{{sha256}}</code></pre>
+      </details>
+      <p class="more"><a href="{{help}}">{{more_help}}</a></p>
+    </div>
+  </div>
+</section>

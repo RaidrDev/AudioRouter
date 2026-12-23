@@ -1,0 +1,52 @@
+<!-- title: Ayuda de AudioRouter: instalación, permisos, problemas y desinstalación -->
+<!-- description: Cómo instalar AudioRouter, por qué macOS pide permiso para grabar audio, qué hacer si una app no suena, cómo desinstalarla y qué no puede hacer. -->
+<article class="prose wrap">
+<h1>Ayuda</h1>
+
+<h2 id="permiso">El permiso para grabar audio</h2>
+<p>La primera vez que eliges un dispositivo para una app, macOS pregunta si AudioRouter puede grabar el audio del sistema. No existe un permiso más limitado para mover el sonido: para reproducir una app en otro sitio, AudioRouter tiene que leer antes su audio. Lo pasa directamente al dispositivo, sin guardarlo ni enviarlo a ninguna parte.</p>
+<p>Si dijiste que no, las apps siguen sonando donde siempre. Para cambiarlo:</p>
+<ol>
+  <li>Abre Ajustes del Sistema → Privacidad y seguridad → Grabación de pantalla y del audio del sistema.</li>
+  <li>En «Solo grabación del audio del sistema», activa AudioRouter.</li>
+  <li>Si macOS pide salir de la app y volver a abrirla, acepta.</li>
+</ol>
+
+<h2 id="problemas">Si algo no funciona</h2>
+<h3>Una app no aparece en la lista</h3>
+<p>{{app_list_help}}</p>
+<h3>El dispositivo que elegí no está conectado</h3>
+<p>{{missing_device_help}}</p>
+<h3>Dice que no se pudo abrir el dispositivo</h3>
+<p>Desconéctalo y vuelve a conectarlo, o elige otra salida y vuelve a la anterior. Si sigue pasando, <a href="{{repo}}/issues">cuéntanos</a> qué dispositivo es y tu versión de macOS.</p>
+<h3>Un dispositivo no tiene control de volumen</h3>
+<p>Muchos monitores y algunas interfaces de audio no dejan que el Mac cambie su volumen. Usa los controles del propio dispositivo o el volumen de cada app en AudioRouter.</p>
+<h3>Se corta el principio de un sonido tras una pausa larga</h3>
+<p>Después de 30 segundos en silencio, AudioRouter libera el dispositivo para que el Mac pueda entrar en reposo. Algunos dispositivos, sobre todo los Bluetooth, tardan un momento en volver a activarse.</p>
+
+<h2 id="limites">Qué no puede hacer</h2>
+<ul>
+  <li>No enruta micrófonos. En una videollamada mueve lo que oyes, no lo que dices.</li>
+  <li>Reproduce cada app en un dispositivo, no en varios a la vez.</li>
+  <li>No tiene ecualizador ni efectos.</li>
+  <li>El sonido envolvente se reproduce en estéreo en las apps que enruta.</li>
+  <li>No está en la Mac App Store, porque este tipo de captura de audio no es fiable dentro de su entorno aislado.</li>
+</ul>
+
+<h2 id="requisitos">Requisitos</h2>
+<p>macOS {{minimum_os}} o posterior, en Apple Silicon o Intel. {{tested}}</p>
+
+<h2 id="actualizaciones">Actualizaciones</h2>
+<p>AudioRouter busca versiones nuevas y pregunta antes de instalarlas. También puedes usar «Buscar actualizaciones…» en el panel. Cada actualización va firmada y la app rechaza las que no lo estén. Todas las versiones están en <a href="{{repo}}/releases">GitHub</a>.</p>
+
+<h2 id="desinstalar">Desinstalar</h2>
+<ol>
+  <li>Si activaste «Iniciar con el sistema», desactívalo en el menú de ajustes de AudioRouter.</li>
+  <li>Sal de AudioRouter con el botón de apagado del panel. Todas las apps vuelven a la salida predeterminada del Mac.</li>
+  <li>Mueve AudioRouter de Aplicaciones a la papelera.</li>
+</ol>
+<p>Para borrar también sus preferencias y su caché, ejecuta esto en Terminal:</p>
+<pre tabindex="0"><code>defaults delete dev.raidr.audiorouter
+rm -rf ~/Library/Caches/dev.raidr.audiorouter ~/Library/HTTPStorages/dev.raidr.audiorouter</code></pre>
+<p>No instala drivers ni servicios en segundo plano, así que no hay nada más que quitar.</p>
+</article>

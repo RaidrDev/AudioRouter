@@ -248,6 +248,9 @@ def command_publish_appcast(args):
         raise ReleaseError("this is a dry-run build; it can't be published")
     section = changelog_section((ROOT / "CHANGELOG.md").read_text(), info["version"])
     (ROOT / "site/appcast.xml").write_text(appcast_for(info, section))
+    (ROOT / "site/download.json").write_text(
+        json.dumps({"version": info["version"], "sha256": info["sha256"]}) + "\n"
+    )
     print(f"site/appcast.xml now offers {info['version']}")
 
 

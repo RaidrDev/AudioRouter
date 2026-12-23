@@ -57,6 +57,14 @@ for _ in $(seq 1 150); do
   grep -q '^RESULT' "$REPORT" 2>/dev/null && break
   sleep 1
 done
+if ! grep -q '^RESULT' "$REPORT" 2>/dev/null; then
+  echo "==> It got stuck. Where:"
+  for name in RouteCheck TonePlayer; do
+    sample "$name" 1 -mayDie 2>/dev/null | sed -n '/Call graph/,/Total number/p' | head -80 || true
+  done
+  screencapture -x "$OUT/stuck.png" || true
+  log show --last 4m --style compact --predicate 'process == "tccd" AND eventMessage CONTAINS "audiorouter"' 2>/dev/null | tail -30 | cut -c1-300 || true
+fi
 cat "$REPORT"
 [[ -n "${GITHUB_STEP_SUMMARY:-}" ]] && cat "$REPORT" >> "$GITHUB_STEP_SUMMARY"
 grep -q '^RESULT: PASS' "$REPORT"

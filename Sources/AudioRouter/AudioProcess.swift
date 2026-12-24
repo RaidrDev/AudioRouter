@@ -19,6 +19,8 @@ struct AudioProcess: Identifiable, Hashable {
     let bundleURL: URL?
     let isRunningAudio: Bool
     let kind: Kind
+    /// The devices the app itself is playing on right now, whatever its route.
+    var outputDeviceIDs: [AudioObjectID] = []
 }
 
 /// Who an audio process belongs to. Never changes while the process is alive, so it's
@@ -37,6 +39,7 @@ protocol AudioProcessSource: AnyObject {
     func pid(of objectID: AudioObjectID) -> pid_t?
     func identity(of objectID: AudioObjectID, pid: pid_t) -> ProcessIdentity
     func isPlaying(_ objectID: AudioObjectID) -> Bool
+    func outputDevices(of objectID: AudioObjectID) -> [AudioObjectID]
     func observeProcessList(_ handler: @escaping @MainActor () -> Void) -> AnyObject?
     func observeActivity(of objectID: AudioObjectID, _ handler: @escaping @MainActor () -> Void) -> AnyObject?
     func observeApplications(_ handler: @escaping @MainActor () -> Void) -> AnyObject?
@@ -97,12 +100,11 @@ final class AudioProcessStore: ObservableObject {
 
     func refresh() {
         guard let objectIDs = source.objectIDs() else { return }
-        let myPID = ProcessInfo.processInfo.processIdentifier
 
         var stillKnown: [AudioObjectID: Known] = [:]
         var groups: [String: [(objectID: AudioObjectID, known: Known)]] = [:]
         for objectID in objectIDs {
-            guard let entry = known[objectID] ?? discover(objectID), entry.pid != myPID else { continue }
+            guard let entry = known[objectID] ?? discover(objectID) else { continue }
             stillKnown[objectID] = entry
             groups[entry.identity.key, default: []].append((objectID, entry))
         }
@@ -118,7 +120,8 @@ final class AudioProcessStore: ObservableObject {
                 bundleID: identity.bundleID,
                 bundleURL: identity.bundleURL,
                 isRunningAudio: members.contains { source.isPlaying($0.objectID) },
-                kind: identity.kind
+                kind: identity.kind,
+                outputDeviceIDs: Set(members.flatMap { source.outputDevices(of: $0.objectID) }).sorted()
             )
         }
         .sorted { lhs, rhs in
@@ -131,7 +134,8 @@ final class AudioProcessStore: ObservableObject {
     }
 
     private func discover(_ objectID: AudioObjectID) -> Known? {
-        guard let pid = source.pid(of: objectID), pid > 0 else { return nil }
+        // Not AudioRouter itself: it would be looked up again, and observed again, on every refresh.
+        guard let pid = source.pid(of: objectID), pid > 0, pid != getpid() else { return nil }
         return Known(
             pid: pid,
             identity: source.identity(of: objectID, pid: pid),
@@ -147,6 +151,10 @@ final class CoreAudioProcessSource: AudioProcessSource {
     func pid(of objectID: AudioObjectID) -> pid_t? { objectID.readPID(kAudioProcessPropertyPID) }
 
     func isPlaying(_ objectID: AudioObjectID) -> Bool { objectID.readBool(kAudioProcessPropertyIsRunningOutput) }
+
+    func outputDevices(of objectID: AudioObjectID) -> [AudioObjectID] {
+        (try? objectID.readArray(kAudioProcessPropertyDevices, scope: kAudioObjectPropertyScopeOutput, elementType: AudioObjectID.self, context: "processDevices")) ?? []
+    }
 
     func observeProcessList(_ handler: @escaping @MainActor () -> Void) -> AnyObject? {
         PropertyListener(.systemObject, kAudioHardwarePropertyProcessObjectList, handler: handler)
@@ -201,7 +209,7 @@ final class CoreAudioProcessSource: AudioProcessSource {
 
     private func identity(of app: NSRunningApplication, fallbackName: String, pid: pid_t) -> ProcessIdentity {
         ProcessIdentity(
-            key: app.bundleIdentifier ?? "pid:\(pid)",
+            key: app.bundleIdentifier ?? app.bundleURL?.path ?? "pid:\(pid)",
             name: app.localizedName ?? fallbackName,
             bundleID: app.bundleIdentifier,
             bundleURL: app.bundleURL,

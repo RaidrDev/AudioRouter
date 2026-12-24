@@ -40,6 +40,53 @@ struct StereoPair: Hashable {
     static let standard = StereoPair(left: 0, right: 1)
 }
 
+/// How much of a tapped channel goes to the left and to the right.
+struct ChannelMix: Hashable {
+    var channel: Int
+    var left: Float
+    var right: Float
+
+    /// For taps that macOS has already mixed.
+    static func stereo(channelCount: Int) -> [ChannelMix] {
+        channelCount == 1 ? [ChannelMix(channel: 0, left: 1, right: 1)]
+            : [ChannelMix(channel: 0, left: 1, right: 0), ChannelMix(channel: 1, left: 0, right: 1)]
+    }
+
+    /// Mixes what an app sends to a multichannel device. Its stereo pair keeps its level, centre
+    /// and surround join at −3 dB, as usual, and the subwoofer is left out. Channels with no
+    /// known purpose, like the outputs of an audio interface, are taken as more stereo pairs.
+    static func downmix(channelCount: Int, pair: StereoPair, labels: [AudioChannelLabel]) -> [ChannelMix] {
+        let fits = pair.left < channelCount && pair.right < channelCount
+        let pair = fits ? pair : .standard
+        let labels = labels.count == channelCount ? labels : []
+        let joined = Float(0.5).squareRoot()
+        return (0..<channelCount).compactMap { channel -> ChannelMix? in
+            if channel == pair.left { return ChannelMix(channel: channel, left: 1, right: 0) }
+            if channel == pair.right { return ChannelMix(channel: channel, left: 0, right: 1) }
+            let label = labels.isEmpty ? kAudioChannelLabel_Unknown : labels[channel]
+            if subwoofers.contains(label) { return nil }
+            if centres.contains(label) { return ChannelMix(channel: channel, left: joined, right: joined) }
+            if lefts.contains(label) { return ChannelMix(channel: channel, left: joined, right: 0) }
+            if rights.contains(label) { return ChannelMix(channel: channel, left: 0, right: joined) }
+            return channel.isMultiple(of: 2) ? ChannelMix(channel: channel, left: 1, right: 0) : ChannelMix(channel: channel, left: 0, right: 1)
+        }
+    }
+
+    private static let subwoofers: Set = [kAudioChannelLabel_LFEScreen, kAudioChannelLabel_LFE2]
+    private static let centres: Set = [
+        kAudioChannelLabel_Center, kAudioChannelLabel_CenterSurround, kAudioChannelLabel_TopCenterSurround,
+        kAudioChannelLabel_VerticalHeightCenter, kAudioChannelLabel_TopBackCenter, kAudioChannelLabel_Mono,
+    ]
+    private static let lefts: Set = [
+        kAudioChannelLabel_Left, kAudioChannelLabel_LeftSurround, kAudioChannelLabel_LeftCenter, kAudioChannelLabel_LeftSurroundDirect,
+        kAudioChannelLabel_VerticalHeightLeft, kAudioChannelLabel_TopBackLeft, kAudioChannelLabel_RearSurroundLeft, kAudioChannelLabel_LeftWide,
+    ]
+    private static let rights: Set = [
+        kAudioChannelLabel_Right, kAudioChannelLabel_RightSurround, kAudioChannelLabel_RightCenter, kAudioChannelLabel_RightSurroundDirect,
+        kAudioChannelLabel_VerticalHeightRight, kAudioChannelLabel_TopBackRight, kAudioChannelLabel_RearSurroundRight, kAudioChannelLabel_RightWide,
+    ]
+}
+
 /// Copies the tapped audio to the output device's buffers. Runs on the real-time audio
 /// thread, so `render` must never allocate, lock, or call into Objective-C.
 ///
@@ -55,6 +102,11 @@ final class AudioRenderer: @unchecked Sendable {
     let callbacks = AtomicCell(UInt32(0))
 
     private let layout: TapLayout
+    private let mix: [ChannelMix]
+    /// The most the mix can raise a signal. Above 1, it can exceed full scale without any boost.
+    private let mixGain: Float
+    /// Room for the channels being mixed, so rendering doesn't allocate it.
+    private let sources: UnsafeMutablePointer<Channel>
     private let stereoPair: StereoPair
     private let maxGainStep: Float
     private let limiterRelease: Float
@@ -63,14 +115,34 @@ final class AudioRenderer: @unchecked Sendable {
     private var currentGain: Float = 0
     private var limiter: Float = 1
 
-    init(layout: TapLayout, stereoPair: StereoPair, sampleRate: Double, gain: Float) {
+    /// Without a mix, the tap is taken as already stereo (or mono).
+    init(layout: TapLayout, mix: [ChannelMix]? = nil, stereoPair: StereoPair, sampleRate: Double, gain: Float) {
         let rate = Float(sampleRate > 0 ? sampleRate : 48_000)
+        let mix = mix ?? ChannelMix.stereo(channelCount: layout.channelCount)
         self.layout = layout
+        self.mix = mix
+        mixGain = max(mix.reduce(0) { $0 + $1.left }, mix.reduce(0) { $0 + $1.right })
+        sources = .allocate(capacity: max(1, mix.count))
         self.stereoPair = stereoPair
         self.gain = AtomicCell(gain)
         maxGainStep = 1 / (rate * 0.015)
         limiterRelease = 1 - exp(-1 / (rate * 0.1))
     }
+
+    deinit { sources.deallocate() }
+
+    /// The very first render makes Swift allocate a few type descriptions. Reading this gets
+    /// that over with before the audio thread is involved.
+    static let warmUp: Void = {
+        let samples = UnsafeMutablePointer<Float>.allocate(capacity: 2)
+        samples.initialize(repeating: 0, count: 2)
+        let list = AudioBufferList.allocate(maximumBuffers: 1)
+        list[0] = AudioBuffer(mNumberChannels: 2, mDataByteSize: 8, mData: samples)
+        AudioRenderer(layout: TapLayout(firstBuffer: 0, bufferCount: 1, channelCount: 2), stereoPair: .standard, sampleRate: 48_000, gain: 1)
+            .render(input: list, output: list)
+        free(list.unsafeMutablePointer)
+        samples.deallocate()
+    }()
 
     private struct Channel {
         var samples: UnsafeMutablePointer<Float>
@@ -88,8 +160,7 @@ final class AudioRenderer: @unchecked Sendable {
         }
 
         guard outputChannels > 0,
-              let sourceLeft = tapChannel(0, in: input),
-              let sourceRight = tapChannel(min(1, layout.channelCount - 1), in: input)
+              var frames = findSources(in: input)
         else {
             level.float = 0
             return
@@ -101,7 +172,6 @@ final class AudioRenderer: @unchecked Sendable {
         let left = Self.channel(isMono ? 0 : pair.left, in: output, from: 0, count: output.count)
         let right = isMono ? nil : Self.channel(pair.right, in: output, from: 0, count: output.count)
 
-        var frames = min(sourceLeft.frames, sourceRight.frames)
         if let left { frames = min(frames, left.frames) }
         if let right { frames = min(frames, right.frames) }
 
@@ -109,10 +179,13 @@ final class AudioRenderer: @unchecked Sendable {
         var peak: Float = 0
 
         for frame in 0..<frames {
-            var l = sourceLeft.samples[frame * sourceLeft.stride]
-            var r = sourceRight.samples[frame * sourceRight.stride]
-            if !l.isFinite { l = 0 }
-            if !r.isFinite { r = 0 }
+            var l: Float = 0, r: Float = 0
+            for index in 0..<mix.count {
+                let sample = sources[index].samples[frame * sources[index].stride]
+                guard sample.isFinite else { continue }
+                l += sample * mix[index].left
+                r += sample * mix[index].right
+            }
             let samplePeak = max(abs(l), abs(r))
             peak = max(peak, samplePeak)
 
@@ -122,9 +195,11 @@ final class AudioRenderer: @unchecked Sendable {
                 currentGain = abs(delta) <= maxGainStep ? target : currentGain + (delta > 0 ? maxGainStep : -maxGainStep)
             }
 
-            // Boosting above 100% can exceed full scale. Turn the whole signal down just
-            // enough instead of letting the device clip it. Untouched at 100% or below.
-            if currentGain > 1, samplePeak * currentGain * limiter > 1 {
+            // Boosting above 100%, or adding channels together, can exceed full scale. Turn the
+            // whole signal down just enough instead of letting the device clip it. Stereo at
+            // 100% or below is never touched.
+            let canExceed = currentGain * mixGain > 1
+            if canExceed, samplePeak * currentGain * limiter > 1 {
                 limiter = 1 / (samplePeak * currentGain)
             } else if limiter < 1 {
                 limiter += (1 - limiter) * limiterRelease
@@ -134,7 +209,7 @@ final class AudioRenderer: @unchecked Sendable {
             let scale = currentGain * limiter
             l *= scale
             r *= scale
-            if currentGain > 1 {
+            if canExceed {
                 // Rounding in the division above can land a hair over full scale.
                 l = min(1, max(-1, l))
                 r = min(1, max(-1, r))
@@ -151,15 +226,22 @@ final class AudioRenderer: @unchecked Sendable {
         level.float = peak
     }
 
-    /// Reads only from the tap's own buffers. If the layout doesn't match what was agreed
-    /// when the route was created, stay silent rather than risk playing a microphone.
-    private func tapChannel(_ index: Int, in input: UnsafeMutableAudioBufferListPointer) -> Channel? {
+    /// Points `sources` at the channels to mix and returns how many frames they have. Reads only
+    /// from the tap's own buffers. If the layout doesn't match what was agreed when the route was
+    /// created, stay silent rather than risk playing a microphone.
+    private func findSources(in input: UnsafeMutableAudioBufferListPointer) -> Int? {
         guard layout.firstBuffer >= 0, layout.bufferCount > 0,
               layout.firstBuffer + layout.bufferCount == input.count else { return nil }
         var channels = 0
         for i in 0..<layout.bufferCount { channels += Int(input[layout.firstBuffer + i].mNumberChannels) }
         guard channels == layout.channelCount else { return nil }
-        return Self.channel(index, in: input, from: layout.firstBuffer, count: layout.bufferCount)
+        var frames = Int.max
+        for index in 0..<mix.count {
+            guard let source = Self.channel(mix[index].channel, in: input, from: layout.firstBuffer, count: layout.bufferCount) else { return nil }
+            sources[index] = source
+            frames = min(frames, source.frames)
+        }
+        return mix.isEmpty ? nil : frames
     }
 
     private static func channel(_ index: Int, in list: UnsafeMutableAudioBufferListPointer, from first: Int, count: Int) -> Channel? {

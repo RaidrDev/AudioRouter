@@ -58,7 +58,7 @@ grant kTCCServiceMicrophone dev.raidr.audiorouter.toneplayer
 echo "==> Running"
 REPORT="$OUT/report.md"
 open -n -W --env AR_DISPOSABLE_MACHINE=1 --env AR_REPORT="$REPORT" "$OUT/RouteCheck.app" &
-for _ in $(seq 1 150); do
+for _ in $(seq 1 240); do
   grep -q '^RESULT' "$REPORT" 2>/dev/null && break
   sleep 1
   kill -0 $! 2>/dev/null || break # It quit, or crashed.

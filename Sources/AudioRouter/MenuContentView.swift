@@ -8,6 +8,11 @@ struct MenuContentView: View {
     @EnvironmentObject var updater: UpdaterController
     @EnvironmentObject var launchAtLogin: LaunchAtLoginController
     @State private var isPanelVisible = false
+    /// Apps listed since the panel opened. One back at 100% has nothing to remember, but its row
+    /// has to stay: it may be on the way to 105%.
+    @State private var listedIDs: Set<String> = []
+    @State private var listHeight: CGFloat = 0
+    @State private var heightAboveList: CGFloat = 300
 
     /// `isPanelVisible` is only for rendering the panel outside a window that's on screen.
     init(services: AppServices, isPanelVisible: Bool = false) {
@@ -19,7 +24,7 @@ struct MenuContentView: View {
     }
 
     private var apps: [AppEntry] {
-        AppEntry.list(processes: processStore.processes, preferences: routing.preferences)
+        AppEntry.list(processes: processStore.processes, preferences: routing.preferences, keeping: listedIDs)
     }
 
     var body: some View {
@@ -28,27 +33,33 @@ struct MenuContentView: View {
             .environmentObject(routing)
             .environmentObject(systemAudio)
             .environment(\.isPanelVisible, isPanelVisible)
+            .onChange(of: apps.map(\.id), initial: true) { _, ids in listedIDs.formUnion(ids) }
             .background(WindowVisibilityReader { visible in
                 isPanelVisible = visible
                 services.panelVisibilityChanged(visible)
+                if visible { listedIDs = [] }
+                listedIDs = Set(apps.map(\.id))
                 if visible { launchAtLogin.refresh() }
             })
     }
 
     private var content: some View {
         VStack(alignment: .leading, spacing: 0) {
-            header
+            VStack(alignment: .leading, spacing: 0) {
+                header
 
-            Divider().opacity(0.5)
-
-            outputDevicesSection
-
-            Divider().opacity(0.5)
-
-            if routing.permission == .denied || routing.permission == .notDetermined {
-                PermissionBanner(status: routing.permission) { routing.requestPermission() }
                 Divider().opacity(0.5)
+
+                outputDevicesSection
+
+                Divider().opacity(0.5)
+
+                if routing.permission == .denied || routing.permission == .notDetermined {
+                    PermissionBanner(status: routing.permission) { routing.requestPermission() }
+                    Divider().opacity(0.5)
+                }
             }
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { heightAboveList = $0 }
 
             appsSection
 
@@ -77,9 +88,12 @@ struct MenuContentView: View {
             .accessibilityAddTraits(.isHeader)
     }
 
-    /// More than this and the list scrolls, so the panel never gets taller than the screen.
-    private static let visibleApps = 6
-    private static let appListHeight: CGFloat = 400
+    /// Past this the list scrolls, so the panel never gets taller than the screen, however many
+    /// output devices there are above it.
+    private var maxListHeight: CGFloat {
+        let screen = NSScreen.main?.visibleFrame.height ?? 800
+        return max(160, min(480, screen - heightAboveList - 80))
+    }
 
     @ViewBuilder private var appsSection: some View {
         let apps = apps
@@ -100,18 +114,23 @@ struct MenuContentView: View {
                 .padding(.horizontal, 14)
                 .padding(.top, 4)
                 .padding(.bottom, 14)
-        } else if apps.count > Self.visibleApps {
-            ScrollView { rows(for: apps) }
-                .frame(height: Self.appListHeight)
         } else {
-            rows(for: apps)
+            ScrollView {
+                rows(for: apps)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { listHeight = $0 }
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            .frame(height: min(listHeight, maxListHeight))
         }
     }
 
     private func rows(for apps: [AppEntry]) -> some View {
         VStack(spacing: 2) {
             ForEach(apps) { app in
-                AppRow(app: app, devices: systemAudio.devices)
+                AppRow(app: app, devices: systemAudio.devices) {
+                    listedIDs.remove(app.id)
+                    routing.forget(app.id)
+                }
             }
         }
         .padding(.bottom, 6)
@@ -370,6 +389,7 @@ private struct MuteButton: View {
 private struct AppRow: View {
     let app: AppEntry
     let devices: [OutputDevice]
+    let onRemove: () -> Void
 
     @EnvironmentObject var routing: RoutingManager
     @State private var isHovering = false
@@ -405,7 +425,7 @@ private struct AppRow: View {
                 deviceMenu
 
                 if !app.isPlaying {
-                    Button { routing.forget(app.id) } label: {
+                    Button(action: onRemove) {
                         Image(systemName: "xmark")
                             .font(.system(size: 9, weight: .semibold))
                             .foregroundStyle(.secondary)

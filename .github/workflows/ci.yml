@@ -101,3 +101,11 @@ jobs:
       - run: ./Tests/Integration/run.sh
         env:
           DEVELOPER_DIR: ${{ matrix.os == 'macos-15' && '/Applications/Xcode_26.3.app/Contents/Developer' || '' }}
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: integration-${{ matrix.os }}
+          path: |
+            build/integration/*.md
+            build/integration/*.png
+          if-no-files-found: ignore

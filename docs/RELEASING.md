@@ -25,24 +25,45 @@ Never change these. `release.sh` refuses to build if they do change:
 
 1. In `project.yml`, raise `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION`. Both must grow.
 2. In `CHANGELOG.md`, describe the version under `## [x.y.z] - date`. That text becomes the
-   GitHub notes and what the updater shows.
+   GitHub notes and what the updater shows. `build` refuses to start without a date.
 3. `./release.sh dry-run` builds, packages and checks everything without your keys and without
    sending anything out. Merge to `main`.
 4. On a clean `main`, `./release.sh build` signs, notarizes and leaves the result in
    `build/release/<version>`. Install that disk image and try it.
 5. `./release.sh draft` uploads it as a **draft**. Review it on GitHub and publish it.
 6. `./release.sh appcast` downloads the public file, checks it's the one you built and adds it
-   to `site/appcast.xml` and rebuilds the website with the new version. Commit it.
+   to `site/appcast.xml`, and rebuilds the website and the README's notice with the new version.
+   Commit it. If it fails halfway, fix the cause and run it again.
 7. Deploy the site: `cd site && vercel --prod`, then
    `vercel alias set <deployment> audiorouter-app.vercel.app`. **This is what offers the update
    to everyone.** Vercel refuses a production deployment while the pages describe a version
    newer than the one in the appcast (`DESCRIBES` in `site-src/build.py`). Until then every
    page carries a draft notice.
-8. `./release.sh verify` downloads every published version and checks its size and signature.
-   CI also does this when a release is published.
+8. `./release.sh verify` downloads every published version and checks its size and signature,
+   and that the feed and the home page people get are the ones in the repository, not a draft.
 
-If something goes wrong after step 7, remove the version from `site/appcast.xml` and deploy
-again. Copies that already updated need a new version with a higher build number.
+When a release is published, CI checks its disk image (`./release.sh verify-release v<x.y.z>`)
+and runs step 8. At that point the new version isn't on offer yet, so it checks the site that
+is still there.
+
+## Going back
+
+If something is wrong after step 7, point the domain at the production deployment that was
+there before:
+
+```sh
+cd site
+vercel ls --prod                                                  # find the previous one
+vercel alias set <previous deployment> audiorouter-app.vercel.app
+curl -s https://audiorouter-app.vercel.app/appcast.xml | grep shortVersionString
+```
+
+Feed, pages and old downloads go back together, at once, with nothing to build. Don't edit the
+feed instead: the home page would keep offering the broken disk image. Then revert the commit of
+step 6 in `main`, so the repository says the same as the site and `./release.sh verify` passes.
+
+Leave the release on GitHub, because someone may be downloading it. Copies that already updated
+don't go back: they need a new version with a higher build number.
 
 ## Repeatable builds
 

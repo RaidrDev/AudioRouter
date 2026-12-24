@@ -9,11 +9,12 @@ final class RoutingTests: XCTestCase {
     private let devices = FakeDeviceSource()
     private let alert = FakeAlertVolume()
     private let permission = FakePermission(.authorized)
-    private let defaults = UserDefaults.temporary()
+    private let defaults = MemoryDefaults()
     private var routes: [FakeRoute] = []
     private var configureRoute: (FakeRoute) -> Void = { _ in }
     private var creationError: (any Error)?
     private var onRouteStopped: () -> Void = {}
+    private var brokenDevices: Set<String> = []
     private var services: AppServices!
 
     private var routing: RoutingManager { services.routing }
@@ -30,9 +31,10 @@ final class RoutingTests: XCTestCase {
         services = AppServices(
             processStore: AudioProcessStore(source: processes, scheduler: scheduler),
             systemAudio: SystemAudioController(source: devices, alert: alert, scheduler: scheduler),
-            routing: RoutingManager(store: AppPreferenceStore(defaults: defaults), permission: permission, scheduler: scheduler) { [unowned self] process, device, gain in
+            routing: RoutingManager(store: AppPreferenceStore(defaults: defaults), permission: permission, scheduler: scheduler) { [unowned self] process, device, source, gain in
                 if let creationError { throw creationError }
-                let route = FakeRoute(process: process, device: device, gain: gain)
+                if let device, brokenDevices.contains(device.uid) { throw CoreAudioError.unsupportedFormat("test") }
+                let route = FakeRoute(process: process, device: device, source: source, gain: gain)
                 configureRoute(route)
                 route.onStop = { [unowned self] in onRouteStopped() }
                 routes.append(route)
@@ -81,6 +83,17 @@ final class RoutingTests: XCTestCase {
 
         routing.setDevice(.speakers, for: "music")
         XCTAssertEqual(defaults.dictionary(forKey: AppPreferenceStore.legacyKey) as? [String: String], ["music": "speakers"])
+    }
+
+    func testRoutesChangedWithAnOlderVersionAreRespected() {
+        processes.add(100, pid: 1, app: "music", playing: true)
+        let store = AppPreferenceStore(defaults: defaults)
+        store.save(["music": AppPreference(deviceUID: "headphones", volume: 0.3), "chat": AppPreference(deviceUID: "headphones")])
+        // 0.2.1 only knows about this key.
+        defaults.set(["music": "speakers", "game": "headphones"], forKey: AppPreferenceStore.legacyKey)
+        XCTAssertEqual(store.load(), [
+            "music": AppPreference(deviceUID: "speakers", volume: 0.3), "game": AppPreference(deviceUID: "headphones"),
+        ])
     }
 
     func testStartingAndOpeningThePanelRepeatedlyAddsNothing() {
@@ -143,6 +156,14 @@ final class RoutingTests: XCTestCase {
         XCTAssertEqual(live.map(\.process.objectIDs), [[100, 101]])
     }
 
+    func testItsOwnAudioProcessIsNeverObserved() {
+        processes.add(100, pid: getpid(), app: "audiorouter", playing: true)
+        launch()
+        scheduler.advance(by: 60)
+        XCTAssertEqual(processes.activity.liveCount, 0)
+        XCTAssertEqual(processes.identityLookups, 0)
+    }
+
     func testMissedNotificationIsCaughtByTheSafetyRefresh() {
         save(AppPreference(deviceUID: "headphones"))
         launch()
@@ -168,6 +189,19 @@ final class RoutingTests: XCTestCase {
         XCTAssertEqual(live[0].gain, 0)
         routing.toggleMute(for: "music")
         XCTAssertEqual(live[0].gain, 0.2)
+    }
+
+    func testUnmutingAfterDraggingToZeroGoesBackToTheVolumeBeforeTheDrag() {
+        save(AppPreference(deviceUID: "headphones", volume: 0.15))
+        processes.add(100, pid: 1, app: "music", playing: true)
+        launch()
+        for volume in [0.1, 0.05, 0.01, 0] as [Float] {
+            scheduler.advance(by: 0.05)
+            routing.setVolume(volume, for: "music")
+        }
+        XCTAssertEqual(live[0].gain, 0)
+        routing.toggleMute(for: "music")
+        XCTAssertEqual(live[0].gain, 0.15)
     }
 
     // MARK: Devices
@@ -397,6 +431,19 @@ final class RoutingTests: XCTestCase {
         XCTAssertTrue(live.isEmpty)
     }
 
+    func testRowStaysWhileThePanelIsOpen() {
+        processes.add(100, pid: 1, app: "music", playing: false)
+        save(AppPreference(volume: 0.95))
+        launch()
+        let open = Set(listed.map(\.id))
+        XCTAssertEqual(open, ["music"])
+        routing.setVolume(1, for: "music")
+        XCTAssertTrue(listed.isEmpty, "at 100% there's nothing left to remember")
+        let kept = AppEntry.list(processes: services.processStore.processes, preferences: routing.preferences, keeping: open, locate: { _ in nil })
+        XCTAssertEqual(kept.map(\.id), ["music"])
+        XCTAssertEqual(AppEntry.list(processes: [], preferences: [:], keeping: open, locate: { _ in nil }), [], "but not once it quits")
+    }
+
     func testAddingAnAppAsksForNothing() {
         permission.status = .notDetermined
         launch()
@@ -584,7 +631,188 @@ final class RoutingTests: XCTestCase {
         XCTAssertTrue(live[0].isRunning)
     }
 
+    /// macOS wakes in the background with the lid closed. The timer that covers for a lost
+    /// notification can fire there, and the real one still has to count when it comes.
+    func testWakingAfterABackgroundWakeStillRebuildsTheRoutes() {
+        save(AppPreference(deviceUID: "headphones"))
+        processes.add(100, pid: 1, app: "music", playing: true)
+        launch()
+        routing.systemWillSleep()
+        scheduler.advance(by: 30)
+        let inBackground = routes.count
+        routing.systemDidWake()
+        XCTAssertEqual(routes.count, inBackground + 1)
+        XCTAssertEqual(live.count, 1)
+        XCTAssertTrue(live[0].isRunning)
+    }
+
+    /// The wait for a headset that is still away starts when someone opens the lid, not hours
+    /// before in one of macOS's background wakes.
+    func testWaitForAMissingDeviceStartsAtTheRealWake() {
+        save(AppPreference(deviceUID: "headphones", volume: 0.2))
+        processes.add(100, pid: 1, app: "music", playing: true)
+        launch()
+        routing.systemWillSleep()
+        changeDevices([.speakers])
+        for _ in 0..<2 { // Awake in the background for a while, twice.
+            scheduler.advance(by: 60)
+            routing.systemWillSleep()
+        }
+        scheduler.advance(by: 60)
+        XCTAssertEqual(live.map(\.device), [.speakers])
+
+        routing.systemDidWake()
+        XCTAssertEqual(live.map(\.device), [nil], "silence, in case it comes back")
+        scheduler.advance(by: RoutingManager.wakeGrace - 1)
+        XCTAssertEqual(live.map(\.device), [nil])
+        scheduler.advance(by: 1.1)
+        XCTAssertEqual(live.map(\.device), [.speakers])
+    }
+
     // MARK: Failures
+
+    func testBrokenDeviceUsesTheChosenFallback() {
+        devices.list = [.speakers, .headphones, .monitor]
+        brokenDevices = ["headphones"]
+        save(AppPreference(deviceUID: "headphones"))
+        processes.add(100, pid: 1, app: "music", playing: true)
+        launch()
+        XCTAssertTrue(live.isEmpty, "at 100%, macOS already plays it on the default output")
+
+        routing.setFallback(.silence)
+        XCTAssertEqual(live.map(\.device), [nil])
+        routing.setFallback(.device(uid: "monitor", name: "Monitor"))
+        XCTAssertEqual(live.map(\.device), [.monitor])
+        XCTAssertEqual(live[0].gain, 1)
+        guard case .failed = routing.states["music"] else { return XCTFail("\(routing.states)") }
+    }
+
+    func testBrokenDefaultOutputDoesNotMakeAQuietAppLoud() {
+        brokenDevices = ["speakers"]
+        save(AppPreference(volume: 0.2))
+        processes.add(100, pid: 1, app: "music", playing: true)
+        launch()
+        XCTAssertEqual(live.map(\.device), [nil])
+        advanceExpectingSilenceOrRoute(by: 120)
+    }
+
+    /// Checks after every step that something keeps the app quiet.
+    private func advanceExpectingSilenceOrRoute(by interval: TimeInterval, file: StaticString = #filePath, line: UInt = #line) {
+        for _ in 0..<Int(interval * 4) {
+            scheduler.advance(by: 0.25)
+            XCTAssertFalse(live.isEmpty, "macOS would play the app at full volume at \(scheduler.now)", file: file, line: line)
+        }
+    }
+
+    func testMutedAppStaysSilentWhenItsDeviceFails() {
+        configureRoute = { if $0.device != nil { $0.responds = false } }
+        save(AppPreference(deviceUID: "headphones", isMuted: true))
+        processes.add(100, pid: 1, app: "music", playing: true)
+        launch()
+        advanceExpectingSilenceOrRoute(by: 120)
+        XCTAssertEqual(live.count, 1)
+        XCTAssertNil(live[0].device, "silencing doesn't need any device")
+        guard case .failed = routing.states["music"] else { return XCTFail("\(routing.states)") }
+    }
+
+    func testQuietAppKeepsItsVolumeOnTheDefaultOutputWhenItsDeviceFails() {
+        brokenDevices = ["headphones"]
+        save(AppPreference(deviceUID: "headphones", volume: 0.1))
+        processes.add(100, pid: 1, app: "music", playing: true)
+        launch()
+        XCTAssertEqual(live.map(\.device?.uid), ["speakers"])
+        XCTAssertEqual(live[0].gain, 0.1)
+        advanceExpectingSilenceOrRoute(by: 120)
+        XCTAssertTrue(live[0].isRunning)
+
+        brokenDevices = []
+        routing.setDevice(.headphones, for: "music")
+        XCTAssertEqual(live.map(\.device?.uid), ["headphones"])
+    }
+
+    func testQuietAppIsSilencedWhenNoOutputWorks() {
+        configureRoute = { if $0.device != nil { $0.responds = false } }
+        save(AppPreference(deviceUID: "headphones", volume: 0.1))
+        processes.add(100, pid: 1, app: "music", playing: true)
+        launch()
+        advanceExpectingSilenceOrRoute(by: 300)
+        XCTAssertEqual(live.map(\.device), [nil])
+        XCTAssertLessThan(routes.count, 20, "it doesn't keep trying outputs that don't work")
+    }
+
+    func testShortSoundsAreNotTakenForABrokenDevice() {
+        configureRoute = { $0.responds = false } // Too slow to answer before the sound ends.
+        save(AppPreference(deviceUID: "headphones"))
+        processes.add(100, pid: 1, app: "music", playing: false)
+        launch()
+        for _ in 0..<10 {
+            setPlaying(true)
+            scheduler.advance(by: 0.1)
+            setPlaying(false)
+            scheduler.advance(by: 60)
+        }
+        XCTAssertEqual(routing.states["music"], .active(deviceUID: "headphones"))
+        XCTAssertEqual(live.count, 1)
+        XCTAssertEqual(routes.count, 1)
+    }
+
+    func testDeviceThatStopsAskingForAudioIsNoticed() {
+        save(AppPreference(deviceUID: "headphones"))
+        processes.add(100, pid: 1, app: "music", playing: true)
+        launch()
+        scheduler.advance(by: 60)
+        XCTAssertEqual(routing.states["music"], .active(deviceUID: "headphones"))
+        XCTAssertEqual(routes.count, 1)
+
+        configureRoute = { $0.responds = false }
+        live[0].responds = false
+        scheduler.advance(by: 2 * RoutingManager.stallCheckInterval)
+        guard case .failed = routing.states["music"] else { return XCTFail("\(routing.states)") }
+    }
+
+    // MARK: Apps that play on a multichannel device
+
+    private func startOnReceiver() {
+        devices.list = [.speakers, .headphones, .receiver]
+        devices.defaultUID = "receiver"
+        save(AppPreference(deviceUID: "headphones"))
+        processes.add(100, pid: 1, app: "music", playing: true)
+        processes.entries[100]?.outputs = [OutputDevice.receiver.objectID]
+        launch()
+    }
+
+    func testOnlyMultichannelSourcesAreMixedHere() {
+        startOnReceiver()
+        XCTAssertEqual(live.map(\.source), [.receiver])
+
+        changeDevices(devices.list, defaultUID: "speakers")
+        processes.entries[100]?.outputs = [10]
+        processes.activity.fire()
+        scheduler.advance(by: 0.2)
+        XCTAssertEqual(live.map(\.source), [nil])
+        XCTAssertEqual(live.map(\.device), [.headphones])
+    }
+
+    func testPausingDoesNotRebuildTheRoute() {
+        startOnReceiver()
+        for _ in 0..<3 {
+            setPlaying(false)
+            scheduler.advance(by: 60)
+            setPlaying(true)
+        }
+        XCTAssertEqual(routes.count, 1)
+    }
+
+    func testAppThatPicksItsOwnOutputIsTappedThere() {
+        startOnReceiver()
+        processes.entries[100]?.outputs = [10]
+        processes.activity.fire()
+        scheduler.advance(by: 0.2)
+        XCTAssertEqual(live.map(\.source), [nil])
+        XCTAssertEqual(routes.count, 2)
+        setPlaying(false)
+        XCTAssertEqual(routes.count, 2)
+    }
 
     func testFailedRouteIsRetriedAndThenGivesTheAppBack() {
         creationError = CoreAudioError.osStatus("test", -50)

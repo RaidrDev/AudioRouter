@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>AudioRouter de RaidrDev: cada app del Mac por una salida de audio</title>
 <meta name="description" content="Chrome por los altavoces y Spotify por los auriculares, a la vez. AudioRouter, de RaidrDev, es una app gratuita y de código abierto para la barra de menús, con macOS 14.4 o posterior.">
-<meta name="theme-color" content="#0a0d2b">
+<meta name="theme-color" content="#fafafe">
 <meta name="color-scheme" content="light">
 <link rel="canonical" href="https://audiorouter-app.vercel.app/es/">
 <link rel="alternate" hreflang="en" href="https://audiorouter-app.vercel.app/">
@@ -20,7 +20,7 @@
 <meta property="og:image" content="https://audiorouter-app.vercel.app/assets/social-es.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="AudioRouter: cada app, por su salida">
+<meta property="og:image:alt" content="AudioRouter para Mac con el panel de dispositivos y aplicaciones.">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="/assets/favicon-64.png" type="image/png">
 <link rel="apple-touch-icon" href="/assets/icon-256.png">
@@ -31,108 +31,96 @@
 </head>
 <body>
 <a class="skip-link" href="#main">Saltar al contenido</a>
-<p class="draft" role="note">Borrador. Esta web describe AudioRouter 0.3.0, que aún no se ha publicado. La descarga sigue siendo la 0.2.1.</p>
 <header class="site-header">
+<p class="draft" role="note">Borrador de la versión 0.3.0. La descarga sigue siendo la 0.2.1.</p>
+
   <div class="wrap">
-    <a class="brand" href="/es/"><img src="/assets/favicon-64.png" alt="" width="24" height="24">AudioRouter</a>
+    <a class="brand" href="/es/"><img src="/assets/favicon-64.png" alt="" width="34" height="34">AudioRouter</a>
     <nav aria-label="Principal">
       <a class="wide" href="/es/#como-funciona">Cómo funciona</a>
       <a href="/es/ayuda/">Ayuda</a>
       <a class="wide" href="/es/privacidad/">Privacidad</a>
-      <a class="lang" href="/" lang="en" hreflang="en" aria-label="View in English">English</a>
-      <a class="wide get" href="/es/#descarga">Descargar</a>
+      <a class="lang" href="/" lang="en" hreflang="en" aria-label="View in English"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></svg>English</a>
+      <a class="wide get" href="/es/#descarga">Descargar<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v13"/><path d="m6 11 6 6 6-6"/><path d="M5 21h14"/></svg></a>
     </nav>
-    <span class="menu-icon" aria-hidden="true"><svg viewBox="0 0 16 20" fill="currentColor" fill-rule="evenodd"><path d="M3 0h10a3 3 0 0 1 3 3v14a3 3 0 0 1-3 3H3a3 3 0 0 1-3-3V3a3 3 0 0 1 3-3ZM8 2.6a2 2 0 1 0 0 4 2 2 0 0 0 0-4ZM8 8.4a4.4 4.4 0 1 0 0 8.8 4.4 4.4 0 0 0 0-8.8ZM8 10.9a1.9 1.9 0 1 1 0 3.8 1.9 1.9 0 0 1 0-3.8Z"/></svg></span>
   </div>
 </header>
 <main id="main" tabindex="-1">
-<section class="hero">
-  <div class="wrap">
-    <div class="pitch">
-      <h1>Cada app, por su salida.</h1>
-      <p class="lede">El navegador por los altavoces y la música por los auriculares, a la vez. AudioRouter, de RaidrDev, vive en la barra de menús de macOS y recuerda lo que elegiste para cada app.</p>
-      <a class="btn" href="https://audiorouter-app.vercel.app/AudioRouter-0.2.1.dmg"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v13"/><path d="m6 11 6 6 6-6"/><path d="M5 21h14"/></svg>Descargar para Mac</a>
-      <p class="facts">Gratis y de código abierto. Versión 0.2.1, 2,6 MB. Para macOS 14.4 o posterior, en Apple Silicon e Intel.</p>
-    </div>
-    <img class="shot" src="/assets/panel-es.webp" width="460" height="342" alt="El panel de AudioRouter: arriba, los dispositivos de salida con su volumen; debajo, cada app con el dispositivo por el que suena. Música suena por los AirPods Pro al 65 %." fetchpriority="high">
+<section class="wrap hero">
+  <div class="pitch">
+    <h1>Cada app,<br>su salida<span>.</span></h1>
+    <p class="lede">Música por los auriculares y Safari por los altavoces. A la vez, desde la barra de menús de tu Mac.</p>
+    <a class="btn" href="https://audiorouter-app.vercel.app/AudioRouter-0.2.1.dmg"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v13"/><path d="m6 11 6 6 6-6"/><path d="M5 21h14"/></svg>Descargar para Mac</a>
+    <p class="facts">Gratis y de código abierto · macOS 14.4+</p>
   </div>
+  <figure class="panel">
+    <img src="/assets/panel-es.webp" width="460" height="342" alt="El panel de AudioRouter: arriba, los dispositivos de salida con su volumen; debajo, cada app con el dispositivo por el que suena. Música suena por los AirPods Pro al 65 %." fetchpriority="high">
+    <figcaption>Panel real con apps y dispositivos de ejemplo.</figcaption>
+  </figure>
 </section>
 
-<section class="features" id="como-funciona">
-  <div class="wrap">
-    <div class="head">
-      <h2>Un panel, en la barra de menús</h2>
-      <p>Haz clic en el icono del altavoz y ahí está todo: arriba, tus salidas; debajo, cada app que está sonando, con su propia salida y su volumen.</p>
-    </div>
-    <div class="tile">
-      <h3>Volumen para cada app</h3>
+<section class="wrap tour" id="como-funciona">
+  <div>
+    <h2>En tu barra de menús</h2>
+    <p>Pulsa el icono del altavoz para elegir dónde suena cada app y a qué volumen.</p>
+  </div>
+  <div>
+    <details>
+      <summary><h3>Volumen para cada app</h3></summary>
       <p>Baja una app, silénciala o súbela hasta el 150 %, en su propio dispositivo o en la salida que use el Mac en cada momento. Un limitador evita que los momentos fuertes saturen.</p>
-      <img class="shot" src="/assets/volume-es.webp" width="460" height="221" alt="Tres apps en el panel: Música al 40 % en los AirPods Pro, Safari al 130 % en la salida predeterminada y FaceTime silenciada." loading="lazy">
-    </div>
-    <div class="tile">
-      <h3>Configúrala una vez</h3>
+      <img src="/assets/volume-es.webp" width="460" height="221" alt="Tres apps en el panel: Música al 40 % en los AirPods Pro, Safari al 130 % en la salida predeterminada y FaceTime silenciada." loading="lazy">
+    </details>
+    <details>
+      <summary><h3>Recuerda tus ajustes</h3></summary>
       <p>Añade una app antes de que suene. Su dispositivo y su volumen vuelven cada vez que la reinicias, o reinicias el Mac.</p>
-      <img class="shot" src="/assets/ahead-es.webp" width="460" height="221" alt="Podcasts y TV en el panel, aún sin sonar, cada una con su dispositivo y su volumen ya elegidos." loading="lazy">
-    </div>
-    <div class="tile wide">
-      <div>
-        <h3>Si se desconecta un dispositivo</h3>
-        <p>Sus apps esperan dos segundos en silencio, por si fue un corte breve. Después suenan por la salida predeterminada del Mac, <strong>que pueden ser los altavoces</strong>, con el volumen que tenían, pero nunca por encima del 100 %. Cuando el dispositivo vuelve, ellas también.</p>
-        <p><strong>¿Prefieres silencio?</strong> Elígelo antes de desconectar: en el menú de ajustes del panel, abre «Si se desconecta un dispositivo» y marca «Quedarse en silencio hasta que vuelva».</p>
-      </div>
-      <img class="shot" src="/assets/missing-es.webp" width="460" height="193" alt="Música al 65 % en el panel. Un aviso dice que los AirPods Pro no están conectados y que suena por la salida predeterminada hasta que vuelvan." loading="lazy">
-    </div>
-    <p class="note">Las imágenes de esta página son del panel real, con apps y dispositivos de ejemplo.</p>
+      <img src="/assets/ahead-es.webp" width="460" height="221" alt="Podcasts y TV en el panel, aún sin sonar, cada una con su dispositivo y su volumen ya elegidos." loading="lazy">
+    </details>
+    <details>
+      <summary><h3>Si se desconecta un dispositivo</h3></summary>
+      <p>Sus apps esperan dos segundos en silencio, por si fue un corte breve. Después suenan por la salida predeterminada del Mac, <strong>que pueden ser los altavoces</strong>, con el volumen que tenían, pero nunca por encima del 100 %. Cuando el dispositivo vuelve, ellas también.</p>
+      <p><strong>¿Prefieres silencio?</strong> Elígelo antes de desconectar: en el menú de ajustes del panel, abre «Si se desconecta un dispositivo» y marca «Quedarse en silencio hasta que vuelva».</p>
+      <img src="/assets/missing-es.webp" width="460" height="193" alt="Música al 65 % en el panel. Un aviso dice que los AirPods Pro no están conectados y que suena por la salida predeterminada hasta que vuelvan." loading="lazy">
+    </details>
   </div>
 </section>
 
-<section class="guides">
+<section class="manual">
   <div class="wrap">
-    <h2>Dos cosas para empezar</h2>
-    <ul>
-      <li><a href="/es/ayuda/#dos-salidas"><span class="pair"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="3" y="14" width="4" height="6" rx="1.5"/><rect x="17" y="14" width="4" height="6" rx="1.5"/></svg></span><b>Spotify por los auriculares y Chrome por los altavoces</b><span>Usa dos salidas a la vez y déjalo todo como estaba al terminar.</span></a></li>
-      <li><a href="/es/ayuda/#volumen-de-una-app"><span class="pair"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10v4h4l5 5V5L7 10H3Z"/><path d="M17 8a5 5 0 0 1 0 8M20 5a9 9 0 0 1 0 14"/></svg><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10v4h4l5 5V5L7 10H3Z"/><path d="m16 9 6 6M22 9l-6 6"/></svg></span><b>Baja o silencia una sola app</b><span>Las demás conservan su volumen y no hace falta elegir una salida.</span></a></li>
-    </ul>
-  </div>
-</section>
-
-<section class="install">
-  <div class="wrap">
-    <div class="head">
+    <div class="chapter">
       <h2>Instálala en tres pasos</h2>
-      <p>El tercero es un permiso que suena peor de lo que es, así que te contamos por qué lo pide macOS.</p>
+      <ol>
+        <li><h3>Arrástrala a Aplicaciones</h3><p>Abre la imagen de disco, arrastra AudioRouter a Aplicaciones y ábrela. Su icono aparece en la barra de menús, no en el Dock.</p></li>
+        <li><h3>Elige un dispositivo para una app</h3><p>Haz clic en el icono del altavoz de la barra de menús y elige una salida junto a una app que esté sonando. Con «Añadir app» puedes configurar una antes de que suene.</p></li>
+        <li><h3>Permite grabar el audio</h3><p>macOS te pedirá permiso para que AudioRouter grabe el audio del sistema. Para llevar el sonido de una app a otro sitio, primero tiene que leerlo. Va directo al dispositivo: no se guarda ni se envía.</p></li>
+      </ol>
     </div>
-    <ol>
-      <li><h3>Arrástrala a Aplicaciones</h3><p>Abre la imagen de disco, arrastra AudioRouter a Aplicaciones y ábrela. Su icono aparece en la barra de menús, no en el Dock.</p></li>
-      <li><h3>Elige un dispositivo para una app</h3><p>Haz clic en el icono del altavoz de la barra de menús y elige una salida junto a una app que esté sonando. Con «Añadir app» puedes configurar una antes de que suene.</p></li>
-      <li><h3>Permite grabar el audio</h3><p>macOS te pedirá permiso para que AudioRouter grabe el audio del sistema. Para llevar el sonido de una app a otro sitio, primero tiene que leerlo. Va directo al dispositivo: no se guarda ni se envía.</p></li>
-    </ol>
-  </div>
-</section>
-
-<section class="trust">
-  <div class="wrap">
-    <h2>Sin letra pequeña</h2>
-    <div class="list">
-      <div><h3>Sin drivers</h3><p>Usa la captura de audio que macOS incluye desde la versión 14.4. No instala extensiones del kernel ni dispositivos virtuales.</p></div>
-      <div><h3>Nada sale de tu Mac</h3><p>Sin cuentas ni analítica. Solo se conecta para buscar actualizaciones. <a href="/es/privacidad/">Lee los detalles</a>.</p></div>
-      <div><h3>Código abierto</h3><p>Lee el código, compílala tú o propón un cambio <a href="https://github.com/RaidrDev/AudioRouter">en GitHub</a>.</p></div>
+    <div class="chapter">
+      <h2>Guías rápidas</h2>
+      <div class="guides">
+        <a href="/es/ayuda/#dos-salidas">Spotify por los auriculares y Chrome por los altavoces</a>
+        <a href="/es/ayuda/#volumen-de-una-app">Baja o silencia una sola app</a>
+      </div>
     </div>
   </div>
 </section>
 
-<section class="download" id="descarga">
-  <div class="wrap">
-    <img src="/assets/icon-256.png" alt="" width="112" height="112" loading="lazy">
-    <h2>Pon cada app en su sitio</h2>
-    <a class="btn" href="https://audiorouter-app.vercel.app/AudioRouter-0.2.1.dmg"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v13"/><path d="m6 11 6 6 6-6"/><path d="M5 21h14"/></svg>Descargar AudioRouter 0.2.1</a>
-    <p class="facts">Gratis y de código abierto. Versión 0.2.1, 2,6 MB. Para macOS 14.4 o posterior, en Apple Silicon e Intel. <a href="/es/ayuda/">Leer la ayuda</a>.</p>
+<section class="wrap chapter download" id="descarga">
+  <div>
+    <img src="/assets/icon-256.png" alt="" width="90" height="90" loading="lazy">
+    <h2>AudioRouter</h2>
+    <p>macOS 14.4 o posterior · Apple Silicon e Intel · 2,6 MB</p>
+    <a class="btn" href="https://audiorouter-app.vercel.app/AudioRouter-0.2.1.dmg"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v13"/><path d="m6 11 6 6 6-6"/><path d="M5 21h14"/></svg>Descargar 0.2.1</a>
     <details>
       <summary>Comprobar la descarga</summary>
       <p>Ejecuta esto en Terminal. El resultado debe coincidir con la segunda línea:</p>
       <pre tabindex="0"><code>shasum -a 256 ~/Downloads/AudioRouter-0.2.1.dmg
 690d37537cdd93e6bc2185a63ed6f957754d5afe1de5ae3219d4a3ddb7bfda88</code></pre>
     </details>
+  </div>
+  <div class="trust">
+    <h3>Sin drivers</h3><p>Usa la captura de audio que macOS incluye desde la versión 14.4. No instala extensiones del kernel ni dispositivos virtuales.</p>
+    <h3>Tu audio se queda en el Mac</h3><p>Sin cuentas ni analítica. Solo se conecta para buscar actualizaciones. <a href="/es/privacidad/">Lee los detalles</a>.</p>
+    <h3>Código abierto</h3><p>Lee el código, compílala tú o propón un cambio <a href="https://github.com/RaidrDev/AudioRouter">en GitHub</a>.</p>
   </div>
 </section>
 </main>

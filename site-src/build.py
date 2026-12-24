@@ -31,21 +31,11 @@ PAGES = {
     "privacy": {"en": "/privacy/", "es": "/es/privacidad/"},
 }
 
-_STROKE = 'viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"'
+_STROKE = 'viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"'
 ICONS = {
     "download": '<path d="M12 3v13"/><path d="m6 11 6 6 6-6"/><path d="M5 21h14"/>',
     "globe": '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/>',
-    "music": '<path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/>',
-    "speaker": '<path d="M3 10v4h4l5 5V5L7 10H3Z"/><path d="M17 8a5 5 0 0 1 0 8M20 5a9 9 0 0 1 0 14"/>',
-    "headphones": '<path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="3" y="14" width="4" height="6" rx="1.5"/><rect x="17" y="14" width="4" height="6" rx="1.5"/>',
-    "muted": '<path d="M3 10v4h4l5 5V5L7 10H3Z"/><path d="m16 9 6 6M22 9l-6 6"/>',
 }
-# The app's own icon in the menu bar. On the home page the header is one, and the panel hangs from it.
-MENU_ICON = (
-    '<span class="menu-icon" aria-hidden="true"><svg viewBox="0 0 16 20" fill="currentColor" fill-rule="evenodd">'
-    '<path d="M3 0h10a3 3 0 0 1 3 3v14a3 3 0 0 1-3 3H3a3 3 0 0 1-3-3V3a3 3 0 0 1 3-3Z'
-    'M8 2.6a2 2 0 1 0 0 4 2 2 0 0 0 0-4ZM8 8.4a4.4 4.4 0 1 0 0 8.8 4.4 4.4 0 0 0 0-8.8ZM8 10.9a1.9 1.9 0 1 1 0 3.8 1.9 1.9 0 0 1 0-3.8Z"/></svg></span>'
-)
 PICTURES = ("panel", "volume", "ahead", "missing")
 
 
@@ -134,6 +124,20 @@ def structured_data(strings, offer, lang):
     return f'<script type="application/ld+json">{json.dumps(data, ensure_ascii=False)}</script>\n'
 
 
+def waves():
+    """Fine curves sweep behind the panel, in the app icon's colors."""
+    lines = []
+    for i in range(40):
+        lines.append(f'<path d="M0 {520 - 5*i} C170 {590 + 5*i} 165 {15 - i} 400 {90 + 8*i} '
+                     f'S740 {1040 - 8*i} 1100 {110 + 9*i}"/>')
+    return ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 800">'
+            '<linearGradient id="t" x2="95%" y2="35%">'
+            '<stop stop-color="#8571ff"/><stop offset=".45" stop-color="#5a35d6"/>'
+            '<stop offset="1" stop-color="#008ac8"/></linearGradient>'
+            '<g fill="none" stroke="url(#t)" stroke-width="2">\n'
+            + "\n".join(lines) + '\n</g></svg>\n')
+
+
 def build():
     offer = release()
     layout = (SOURCE / "layout.html").read_text()
@@ -141,12 +145,11 @@ def build():
     if all_strings["en"].keys() != all_strings["es"].keys():
         raise SystemExit(f"missing translations: {all_strings['en'].keys() ^ all_strings['es'].keys()}")
 
-    files = {}
+    files = {"assets/waves.svg": waves()}
     for page, paths in PAGES.items():
         for lang, path in paths.items():
             strings, other = all_strings[lang], "es" if lang == "en" else "en"
-            values = dict(strings)
-            values |= {f"icon_{name}": f"<svg {_STROKE}>{shape}</svg>" for name, shape in ICONS.items()}
+            values = strings | {f"icon_{name}": f"<svg {_STROKE}>{shape}</svg>" for name, shape in ICONS.items()}
             megabytes = f"{offer['length'] / 1e6:.1f}"
             values |= {
                 "lang": lang, "lang_other": other, "base": BASE, "repo": release_tools.REPO_URL,
@@ -155,7 +158,7 @@ def build():
                 "version": offer["version"], "download_url": offer["url"], "sha256": offer["sha256"],
                 "dmg": release_tools.dmg_name(offer["version"]), "minimum_os": offer["minimum_os"],
                 "size": f"{megabytes.replace('.', ',') if lang == 'es' else megabytes} MB",
-                "head_extra": "", "menu_icon": "", "draft_notice": draft_notice(strings, offer),
+                "head_extra": "", "draft_notice": draft_notice(strings, offer),
                 "robots": "" if is_ready(offer) else '<meta name="robots" content="noindex">\n',
             }
             if page == "index":
@@ -166,7 +169,6 @@ def build():
                     values[f"{picture}_image"] = f'src="/assets/{picture}-{lang}.webp" width="{width // 3}" height="{height // 3}"'
                 values |= {
                     "title": strings["index_title"], "description": strings["index_description"],
-                    "menu_icon": MENU_ICON,
                     "head_extra": structured_data(strings, offer, lang),
                 }
             else:

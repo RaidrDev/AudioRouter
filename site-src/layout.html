@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{title}}</title>
 <meta name="description" content="{{description}}">
-<meta name="theme-color" content="#0a0d2b">
+<meta name="theme-color" content="#fafafe">
 <meta name="color-scheme" content="light">
 <link rel="canonical" href="{{base}}{{path}}">
 <link rel="alternate" hreflang="en" href="{{base}}{{path_en}}">
@@ -29,17 +29,17 @@
 {{robots}}{{head_extra}}</head>
 <body>
 <a class="skip-link" href="#main">{{skip}}</a>
-{{draft_notice}}<header class="site-header">
+<header class="site-header">
+{{draft_notice}}
   <div class="wrap">
-    <a class="brand" href="{{home}}"><img src="/assets/favicon-64.png" alt="" width="24" height="24">AudioRouter</a>
+    <a class="brand" href="{{home}}"><img src="/assets/favicon-64.png" alt="" width="34" height="34">AudioRouter</a>
     <nav aria-label="{{nav_label}}">
       <a class="wide" href="{{home}}#{{id_how}}">{{nav_how}}</a>
       <a href="{{help}}">{{nav_help}}</a>
       <a class="wide" href="{{privacy}}">{{nav_privacy}}</a>
-      <a class="lang" href="{{path_other}}" lang="{{lang_other}}" hreflang="{{lang_other}}" aria-label="{{switch_label}}">{{switch}}</a>
-      <a class="wide get" href="{{home}}#{{id_download}}">{{nav_download}}</a>
+      <a class="lang" href="{{path_other}}" lang="{{lang_other}}" hreflang="{{lang_other}}" aria-label="{{switch_label}}">{{icon_globe}}{{switch}}</a>
+      <a class="wide get" href="{{home}}#{{id_download}}">{{nav_download}}{{icon_download}}</a>
     </nav>
-    {{menu_icon}}
   </div>
 </header>
 <main id="main" tabindex="-1">

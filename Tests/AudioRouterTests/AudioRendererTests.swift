@@ -175,6 +175,16 @@ final class AudioRendererTests: XCTestCase {
         XCTAssertEqual(output.last!, 1)
     }
 
+    func testSkippedAudioIsCounted() {
+        let renderer = makeRenderer(gain: 1), input = allocate([2]), output = allocate([2])
+        defer { free(input); free(output) }
+        let before = AudioRenderer.skips.count, frames = Double(framesPerBuffer)
+        for time in [100.0, 101, 102] { renderer.render(input: input, output: output, outputTime: time * frames) }
+        XCTAssertEqual(AudioRenderer.skips.count, before)
+        for time in [104.0, 105] { renderer.render(input: input, output: output, outputTime: time * frames) }
+        XCTAssertEqual(AudioRenderer.skips.count, before + 1)
+    }
+
     func testVolumeChangesRampInsteadOfJumping() {
         let renderer = makeRenderer(gain: 1)
         _ = run(renderer, inputStreams: [2], streams: [2], left: { _ in 1 }, right: { _ in 1 }, microphone: nil, buffers: 4)

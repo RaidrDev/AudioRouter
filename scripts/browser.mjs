@@ -16,7 +16,12 @@ export async function withBrowser(work) {
     ...(process.env.CI ? ['--no-sandbox'] : []), 'about:blank'], { stdio: 'ignore' });
   try {
     const portFile = path.join(profile, 'DevToolsActivePort');
-    for (let i = 0; i < 80 && !fs.existsSync(portFile); i++) await wait(100);
+    // Eight seconds were not enough once in CI.
+    for (let i = 0; i < 450 && !fs.existsSync(portFile); i++) {
+      if (child.exitCode !== null || child.signalCode) throw new Error(`The browser closed on opening (${child.exitCode ?? child.signalCode})`);
+      await wait(100);
+    }
+    if (!fs.existsSync(portFile)) throw new Error('The browser did not open in 45 seconds');
     const [port, endpoint] = fs.readFileSync(portFile, 'utf8').split('\n');
     const socket = new WebSocket(`ws://127.0.0.1:${port}${endpoint}`);
     await new Promise((resolve, reject) => { socket.onopen = resolve; socket.onerror = reject; });

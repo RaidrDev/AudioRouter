@@ -53,7 +53,7 @@ struct RouteCheck {
         let atOriginal = try Recorder(original), atTarget = try Recorder(target)
         Report.note("listening")
 
-        var heard = await atOriginal.listen()
+        var heard = await atOriginal.listenForTone()
         Report.check(heard.left.isTone(1000), "before routing it plays on the original device (\(heard))")
 
         let process = try await playerProcess()
@@ -64,8 +64,9 @@ struct RouteCheck {
         Report.check(heard.isSilent, "a prepared route silences the original device before starting (\(heard))")
 
         try route.start()
-        try await Task.sleep(for: .milliseconds(700))
-        heard = await atTarget.listen()
+        heard = await atTarget.listen(seconds: 0.7)
+        Report.check(heard.entrance < 0.02, "it comes in without a click (\(heard.entrance))")
+        heard = await atTarget.listenForTone()
         Report.check(heard.left.isTone(1000) && heard.right.isTone(500), "left and right arrive on the right channels, at the right pitch (\(heard))")
         Report.check(abs(heard.left.peak - 0.25) < 0.02, "at the original level (\(heard.left.peak))")
         Report.check(heard.othersPeak == 0, "nothing on the other channels")
@@ -85,12 +86,12 @@ struct RouteCheck {
         route.gain = 1
         try route.start()
         try await Task.sleep(for: .milliseconds(500))
-        heard = await atTarget.listen()
+        heard = await atTarget.listenForTone()
         Report.check(heard.left.isTone(1000), "it plays again after resuming (\(heard))")
 
         route.stop()
         try await Task.sleep(for: .milliseconds(500))
-        heard = await atOriginal.listen()
+        heard = await atOriginal.listenForTone()
         Report.check(heard.left.isTone(1000), "removing the route gives the app back to macOS (\(heard))")
 
         let silence = try ProcessRouter(process: process, outputDevice: nil, gain: 0)
@@ -276,9 +277,17 @@ final class Recorder: @unchecked Sendable {
         var left: Channel
         var right: Channel
         var othersPeak: Float
+        /// How far the start of the sound is from a clean tone: the size of the click.
+        var entrance: Float
+        /// Silences in the middle of the sound: when and how long, in milliseconds.
+        var gaps: [(at: Double, length: Double)]
+        /// Times the device went on without the recorder.
+        var missed: Int
         var isSilent: Bool { left.peak == 0 && right.peak == 0 && othersPeak == 0 }
         var description: String {
             String(format: "L %.0f Hz %.3f, R %.0f Hz %.3f, others %.3f", left.frequency, left.peak, right.frequency, right.peak, othersPeak)
+                + (gaps.isEmpty ? "" : ", gaps " + gaps.map { String(format: "%.1f ms at %.0f ms", $0.length, $0.at) }.joined(separator: ", "))
+                + (missed == 0 ? "" : ", recorder missed \(missed)")
         }
     }
 
@@ -287,11 +296,13 @@ final class Recorder: @unchecked Sendable {
     private let lock = NSLock()
     private var channels: [[Float]] = []
     private var peak: Float = 0
+    private var nextSampleTime: Float64?
+    private var missed = 0
 
     init(_ device: OutputDevice) throws {
         self.device = device
-        let block: AudioDeviceIOBlock = { [weak self] _, input, _, _, _ in
-            self?.store(UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: input)))
+        let block: AudioDeviceIOBlock = { [weak self] _, input, time, _, _ in
+            self?.store(UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: input)), at: time.pointee.mSampleTime)
         }
         var status = AudioDeviceCreateIOProcIDWithBlock(&procID, device.objectID, DispatchQueue(label: "recorder"), block)
         guard status == noErr else { throw CoreAudioError.osStatus("recorder", status) }
@@ -306,9 +317,11 @@ final class Recorder: @unchecked Sendable {
         }
     }
 
-    private func store(_ list: UnsafeMutableAudioBufferListPointer) {
+    private func store(_ list: UnsafeMutableAudioBufferListPointer, at time: Float64) {
         lock.lock()
         defer { lock.unlock() }
+        if let nextSampleTime, nextSampleTime != time { missed += 1 }
+        nextSampleTime = time + Float64(list.first.map { Int($0.mDataByteSize) / 4 / max(Int($0.mNumberChannels), 1) } ?? 0)
         var first = 0
         for buffer in list {
             let count = Int(buffer.mNumberChannels), frames = Int(buffer.mDataByteSize) / 4 / max(count, 1)
@@ -326,13 +339,13 @@ final class Recorder: @unchecked Sendable {
         }
     }
 
-    func reset() { lock.withLock { channels = []; peak = 0 } }
+    func reset() { lock.withLock { channels = []; peak = 0; missed = 0 } }
     var peakSinceReset: Float { lock.withLock { peak } }
 
     func listen(seconds: Double = 0.5) async -> Heard {
         reset()
         try? await Task.sleep(for: .seconds(seconds))
-        let recorded = lock.withLock { channels }
+        let (recorded, missed) = lock.withLock { (channels, self.missed) }
         func channel(_ index: Int) -> Channel {
             guard index < recorded.count else { return Channel(peak: 0, frequency: 0) }
             let samples = recorded[index]
@@ -342,7 +355,42 @@ final class Recorder: @unchecked Sendable {
             let frequency = span > 0 ? Double(crossings.count - 1) / Double(span) * device.format.sampleRate : 0
             return Channel(peak: samples.map(abs).max() ?? 0, frequency: frequency)
         }
-        return Heard(left: channel(0), right: channel(1), othersPeak: recorded.dropFirst(2).joined().map(abs).max() ?? 0)
+        let left = recorded.first ?? [], right = recorded.dropFirst().first ?? []
+        return Heard(left: channel(0), right: channel(1), othersPeak: recorded.dropFirst(2).joined().map(abs).max() ?? 0,
+                     entrance: max(entrance(of: 1000, in: left), entrance(of: 500, in: right)), gaps: gaps(in: left), missed: missed)
+    }
+
+    /// Now and then the virtual machine stalls for a moment, with or without a route, and 10 ms
+    /// of everything are lost, which spoils the count of waves. The recorder can tell because the
+    /// device's clock jumps. Only then, measure again.
+    @MainActor func listenForTone() async -> Heard {
+        var heard = await listen()
+        for _ in 0..<3 where heard.missed > 0 {
+            Report.note("measuring again, the machine stalled (\(heard))")
+            let others = heard.othersPeak
+            heard = await listen()
+            heard.othersPeak = max(heard.othersPeak, others) // Sound where there should be none still counts.
+        }
+        return heard
+    }
+
+    /// In a clean tone each sample follows from the two before it. Looks at the first 50 ms.
+    private func entrance(of frequency: Double, in samples: [Float]) -> Float {
+        guard let first = samples.firstIndex(where: { abs($0) > 1e-6 }), first > 0 else { return 0 }
+        let factor = Float(2 * cos(2 * Double.pi * frequency / device.format.sampleRate))
+        let end = min(samples.count - 1, first + Int(device.format.sampleRate / 20))
+        return (first..<max(first, end)).map { abs(samples[$0 + 1] - factor * samples[$0] + samples[$0 - 1]) }.max() ?? 0
+    }
+
+    /// The test tones never stay at zero for more than one sample.
+    private func gaps(in samples: [Float]) -> [(at: Double, length: Double)] {
+        let rate = device.format.sampleRate / 1000
+        var gaps: [(Double, Double)] = [], lastSound: Int?
+        for (index, sample) in samples.enumerated() where abs(sample) > 1e-6 {
+            if let lastSound, index - lastSound > 8 { gaps.append((Double(lastSound) / rate, Double(index - lastSound - 1) / rate)) }
+            lastSound = index
+        }
+        return gaps
     }
 
     func waitForSound(timeout: Double) async -> Double? {

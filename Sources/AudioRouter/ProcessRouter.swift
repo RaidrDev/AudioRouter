@@ -151,10 +151,11 @@ final class ProcessRouter: AppRoute {
     /// nonisolated function so it doesn't inherit the main actor, and it holds the renderer
     /// strongly: a `weak` load takes a lock.
     private nonisolated static func ioBlock(for renderer: AudioRenderer) -> AudioDeviceIOBlock {
-        { _, input, _, output, _ in
+        { _, input, _, output, outputTime in
             renderer.render(
                 input: UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: input)),
-                output: UnsafeMutableAudioBufferListPointer(output)
+                output: UnsafeMutableAudioBufferListPointer(output),
+                outputTime: outputTime.pointee.mSampleTime
             )
         }
     }

@@ -2,7 +2,7 @@
 
 Versions follow [Semantic Versioning](https://semver.org). Dates are year-month-day.
 
-## [0.3.0] - Unreleased
+## [0.3.0] - 2026-12-24
 
 ### Added
 

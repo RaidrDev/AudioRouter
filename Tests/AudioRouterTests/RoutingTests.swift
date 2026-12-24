@@ -296,6 +296,57 @@ final class RoutingTests: XCTestCase {
         XCTAssertEqual(routing.preference(for: "music").volume, 1.5)
     }
 
+    /// Off the speakers' route, on the way back at the boost, and never at both or in between.
+    func testReconnectingRestoresABoost() {
+        save(AppPreference(deviceUID: "headphones", deviceName: "Headphones", volume: 1.5))
+        processes.add(100, pid: 1, app: "music", playing: true)
+        launch()
+        XCTAssertEqual(live[0].gain, 1.5)
+        changeDevices([.speakers])
+        XCTAssertEqual(live.map(\.device), [nil], "two seconds of silence first")
+        scheduler.advance(by: RoutingManager.reconnectGrace)
+        XCTAssertTrue(live.isEmpty, "then macOS plays it on the default output, at 100%")
+        XCTAssertEqual(routing.states["music"], .deviceMissing(name: "Headphones", substitute: .systemDefault))
+        XCTAssertFalse(routes.contains { $0.device == .speakers && $0.gain > 1 })
+
+        changeDevices([.speakers, .headphones])
+        scheduler.advance(by: RoutingManager.settleTime)
+        XCTAssertEqual(live.map(\.device), [.headphones])
+        XCTAssertEqual(live[0].gain, 1.5)
+        XCTAssertTrue(live[0].isRunning)
+        XCTAssertEqual(routing.states["music"], .active(deviceUID: "headphones"))
+    }
+
+    func testReconnectingABoostedAppAfterSilenceNeverReachesTheSpeakers() {
+        routing(fallback: .silence)
+        save(AppPreference(deviceUID: "headphones", deviceName: "Headphones", volume: 1.5))
+        processes.add(100, pid: 1, app: "music", playing: true)
+        launch()
+        assertNeverReleased {
+            changeDevices([.speakers])
+            scheduler.advance(by: 600)
+            XCTAssertEqual(live.map(\.device), [nil])
+            XCTAssertEqual(routing.states["music"], .deviceMissing(name: "Headphones", substitute: .silence))
+            changeDevices([.speakers, .headphones])
+            scheduler.advance(by: RoutingManager.settleTime)
+        }
+        XCTAssertEqual(live.map(\.device), [.headphones])
+        XCTAssertEqual(live[0].gain, 1.5)
+        XCTAssertTrue(live[0].isRunning)
+        XCTAssertFalse(routes.contains { $0.device == .speakers })
+    }
+
+    func testMutedAppStaysMutedOnTheFallback() {
+        save(AppPreference(deviceUID: "headphones", volume: 1.5, isMuted: true))
+        processes.add(100, pid: 1, app: "music", playing: true)
+        launch()
+        assertNeverReleased {
+            changeDevices([.speakers])
+            scheduler.advance(by: RoutingManager.reconnectGrace)
+        }
+        XCTAssertEqual(live.map(\.gain), [0])
+    }
+
     private func routing(fallback: FallbackOutput) {
         AppPreferenceStore(defaults: defaults).saveFallback(fallback)
     }

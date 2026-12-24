@@ -1,7 +1,27 @@
-<!-- title: Ayuda de AudioRouter: instalación, permisos, problemas y desinstalación -->
-<!-- description: Cómo instalar AudioRouter, por qué macOS pide permiso para grabar audio, qué hacer si una app no suena, cómo desinstalarla y qué no puede hacer. -->
-<article class="prose wrap">
+<!-- title: Ayuda de AudioRouter: dos salidas a la vez, volumen por app y permisos -->
+<!-- description: Cómo poner Spotify en los auriculares y Chrome en los altavoces, bajar una sola app del Mac, por qué macOS pide permiso para grabar audio, qué hacer si una app no suena, cómo desinstalarla y qué no puede hacer. -->
+<div class="wrap page">
+{{contents}}
+<article class="prose">
 <h1>Ayuda</h1>
+
+<h2 id="dos-salidas">Spotify por los auriculares y Chrome por los altavoces</h2>
+<ol>
+  <li>Conecta los auriculares y haz clic en el icono del altavoz de la barra de menús. Las dos salidas aparecen en la parte de arriba del panel.</li>
+  <li>Reproduce algo en Spotify y en Chrome. Si alguna aún no está sonando, usa «Añadir app».</li>
+  <li>En el menú que hay junto a Spotify, elige los auriculares.</li>
+  <li>En el menú que hay junto a Google Chrome, elige los altavoces del Mac.</li>
+</ol>
+<p>Funciona igual con cualquier otra app y con dos salidas cualesquiera. Chrome se mueve entero, con todas sus pestañas. En algunos Mac antiguos, los auriculares con cable sustituyen a los altavoces integrados, así que no pueden sonar los dos a la vez.</p>
+<p><strong>Para volver atrás,</strong> elige «Predeterminado del sistema» en el menú de cada app. La app vuelve a seguir la salida del Mac y conserva su volumen. Si sales de AudioRouter, todas las apps vuelven a la normalidad hasta que lo abras de nuevo.</p>
+
+<h2 id="volumen-de-una-app">Baja o silencia una sola app</h2>
+<ol>
+  <li>Haz clic en el icono del altavoz de la barra de menús y busca la app. Si aún no está sonando, usa «Añadir app».</li>
+  <li>Arrastra su control de volumen, o haz clic en el altavoz que tiene al lado para silenciarla.</li>
+</ol>
+<p>Las demás apps y el volumen del propio Mac se quedan como estaban. No hace falta elegir una salida: con «Predeterminado del sistema», la app sigue la salida que use el Mac en cada momento y conserva allí su volumen.</p>
+<p><strong>Para volver atrás,</strong> haz clic otra vez en el altavoz para quitar el silencio, o arrastra el control hasta la marca, que es el 100 %. Una app al 100 % con «Predeterminado del sistema» suena como si AudioRouter no estuviera.</p>
 
 <h2 id="permiso">El permiso para grabar audio</h2>
 <p>La primera vez que eliges un dispositivo o cambias el volumen de una app, macOS pregunta si AudioRouter puede grabar el audio del sistema. No existe un permiso más limitado para mover el sonido: para reproducir una app en otro sitio, AudioRouter tiene que leer antes su audio. Lo pasa directamente al dispositivo, sin guardarlo ni enviarlo a ninguna parte.</p>
@@ -37,12 +57,12 @@
 <p>macOS {{minimum_os}} o posterior, en Apple Silicon o Intel. {{tested}}</p>
 
 <h2 id="actualizaciones">Actualizaciones</h2>
-<p>AudioRouter busca versiones nuevas y pregunta antes de instalarlas. También puedes usar «Buscar actualizaciones…» en el panel. Cada actualización va firmada y la app rechaza las que no lo estén. Todas las versiones están en <a href="{{repo}}/releases">GitHub</a>.</p>
+<p>AudioRouter busca versiones nuevas y pregunta antes de instalarlas. También puedes usar «Buscar actualizaciones…» en el menú de ajustes. Cada actualización va firmada y la app rechaza las que no lo estén. Todas las versiones están en <a href="{{repo}}/releases">GitHub</a>.</p>
 
 <h2 id="desinstalar">Desinstalar</h2>
 <ol>
   <li>Si activaste «Iniciar con el sistema», desactívalo en el menú de ajustes de AudioRouter.</li>
-  <li>Sal de AudioRouter con el botón de apagado del panel. Todas las apps vuelven a la salida predeterminada del Mac.</li>
+  <li>Elige «Salir de AudioRouter» en su menú de ajustes. Todas las apps vuelven a la salida predeterminada del Mac.</li>
   <li>Mueve AudioRouter de Aplicaciones a la papelera.</li>
 </ol>
 <p>Para borrar también sus preferencias y su caché, ejecuta esto en Terminal:</p>
@@ -50,3 +70,4 @@
 rm -rf ~/Library/Caches/dev.raidr.audiorouter ~/Library/HTTPStorages/dev.raidr.audiorouter</code></pre>
 <p>No instala drivers ni servicios en segundo plano, así que no hay nada más que quitar.</p>
 </article>
+</div>

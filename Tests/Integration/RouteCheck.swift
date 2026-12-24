@@ -192,6 +192,14 @@ struct RouteCheck {
 
         // Stands in for a disconnected device: the VM's devices can't be unplugged.
         let missing = OutputDevice(objectID: .unknown, uid: "not-connected", name: "Not connected", transportType: 0)
+        services.routing.setVolume(1.5, for: playerID)
+        services.routing.setFallback(.systemDefault)
+        services.routing.setDevice(missing, for: playerID)
+        try await Task.sleep(for: .seconds(1))
+        note("without its device")
+        heard = await atSecond.listenForTone()
+        Report.check(heard.left.isTone(1000) && abs(heard.left.peak - 0.25) < 0.02, "a boosted app plays at 100% while its device is missing (\(heard))")
+        services.routing.setFallback(.silence)
         atFirst.reset()
         services.routing.setDevice(missing, for: playerID)
         try await Task.sleep(for: .milliseconds(500))
@@ -201,6 +209,10 @@ struct RouteCheck {
         atSecond.reset()
         services.routing.setDevice(first, for: playerID)
         let delay = await atFirst.waitForSound(timeout: 5)
+        try await Task.sleep(for: .milliseconds(300))
+        note("with its device")
+        heard = await atFirst.listenForTone()
+        Report.check(heard.left.isTone(1000) && abs(heard.left.peak - 0.375) < 0.03, "with its boost back (\(heard))")
         Report.check(delay.map { $0 < 2 } ?? false, "it plays as soon as there's a device (\(delay.map { "\($0) s" } ?? "never"))")
         Report.check(atSecond.peakSinceReset == 0, "without a sound on the default output in between (\(atSecond.peakSinceReset))")
     }

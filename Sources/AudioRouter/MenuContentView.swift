@@ -63,10 +63,8 @@ struct MenuContentView: View {
 
             appsSection
 
-            Divider().opacity(0.5)
-
-            footer
         }
+        .padding(.bottom, 4)
         .frame(width: 460)
         #if SCREENSHOT_MODE
         // Only set by scripts/snapshots.sh. The real background shows what's behind the
@@ -165,31 +163,11 @@ struct MenuContentView: View {
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(.secondary)
             Spacer()
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
-    }
-
-    private var footer: some View {
-        HStack(spacing: 14) {
             settingsMenu
-
-            HoverIconButton(systemName: "arrow.down.circle", help: "Check for Updates…") {
-                updater.checkForUpdates()
-            }
-            .disabled(!updater.canCheckForUpdates)
-            .opacity(updater.canCheckForUpdates ? 1 : 0.4)
-
-            Spacer()
-
-            HoverIconButton(systemName: "power", help: "Quit") {
-                NSApplication.shared.terminate(nil)
-            }
         }
-        .foregroundStyle(.secondary)
-        .font(.system(size: 13))
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
+        .padding(.leading, 14)
+        .padding(.trailing, 8)
+        .padding(.vertical, 5)
     }
 
     private var settingsMenu: some View {
@@ -221,6 +199,14 @@ struct MenuContentView: View {
             Button("Privacy Settings…") {
                 SystemSettings.openAudioCapturePrivacy()
             }
+            Button("Check for Updates…") { updater.checkForUpdates() }
+                .disabled(!updater.canCheckForUpdates)
+            Button("AudioRouter Help") { SystemSettings.openHelp() }
+
+            Divider()
+
+            Button("Quit AudioRouter") { NSApplication.shared.terminate(nil) }
+                .keyboardShortcut("q")
         } label: {
             Image(systemName: "gearshape.fill")
                 .frame(width: 26, height: 26)
@@ -270,27 +256,6 @@ private struct AddAppMenu: View {
         .controlSize(.small)
         .fixedSize()
         .help("Set up an app before it plays")
-    }
-}
-
-private struct HoverIconButton: View {
-    let systemName: String
-    let help: LocalizedStringKey
-    let action: () -> Void
-
-    @State private var isHovering = false
-
-    var body: some View {
-        Button(action: action) {
-            Image(systemName: systemName)
-                .frame(width: 26, height: 26)
-                .background(isHovering ? Color.primary.opacity(0.12) : .clear)
-                .clipShape(Circle())
-        }
-        .buttonStyle(.plain)
-        .help(help)
-        .accessibilityLabel(help)
-        .onHover { isHovering = $0 }
     }
 }
 
@@ -370,6 +335,7 @@ private struct OutputDeviceRow: View {
 private struct MuteButton: View {
     let name: String
     let isMuted: Bool
+    var width: CGFloat = 16
     let action: () -> Void
 
     var body: some View {
@@ -377,7 +343,7 @@ private struct MuteButton: View {
             Image(systemName: isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
                 .font(.system(size: 10.5))
                 .foregroundStyle(isMuted ? Color.red : Color.secondary)
-                .frame(width: 16, height: 16)
+                .frame(width: width, height: 16)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -393,6 +359,7 @@ private struct AppRow: View {
 
     @EnvironmentObject var routing: RoutingManager
     @State private var isHovering = false
+    private static let iconWidth: CGFloat = 24
 
     private var preference: AppPreference { routing.preference(for: app.id) }
     private var isMuted: Bool { preference.gain <= 0 }
@@ -405,7 +372,7 @@ private struct AppRow: View {
             HStack(spacing: 10) {
                 Image(nsImage: AppIcons.icon(for: app.bundleURL))
                     .resizable()
-                    .frame(width: 24, height: 24)
+                    .frame(width: Self.iconWidth, height: Self.iconWidth)
                     .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
                     .accessibilityHidden(true)
 
@@ -438,10 +405,12 @@ private struct AppRow: View {
                 }
             }
 
-            HStack(spacing: 8) {
-                MuteButton(name: app.name, isMuted: isMuted) { routing.toggleMute(for: app.id) }
+            HStack(spacing: 10) {
+                // As wide as the icon above, so the slider starts where the name does.
+                MuteButton(name: app.name, isMuted: isMuted, width: Self.iconWidth) { routing.toggleMute(for: app.id) }
 
                 FlatSlider(value: volumeBinding, label: Text("Volume of \(app.name)"))
+                    .help("The mark is 100%, the app's own volume")
 
                 Text("\(Int((preference.gain * 100).rounded()))%")
                     .font(.system(size: 11))
@@ -466,6 +435,7 @@ private struct AppRow: View {
                             .controlSize(.small)
                     }
                 }
+                .padding(.leading, Self.iconWidth + 10)
             }
         }
         .padding(.horizontal, 14)
@@ -486,6 +456,11 @@ private struct AppRow: View {
         switch routing.states[app.id] {
         case .reconnecting(let name):
             return String(localized: "Waiting for \(displayName(name)) to come back…")
+        // A boost isn't carried over, and the slider still shows it: say what is really playing.
+        case .deviceMissing(let name, .systemDefault) where preference.gain > 1:
+            return String(localized: "\(displayName(name)) isn't connected. Playing on the system default at 100% until it's back.")
+        case .deviceMissing(let name, .device(let substitute)) where preference.gain > 1:
+            return String(localized: "\(displayName(name)) isn't connected. Playing on \(substitute) at 100% until it's back.")
         case .deviceMissing(let name, .systemDefault):
             return String(localized: "\(displayName(name)) isn't connected. Playing on the system default until it's back.")
         case .deviceMissing(let name, .device(let substitute)):

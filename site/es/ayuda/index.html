@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Ayuda de AudioRouter: instalación, permisos, problemas y desinstalación</title>
-<meta name="description" content="Cómo instalar AudioRouter, por qué macOS pide permiso para grabar audio, qué hacer si una app no suena, cómo desinstalarla y qué no puede hacer.">
-<meta name="theme-color" content="#08080b">
-<meta name="color-scheme" content="dark">
+<title>Ayuda de AudioRouter: dos salidas a la vez, volumen por app y permisos</title>
+<meta name="description" content="Cómo poner Spotify en los auriculares y Chrome en los altavoces, bajar una sola app del Mac, por qué macOS pide permiso para grabar audio, qué hacer si una app no suena, cómo desinstalarla y qué no puede hacer.">
+<meta name="theme-color" content="#0a0d2b">
+<meta name="color-scheme" content="light">
 <link rel="canonical" href="https://audiorouter-app.vercel.app/es/ayuda/">
 <link rel="alternate" hreflang="en" href="https://audiorouter-app.vercel.app/help/">
 <link rel="alternate" hreflang="es" href="https://audiorouter-app.vercel.app/es/ayuda/">
@@ -15,8 +15,8 @@
 <meta property="og:site_name" content="AudioRouter">
 <meta property="og:locale" content="es_ES">
 <meta property="og:url" content="https://audiorouter-app.vercel.app/es/ayuda/">
-<meta property="og:title" content="Ayuda de AudioRouter: instalación, permisos, problemas y desinstalación">
-<meta property="og:description" content="Cómo instalar AudioRouter, por qué macOS pide permiso para grabar audio, qué hacer si una app no suena, cómo desinstalarla y qué no puede hacer.">
+<meta property="og:title" content="Ayuda de AudioRouter: dos salidas a la vez, volumen por app y permisos">
+<meta property="og:description" content="Cómo poner Spotify en los auriculares y Chrome en los altavoces, bajar una sola app del Mac, por qué macOS pide permiso para grabar audio, qué hacer si una app no suena, cómo desinstalarla y qué no puede hacer.">
 <meta property="og:image" content="https://audiorouter-app.vercel.app/assets/social-es.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -25,7 +25,6 @@
 <link rel="icon" href="/assets/favicon-64.png" type="image/png">
 <link rel="apple-touch-icon" href="/assets/icon-256.png">
 <link rel="preload" href="/assets/fonts/hanken-grotesk.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="/assets/fonts/martian-mono.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/styles.css">
 <meta name="robots" content="noindex">
 </head>
@@ -34,22 +33,40 @@
 <p class="draft" role="note">Borrador. Esta web describe AudioRouter 0.3.0, que aún no se ha publicado. La descarga sigue siendo la 0.2.1.</p>
 <header class="site-header">
   <div class="wrap">
-    <a class="brand" href="/es/">
-      <img src="/assets/favicon-64.png" alt="" width="26" height="26">
-      AudioRouter
-    </a>
+    <a class="brand" href="/es/"><img src="/assets/favicon-64.png" alt="" width="24" height="24">AudioRouter</a>
     <nav aria-label="Principal">
-      <a class="nav-link" href="/es/#como-funciona">Cómo funciona</a>
-      <a class="nav-link" href="/es/ayuda/">Ayuda</a>
-      <a class="nav-link" href="/es/privacidad/">Privacidad</a>
-      <a class="lang-switch" href="/help/" lang="en" hreflang="en" aria-label="View in English">EN</a>
-      <a class="btn btn-ghost" href="/es/#descarga">Descargar</a>
+      <a class="wide" href="/es/#como-funciona">Cómo funciona</a>
+      <a href="/es/ayuda/">Ayuda</a>
+      <a class="wide" href="/es/privacidad/">Privacidad</a>
+      <a class="lang" href="/help/" lang="en" hreflang="en" aria-label="View in English">English</a>
+      <a class="wide get" href="/es/#descarga">Descargar</a>
     </nav>
+    
   </div>
 </header>
 <main id="main" tabindex="-1">
-<article class="prose wrap">
+<div class="wrap page">
+<nav class="toc" aria-labelledby="toc"><p id="toc">En esta página</p><ul><li><a href="#dos-salidas">Spotify por los auriculares y Chrome por los altavoces</a></li><li><a href="#volumen-de-una-app">Baja o silencia una sola app</a></li><li><a href="#permiso">El permiso para grabar audio</a></li><li><a href="#problemas">Si algo no funciona</a></li><li><a href="#limites">Qué no puede hacer</a></li><li><a href="#requisitos">Requisitos</a></li><li><a href="#actualizaciones">Actualizaciones</a></li><li><a href="#desinstalar">Desinstalar</a></li></ul></nav>
+<article class="prose">
 <h1>Ayuda</h1>
+
+<h2 id="dos-salidas">Spotify por los auriculares y Chrome por los altavoces</h2>
+<ol>
+  <li>Conecta los auriculares y haz clic en el icono del altavoz de la barra de menús. Las dos salidas aparecen en la parte de arriba del panel.</li>
+  <li>Reproduce algo en Spotify y en Chrome. Si alguna aún no está sonando, usa «Añadir app».</li>
+  <li>En el menú que hay junto a Spotify, elige los auriculares.</li>
+  <li>En el menú que hay junto a Google Chrome, elige los altavoces del Mac.</li>
+</ol>
+<p>Funciona igual con cualquier otra app y con dos salidas cualesquiera. Chrome se mueve entero, con todas sus pestañas. En algunos Mac antiguos, los auriculares con cable sustituyen a los altavoces integrados, así que no pueden sonar los dos a la vez.</p>
+<p><strong>Para volver atrás,</strong> elige «Predeterminado del sistema» en el menú de cada app. La app vuelve a seguir la salida del Mac y conserva su volumen. Si sales de AudioRouter, todas las apps vuelven a la normalidad hasta que lo abras de nuevo.</p>
+
+<h2 id="volumen-de-una-app">Baja o silencia una sola app</h2>
+<ol>
+  <li>Haz clic en el icono del altavoz de la barra de menús y busca la app. Si aún no está sonando, usa «Añadir app».</li>
+  <li>Arrastra su control de volumen, o haz clic en el altavoz que tiene al lado para silenciarla.</li>
+</ol>
+<p>Las demás apps y el volumen del propio Mac se quedan como estaban. No hace falta elegir una salida: con «Predeterminado del sistema», la app sigue la salida que use el Mac en cada momento y conserva allí su volumen.</p>
+<p><strong>Para volver atrás,</strong> haz clic otra vez en el altavoz para quitar el silencio, o arrastra el control hasta la marca, que es el 100 %. Una app al 100 % con «Predeterminado del sistema» suena como si AudioRouter no estuviera.</p>
 
 <h2 id="permiso">El permiso para grabar audio</h2>
 <p>La primera vez que eliges un dispositivo o cambias el volumen de una app, macOS pregunta si AudioRouter puede grabar el audio del sistema. No existe un permiso más limitado para mover el sonido: para reproducir una app en otro sitio, AudioRouter tiene que leer antes su audio. Lo pasa directamente al dispositivo, sin guardarlo ni enviarlo a ninguna parte.</p>
@@ -64,7 +81,8 @@
 <h3>Una app no aparece en la lista</h3>
 <p>La lista muestra las apps que están reproduciendo algo y las que ya configuraste. Reproduce algo en la app, o usa «Añadir app» para configurarla de antemano.</p>
 <h3>El dispositivo que elegí no está conectado</h3>
-<p>AudioRouter espera dos segundos en silencio, por si fue un corte breve. Después la app suena por la salida predeterminada del Mac, con el volumen que le habías puesto, aunque nunca por encima del 100 %. Cuando el dispositivo vuelve, la app regresa a él. Para usar otra salida, o quedarte en silencio hasta que vuelva, abre el menú de ajustes del panel y elige «Si se desconecta un dispositivo».</p>
+<p>AudioRouter espera dos segundos en silencio, por si fue un corte breve. Después la app suena por la salida predeterminada del Mac, que pueden ser los altavoces, con el volumen que le habías puesto, pero nunca por encima del 100 %. Cuando el dispositivo vuelve, la app regresa a él con el volumen que tenía allí.</p>
+<p>Si prefieres que no la oiga nadie, elígelo antes de desconectar: abre el menú de ajustes del panel, entra en «Si se desconecta un dispositivo» y marca «Quedarse en silencio hasta que vuelva». Ahí también puedes elegir otra salida.</p>
 <h3>Dice que no se pudo enrutar la app</h3>
 <p>Haz clic en «Reintentar». Si no basta, desconecta el dispositivo y vuelve a conectarlo, o elige otra salida y vuelve a la anterior. Si sigue pasando, <a href="https://github.com/RaidrDev/AudioRouter/issues">cuéntanos</a> qué dispositivo es y tu versión de macOS.</p>
 <h3>Un dispositivo no tiene control de volumen</h3>
@@ -85,12 +103,12 @@
 <p>macOS 14.4 o posterior, en Apple Silicon o Intel. La probamos en macOS 15 y 26.</p>
 
 <h2 id="actualizaciones">Actualizaciones</h2>
-<p>AudioRouter busca versiones nuevas y pregunta antes de instalarlas. También puedes usar «Buscar actualizaciones…» en el panel. Cada actualización va firmada y la app rechaza las que no lo estén. Todas las versiones están en <a href="https://github.com/RaidrDev/AudioRouter/releases">GitHub</a>.</p>
+<p>AudioRouter busca versiones nuevas y pregunta antes de instalarlas. También puedes usar «Buscar actualizaciones…» en el menú de ajustes. Cada actualización va firmada y la app rechaza las que no lo estén. Todas las versiones están en <a href="https://github.com/RaidrDev/AudioRouter/releases">GitHub</a>.</p>
 
 <h2 id="desinstalar">Desinstalar</h2>
 <ol>
   <li>Si activaste «Iniciar con el sistema», desactívalo en el menú de ajustes de AudioRouter.</li>
-  <li>Sal de AudioRouter con el botón de apagado del panel. Todas las apps vuelven a la salida predeterminada del Mac.</li>
+  <li>Elige «Salir de AudioRouter» en su menú de ajustes. Todas las apps vuelven a la salida predeterminada del Mac.</li>
   <li>Mueve AudioRouter de Aplicaciones a la papelera.</li>
 </ol>
 <p>Para borrar también sus preferencias y su caché, ejecuta esto en Terminal:</p>
@@ -98,12 +116,12 @@
 rm -rf ~/Library/Caches/dev.raidr.audiorouter ~/Library/HTTPStorages/dev.raidr.audiorouter</code></pre>
 <p>No instala drivers ni servicios en segundo plano, así que no hay nada más que quitar.</p>
 </article>
+</div>
 </main>
 <footer>
   <div class="wrap">
     <p class="foot-brand">
-      <img src="/assets/favicon-64.png" alt="" width="18" height="18">
-      AudioRouter · gratis y de código abierto, licencia MIT
+      AudioRouter, de RaidrDev. Gratis y de código abierto, con licencia MIT.
     </p>
     <ul class="foot-links">
       <li><a href="https://github.com/RaidrDev/AudioRouter">Código fuente</a></li>

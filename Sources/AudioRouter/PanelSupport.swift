@@ -68,6 +68,10 @@ enum SystemSettings {
     static func openAudioCapturePrivacy() {
         NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")!)
     }
+
+    static func openHelp() {
+        NSWorkspace.shared.open(URL(string: String(localized: "https://audiorouter-app.vercel.app/help/", comment: "Address of the help page in this language"))!)
+    }
 }
 
 /// Explains the permission before macOS asks for it, or how to turn it on after a "no".

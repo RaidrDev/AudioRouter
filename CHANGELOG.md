@@ -26,7 +26,7 @@ Versions follow [Semantic Versioning](https://semver.org). Dates are year-month-
 - A crash risk when listing devices with more than one output stream.
 - AudioRouter no longer keeps the Mac awake while a routed app is paused.
 - Unplugging a device no longer makes the app jump to full volume on the speakers. A boost
-  above 100% isn't carried over either.
+  above 100% isn't carried over either, and the panel says so.
 - Changing the volume keeps the left/right balance.
 - Boosting above 100% no longer clips.
 - CPU use with the panel closed no longer grows each time you open it, nor memory day by day.
@@ -39,6 +39,8 @@ Versions follow [Semantic Versioning](https://semver.org). Dates are year-month-
 
 ### Changed
 
+- A shorter panel: updates, help and quitting are now in the settings menu, at the top.
+- App volume sliders mark where 100% is.
 - Each app's volume and mute are remembered.
 - The panel explains the audio recording permission before macOS asks for it, and says when
   it's missing. Without it, apps are left playing normally instead of going silent.

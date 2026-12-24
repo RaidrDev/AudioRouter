@@ -1,4 +1,4 @@
-# AudioRouter
+# AudioRouter by RaidrDev
 
 A macOS menu bar app that sends each app's audio to a different output: your
 browser on the speakers and your music on the headphones, at the same time.
@@ -21,9 +21,10 @@ Requires macOS 14.4 or later, on Apple Silicon or Intel.
 - **Volume for each app**, from mute to 150%, on its own device or on whichever
   output your Mac is using.
 - **Set apps up before they play**, with Add App.
-- **Handles devices that disconnect.** Apps go back to theirs when it returns. In the
-  meantime they play on the default output, on another one you choose, or stay
-  silent, and never louder than you had them.
+- **Handles devices that disconnect.** After two seconds of silence, the app plays on the
+  Mac's default output, which may be the speakers, at its volume but never above 100%.
+  When the device is back, so is the app. To stay silent or use another output instead,
+  choose it beforehand under "When a Device Is Disconnected", in the panel's settings menu.
 - **Your outputs in one place**: change the default one and the volume of each
   device that allows it.
 - **Updates itself**, with signed updates and after asking you.
@@ -31,6 +32,13 @@ Requires macOS 14.4 or later, on Apple Silicon or Intel.
 
 It doesn't route microphones, play one app on several devices at once, or have an
 equalizer. Apps it routes play in stereo.
+
+## Two things to try first
+
+- <!--[-->Spotify on the headphones, Chrome on the speakers<!--](https://audiorouter-app.vercel.app/help/#two-outputs)-->
+  (<!--[-->en español<!--](https://audiorouter-app.vercel.app/es/ayuda/#dos-salidas)-->)
+- <!--[-->Turn down or mute one app<!--](https://audiorouter-app.vercel.app/help/#one-app-volume)-->
+  (<!--[-->en español<!--](https://audiorouter-app.vercel.app/es/ayuda/#volumen-de-una-app)-->)
 
 ## Install
 
@@ -42,7 +50,7 @@ equalizer. Apps it routes play in stereo.
 
 If you said no, turn it on in System Settings → Privacy & Security → Screen &
 System Audio Recording → System Audio Recording Only. To uninstall, quit it from
-the panel and move it to the Trash; the
+its settings menu and move it to the Trash; the
 <!--[-->help page<!--](https://audiorouter-app.vercel.app/help/#uninstall)--> covers the rest.
 
 ## How it works

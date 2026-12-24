@@ -1,7 +1,27 @@
-<!-- title: AudioRouter help: install, permissions, problems and uninstalling -->
-<!-- description: How to install AudioRouter, why macOS asks for audio recording permission, what to do if an app doesn't play, how to uninstall it and what it can't do. -->
-<article class="prose wrap">
+<!-- title: AudioRouter help: two outputs at once, per-app volume and permissions -->
+<!-- description: How to play Spotify on the headphones and Chrome on the speakers, turn down one Mac app, why macOS asks for audio recording permission, what to do if an app doesn't play, how to uninstall it and what it can't do. -->
+<div class="wrap page">
+{{contents}}
+<article class="prose">
 <h1>Help</h1>
+
+<h2 id="two-outputs">Spotify on the headphones, Chrome on the speakers</h2>
+<ol>
+  <li>Connect the headphones and click the speaker icon in the menu bar. Both outputs appear at the top of the panel.</li>
+  <li>Play something in Spotify and in Chrome. If one isn't playing yet, use Add App.</li>
+  <li>In the menu next to Spotify, choose the headphones.</li>
+  <li>In the menu next to Google Chrome, choose the Mac's speakers.</li>
+</ol>
+<p>It works the same with any other app and any two outputs. Chrome moves as a whole, with all its tabs. On some older Macs, wired headphones replace the built-in speakers, so the two can't play at once.</p>
+<p><strong>To go back,</strong> choose System Default in each app's menu. The app follows the Mac's output again and keeps its volume. If you quit AudioRouter, every app goes back to normal until you open it again.</p>
+
+<h2 id="one-app-volume">Turn down or mute one app</h2>
+<ol>
+  <li>Click the speaker icon in the menu bar and find the app. If it isn't playing yet, use Add App.</li>
+  <li>Drag its slider, or click the speaker next to it to mute it.</li>
+</ol>
+<p>The other apps and the Mac's own volume stay as they were. You don't have to choose an output: with System Default, the app follows whichever output your Mac is using and keeps its volume there.</p>
+<p><strong>To go back,</strong> click the speaker again to unmute, or drag the slider to the mark, which is 100%. An app at 100% on System Default plays as if AudioRouter weren't there.</p>
 
 <h2 id="permission">The audio recording permission</h2>
 <p>The first time you choose a device or change the volume of an app, macOS asks whether AudioRouter can record system audio. There's no narrower permission for moving sound: to play an app somewhere else, AudioRouter has to read its audio first. It passes it straight to the device, without saving it or sending it anywhere.</p>
@@ -37,12 +57,12 @@
 <p>macOS {{minimum_os}} or later, on Apple Silicon or Intel. {{tested}}</p>
 
 <h2 id="updates">Updates</h2>
-<p>AudioRouter checks for new versions and asks before installing them. You can also use “Check for Updates…” in the panel. Each update is signed, and the app rejects any that isn't. Every version is on <a href="{{repo}}/releases">GitHub</a>.</p>
+<p>AudioRouter checks for new versions and asks before installing them. You can also use “Check for Updates…” in the settings menu. Each update is signed, and the app rejects any that isn't. Every version is on <a href="{{repo}}/releases">GitHub</a>.</p>
 
 <h2 id="uninstall">Uninstall</h2>
 <ol>
   <li>If you turned on Launch at Login, turn it off in AudioRouter's settings menu.</li>
-  <li>Quit AudioRouter with the power button in its panel. Every app goes back to the Mac's default output.</li>
+  <li>Choose Quit AudioRouter in its settings menu. Every app goes back to the Mac's default output.</li>
   <li>Move AudioRouter from Applications to the Trash.</li>
 </ol>
 <p>To remove its preferences and cache too, run this in Terminal:</p>
@@ -50,3 +70,4 @@
 rm -rf ~/Library/Caches/dev.raidr.audiorouter ~/Library/HTTPStorages/dev.raidr.audiorouter</code></pre>
 <p>It installs no drivers or background services, so there's nothing else to remove.</p>
 </article>
+</div>

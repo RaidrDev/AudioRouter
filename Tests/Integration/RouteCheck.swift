@@ -37,10 +37,40 @@ struct RouteCheck {
         Report.check(permission == .authorized, "audio capture permission is readable and granted (\(permission))")
         Report.note("microphone permission, for listening to the loopback devices: \(AVCaptureDevice.authorizationStatus(for: .audio).rawValue) (3 is granted)")
 
+        checkTheChecks()
         try await route(from: sixteen, to: two)
         try await route(from: two, to: sixteen)
         try await wholeApp(defaultDevice: sixteen, target: two)
         try await followingTheDefault(first: two, second: sixteen)
+        try await transitions(first: two, second: sixteen)
+        try await whenNothingWorks(first: two, second: sixteen)
+        try await freezes(first: two, second: sixteen)
+        try await longRun(from: sixteen, to: two)
+        try await longRun(from: two, to: sixteen)
+
+        Report.section("Cuts")
+        // By chance it's about one run in 750. More often than that, something cuts the sound.
+        Report.check(Report.repeats < 3, "fewer than 3 measurements had to be repeated because of a cut (\(Report.repeats))")
+        Report.notice("\(Report.repeats) measurements repeated because of a cut")
+    }
+
+    /// Cuts made on purpose, to be sure that they are noticed.
+    @MainActor static func checkTheChecks() {
+        Report.section("The detector")
+        func cuts(volume: Double = 0.25, _ change: (inout [Float]) -> Void) -> [CutDetector.Cut] {
+            var samples = (0..<24_000).map { Float(sin(2 * .pi * 1000 * Double($0) / 48_000) * volume) }
+            change(&samples)
+            var detector = CutDetector(frequency: 1000, sampleRate: 48_000)
+            for sample in samples { detector.add(sample) }
+            return detector.cuts
+        }
+        Report.check(cuts { _ in }.isEmpty, "a clean tone has none")
+        Report.check(cuts { $0[9_000..<9_480] = ArraySlice(repeating: 0, count: 480) }.count == 1, "10 ms of silence")
+        Report.check(cuts(volume: 0.125) { $0[9_000..<9_012] = ArraySlice(repeating: 0, count: 12) }.count == 1, "a quarter of a millisecond, at half volume")
+        Report.check(cuts { $0.removeSubrange(9_000..<9_512) }.count == 1, "a lost buffer, without any silence")
+        Report.check(cuts { $0[2_400...] = ArraySlice(repeating: 0, count: 21_600) }.count == 1, "sound that never comes back")
+        Report.check(cuts { $0[..<21_600] = ArraySlice(repeating: 0, count: 21_600) }.count == 1, "sound that comes late")
+        Report.check(cuts { $0[4_800..<4_900] = ArraySlice(repeating: 0, count: 100); $0[14_400..<14_500] = ArraySlice(repeating: 0, count: 100) }.count == 2, "two cuts are two")
     }
 
     // MARK: One route at a time
@@ -217,6 +247,252 @@ struct RouteCheck {
         Report.check(atSecond.peakSinceReset == 0, "without a sound on the default output in between (\(atSecond.peakSinceReset))")
     }
 
+    // MARK: Changes while it plays
+
+    /// Nothing here is measured twice. At half volume, anything over it is macOS playing the app.
+    @MainActor static func transitions(first: OutputDevice, second: OutputDevice) async throws {
+        Report.section("Changes while it plays, listening all the time")
+        try SystemAudioObject.setDefaultOutputDevice(first.objectID)
+        let defaults = UserDefaults(suiteName: "dev.raidr.audiorouter.routecheck.preferences")!
+        let store = AppPreferenceStore(defaults: defaults)
+        store.save([:])
+        store.saveFallback(.silence)
+        let services = AppServices(routing: RoutingManager(store: store))
+        services.start()
+        defer { services.routing.shutDown() }
+        let atFirst = try Monitor(first), atSecond = try Monitor(second)
+        var player = try await launchPlayer()
+        _ = try await playerProcess()
+        try await Task.sleep(for: .seconds(2))
+
+        /// Listens from just before the change until it should be over. A tap that loses its place
+        /// meanwhile gets a few seconds more, to see it repaired, but it's all one measurement.
+        func change(_ name: String, seconds: Double = 2, first expectedFirst: Float = 0, second expectedSecond: Float = 0,
+                    _ action: () throws -> Void) async throws -> (first: Monitor.Heard, second: Monitor.Heard) {
+            func isRight(_ monitor: Monitor, _ level: Float) -> Bool {
+                let heard = monitor.heard
+                return level == 0 ? heard.lastPeak == 0 : heard.lastSound > 0.95 && abs(heard.lastPeak - level) < level * 0.2
+            }
+            atFirst.restart()
+            atSecond.restart()
+            try action()
+            try await Task.sleep(for: .seconds(seconds))
+            var extra = 0.0
+            while extra < 4, !isRight(atFirst, expectedFirst) || !isRight(atSecond, expectedSecond) {
+                try await Task.sleep(for: .milliseconds(500))
+                extra += 0.5
+            }
+            let heard = (atFirst.heard, atSecond.heard)
+            Report.note("\(name)\(extra > 0 ? ", which took \(extra) s more" : ""): \(first.name) \(heard.0); \(second.name) \(heard.1)")
+            Report.check(isRight(atFirst, expectedFirst) && isRight(atSecond, expectedSecond), "\(name): it ends as it should, without holes")
+            return heard
+        }
+
+        var heard = try await change("choosing a device", second: 0.25) {
+            services.routing.setDevice(second, for: playerID)
+        }
+        Report.check(heard.first.end < 0.5, "the original device goes quiet as soon as it's routed (\(heard.first.end) s)")
+
+        _ = try await change("half volume", second: 0.125) { services.routing.setVolume(0.5, for: playerID) }
+        heard = try await change("leaving it alone", second: 0.125) {}
+        Report.check(heard.first.peak == 0 && heard.second.peak < full, "it stays at half volume, and leaks nothing")
+
+        heard = try await change("muting") { services.routing.toggleMute(for: playerID) }
+        Report.check(heard.first.peak == 0 && heard.second.end < 0.3 && heard.second.peak < full, "muting is silent in \(heard.second.end) s, and leaks nothing")
+        heard = try await change("unmuting", second: 0.125) { services.routing.toggleMute(for: playerID) }
+        Report.check(heard.first.peak == 0 && heard.second.peak < full && heard.second.start < 0.3, "unmuting is heard in \(heard.second.start) s, and leaks nothing")
+
+        heard = try await change("changing the default output", seconds: 3, second: 0.125) { try SystemAudioObject.setDefaultOutputDevice(second.objectID) }
+        Report.check(heard.first.peak == 0 && heard.second.peak < full, "a new default output, the one it was routed to, changes nothing")
+        heard = try await change("changing it back", seconds: 3, second: 0.125) { try SystemAudioObject.setDefaultOutputDevice(first.objectID) }
+        Report.check(heard.first.peak == 0 && heard.second.peak < full, "nor does changing it back")
+
+        heard = try await change("changing the device", first: 0.125) { services.routing.setDevice(first, for: playerID) }
+        Report.check(heard.first.peak < full && heard.second.end < 0.5 && heard.second.peak < full, "from one device to the other, never at full volume")
+
+        let missing = OutputDevice(objectID: .unknown, uid: "not-connected", name: "Not connected", transportType: 0)
+        heard = try await change("without its device") { services.routing.setDevice(missing, for: playerID) }
+        Report.check(heard.first.end < 0.5 && heard.first.peak < full && heard.second.peak == 0, "without its device it's silent in \(heard.first.end) s, never at full volume")
+        heard = try await change("with its device", second: 0.125) { services.routing.setDevice(second, for: playerID) }
+        Report.check(heard.first.peak == 0 && heard.second.peak < full, "and with it, it's only heard there")
+
+        // macOS plays the app until AudioRouter knows about it, and there's no way to be earlier.
+        for _ in 0..<3 {
+            try await quit(player)
+            try await Task.sleep(for: .seconds(1))
+            let opened = Task { @MainActor in try await launchPlayer() }
+            heard = try await change("opening the app", seconds: 3, second: 0.125) {}
+            player = try await opened.value
+            Report.check(heard.first.sound < 0.2 && heard.second.peak < full, "a routed app that opens is heard on the default output for \(heard.first.sound) s")
+        }
+        try await quit(player)
+    }
+
+    /// The player's own peak is 0.25, and half volume 0.125. Around a cut, macOS's resampling goes
+    /// up to a tenth over.
+    static let full: Float = 0.17
+
+    @MainActor final class Faults {
+        var devices = false
+        var silences = 0
+        var failedSilences = 0
+        var routes = 0
+        weak var last: (any AppRoute)?
+        var state: String {
+            guard let last else { return "no route" }
+            return "running \(last.isRunning), \(last.callbackCount) callbacks, \(last.cutCount) cuts, silent \(last.isSilent), level \(last.level)"
+        }
+        func route(_ process: AudioProcess, _ device: OutputDevice?, _ source: OutputDevice?, _ gain: Float) throws -> any AppRoute {
+            if device != nil, devices { throw CoreAudioError.osStatus("on purpose", -1) }
+            if device == nil, silences > 0 {
+                silences -= 1
+                failedSilences += 1
+                throw CoreAudioError.osStatus("on purpose", -1)
+            }
+            routes += 1
+            let route = try ProcessRouter(process: process, outputDevice: device, source: source, gain: gain)
+            last = route
+            return route
+        }
+    }
+
+    /// The device can't be used and neither can the route that only silences the app, some times.
+    @MainActor static func whenNothingWorks(first: OutputDevice, second: OutputDevice) async throws {
+        Report.section("When neither the device nor silencing work")
+        try SystemAudioObject.setDefaultOutputDevice(first.objectID)
+        let defaults = UserDefaults(suiteName: "dev.raidr.audiorouter.routecheck.preferences")!
+        let store = AppPreferenceStore(defaults: defaults)
+        store.saveFallback(.systemDefault)
+        let atFirst = try Monitor(first), atSecond = try Monitor(second)
+        let player = try await launchPlayer()
+        _ = try await playerProcess()
+        func start(_ faults: Faults, _ preference: AppPreference) -> AppServices {
+            store.save([playerID: preference])
+            let services = AppServices(routing: RoutingManager(store: store, makeRoute: { try faults.route($0, $1, $2, $3) }))
+            services.start()
+            return services
+        }
+
+        // A muted app that is already playing when AudioRouter starts: nothing holds it back yet.
+        for (failures, delay) in [(0, 0), (1, 0), (2, 0.1), (3, 0.35), (4, 0.85)] {
+            try await Task.sleep(for: .seconds(1))
+            let faults = Faults()
+            faults.devices = true
+            faults.silences = failures
+            atFirst.restart()
+            atSecond.restart()
+            let services = start(faults, AppPreference(deviceUID: second.uid, deviceName: second.name, isMuted: true))
+            try await Task.sleep(for: .seconds(delay + 2))
+            let (heard, other) = (atFirst.heard, atSecond.heard)
+            services.routing.shutDown()
+            Report.check(faults.failedSilences == failures && heard.end < delay + 0.5 && other.peak == 0,
+                         "silencing fails \(failures) times: \(heard.end) s until it's quiet, \(delay) of them waiting")
+        }
+
+        // With a route from before, there's something to hold it back.
+        let faults = Faults()
+        let services = start(faults, AppPreference(deviceUID: second.uid, deviceName: second.name, volume: 0.5))
+        defer { services.routing.shutDown() }
+        try await Task.sleep(for: .seconds(2))
+        faults.devices = true
+        faults.silences = .max
+        atFirst.restart()
+        atSecond.restart()
+        services.routing.setDevice(first, for: playerID)
+        try await Task.sleep(for: .seconds(4))
+        var heard = atFirst.heard
+        Report.check(heard.peak == 0 && atSecond.heard.end < 0.5, "changing to a broken device, and silencing failing \(faults.failedSilences) times, leaks nothing (\(heard))")
+        faults.devices = false
+        faults.silences = 0
+        for _ in 0..<120 where atFirst.heard.peak == 0 { try await Task.sleep(for: .milliseconds(100)) }
+        try await Task.sleep(for: .seconds(1))
+        heard = atFirst.heard
+        Report.check(heard.peak > 0.1 && heard.peak < full, "and it plays there by itself when it works again, never at full volume (\(heard))")
+        try await quit(player)
+    }
+
+    // MARK: Freezes
+
+    /// On macOS 26 a tap can lose its place when the app or the audio server freezes, and then it
+    /// delivers silence, or bits of sound, for as long as the route lasts. Without a route the
+    /// app plays on as if nothing had happened.
+    @MainActor static func freezes(first: OutputDevice, second: OutputDevice) async throws {
+        Report.section("After a freeze")
+        try SystemAudioObject.setDefaultOutputDevice(first.objectID)
+        let defaults = UserDefaults(suiteName: "dev.raidr.audiorouter.routecheck.preferences")!
+        let store = AppPreferenceStore(defaults: defaults)
+        store.save([playerID: AppPreference(deviceUID: second.uid, deviceName: second.name, volume: 0.5)])
+        let faults = Faults()
+        let services = AppServices(routing: RoutingManager(store: store, makeRoute: { try faults.route($0, $1, $2, $3) }))
+        services.start()
+        defer { services.routing.shutDown() }
+        let atFirst = try Monitor(first), atSecond = try Monitor(second)
+        let player = try await launchPlayer()
+        for round in 1...3 {
+            for (name, target) in [("the app", "\(player.processIdentifier)"), ("the audio server", "$(pgrep -x coreaudiod)")] {
+                try await Task.sleep(for: .seconds(2))
+                let routes = faults.routes
+                atFirst.restart()
+                atSecond.restart()
+                try freeze(target)
+                // Up to a second until it's noticed, and half of silence to be sure.
+                var after = 0.0
+                repeat {
+                    try await Task.sleep(for: .milliseconds(500))
+                    after += 0.5
+                } while after < 6 && !(after >= 2 && atSecond.heard.isPlaying(0.125))
+                let heard = atSecond.heard
+                Report.note("the route: \(faults.state); the app: playing \(services.processStore.processes.first { $0.id == playerID }?.isRunningAudio ?? false)")
+                Report.check(heard.isPlaying(0.125) && atFirst.heard.peak == 0,
+                             "\(name) froze (\(round)): right again after at most \(after) s, with \(faults.routes - routes) new routes (\(heard))")
+            }
+        }
+        try await quit(player)
+    }
+
+    /// Stops a process for a tenth of a second.
+    static func freeze(_ pid: String) throws {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/sudo")
+        process.arguments = ["/bin/sh", "-c", "pid=\(pid); kill -STOP $pid; sleep 0.1; kill -CONT $pid"]
+        try process.run()
+        process.waitUntilExit()
+    }
+
+    // MARK: A minute
+
+    /// The same tone with and without a route, at the same time and in the same machine. Cuts in
+    /// both come from the machine.
+    @MainActor static func longRun(from original: OutputDevice, to target: OutputDevice) async throws {
+        Report.section("A minute, \(original.name) → \(target.name)")
+        try SystemAudioObject.setDefaultOutputDevice(original.objectID)
+        let defaults = UserDefaults(suiteName: "dev.raidr.audiorouter.routecheck.preferences")!
+        let store = AppPreferenceStore(defaults: defaults)
+        store.save([playerID: AppPreference(deviceUID: target.uid, deviceName: target.name)])
+        let faults = Faults()
+        let services = AppServices(routing: RoutingManager(store: store, makeRoute: { try faults.route($0, $1, $2, $3) }))
+        services.start()
+        defer { services.routing.shutDown() }
+        let atOriginal = try Monitor(original), atTarget = try Monitor(target)
+        let player = try await launchPlayer(), control = try await launchPlayer("TonePlayer2")
+        try await Task.sleep(for: .seconds(3))
+        atOriginal.restart()
+        atTarget.restart()
+        let skips = AudioRenderer.skips.count, routes = faults.routes
+        try await Task.sleep(for: .seconds(60))
+        let without = atOriginal.heard, with = atTarget.heard, repairs = faults.routes - routes
+        Report.note("with a route: \(with), route skipped \(AudioRenderer.skips.count &- skips)")
+        Report.note("without: \(without)")
+        Report.note("the route: \(faults.state)")
+        Report.notice("\(original.name) → \(target.name), 60 s: with a route \(with.cuts.count) cuts, \(with.cutTime) s in all; without, \(without.cuts.count) cuts, \(without.cutTime) s; \(repairs) taps made again")
+        Report.check(with.peak < 0.3 && without.peak < 0.3, "each is heard only on its own device")
+        Report.check(with.lastSound > 0.95 && without.lastSound > 0.95, "both are still playing at the end")
+        Report.check(with.cuts.count <= without.cuts.count + 10, "the route adds no more than 10 cuts to the machine's own (\(with.cuts.count) and \(without.cuts.count))")
+        Report.check(with.cutTime <= without.cutTime + 5, "nor more than 5 s of broken sound (\(with.cutTime) and \(without.cutTime))")
+        try await quit(player)
+        try await quit(control)
+    }
+
     static func assertions() -> String {
         let process = Process(), pipe = Pipe()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/pmset")
@@ -226,8 +502,8 @@ struct RouteCheck {
         return String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
     }
 
-    @MainActor static func launchPlayer() async throws -> NSRunningApplication {
-        let url = Bundle.main.bundleURL.deletingLastPathComponent().appending(path: "TonePlayer.app")
+    @MainActor static func launchPlayer(_ name: String = "TonePlayer") async throws -> NSRunningApplication {
+        let url = Bundle.main.bundleURL.deletingLastPathComponent().appending(path: "\(name).app")
         let configuration = NSWorkspace.OpenConfiguration()
         configuration.activates = false
         return try await NSWorkspace.shared.openApplication(at: url, configuration: configuration)
@@ -257,6 +533,8 @@ struct RouteCheck {
 @MainActor
 enum Report {
     private static var failures = 0
+    /// Measurements that were made again because the sound was cut.
+    static var repeats = 0
     private static let file: FileHandle? = {
         let path = ProcessInfo.processInfo.environment["AR_REPORT"] ?? "/tmp/route-check.txt"
         FileManager.default.createFile(atPath: path, contents: nil)
@@ -266,6 +544,8 @@ enum Report {
     private static func write(_ line: String) { file?.write(Data((line + "\n").utf8)) }
     static func section(_ name: String) { write("\n## \(name)") }
     static func note(_ text: String) { write("- \(text)") }
+    /// Also shown on the run's page on GitHub, even if everything passes.
+    static func notice(_ text: String) { write("- NOTICE \(text)") }
     static func fail(_ text: String) { check(false, text) }
     static func check(_ passed: Bool, _ text: String) {
         if !passed { failures += 1 }
@@ -274,6 +554,199 @@ enum Report {
     static func finish() -> Never {
         write(failures == 0 ? "\nRESULT: PASS" : "\nRESULT: FAIL (\(failures))")
         exit(failures == 0 ? 0 : 1)
+    }
+}
+
+/// Finds where a tone was cut. In a clean one each sample follows from the two before it, so
+/// anything else stands out: silence, sound that comes back, or a piece missing in between.
+struct CutDetector {
+    struct Cut {
+        /// In samples.
+        var start: Int
+        var end: Int
+        var size: Float
+    }
+
+    /// The steepest a clean tone gets, resampled by macOS, is far below. The gentlest cut, right
+    /// where a 500 Hz tone at half volume crosses zero, is 0.008.
+    static let threshold: Float = 0.003
+    private let factor: Float
+    private let separation: Int
+    private var before: Float = 0, last: Float = 0
+    private(set) var count = 0
+    private(set) var cuts: [Cut] = []
+    /// The most a sample was off without being a cut.
+    private(set) var noise: Float = 0
+
+    init(frequency: Double, sampleRate: Double) {
+        factor = Float(2 * cos(2 * Double.pi * frequency / sampleRate))
+        separation = Int(sampleRate / 20) // Closer together than 50 ms, they're the same cut.
+    }
+
+    mutating func add(_ sample: Float) {
+        defer { (before, last) = (last, sample); count += 1 }
+        guard count >= 2 else { return }
+        let size = abs(sample - factor * last + before)
+        guard size > Self.threshold else { return noise = max(noise, size) }
+        if let cut = cuts.last, count - cut.end < separation {
+            cuts[cuts.count - 1].end = count
+            cuts[cuts.count - 1].size = max(cut.size, size)
+        } else {
+            cuts.append(Cut(start: count, end: count, size: size))
+        }
+    }
+
+    /// The cuts of both sides, without counting twice the ones they share.
+    static func merged(_ detectors: [CutDetector]) -> [Cut] {
+        var result: [Cut] = []
+        for cut in detectors.flatMap(\.cuts).sorted(by: { $0.start < $1.start }) {
+            if let last = result.last, cut.start - last.end < detectors[0].separation {
+                result[result.count - 1].end = max(last.end, cut.end)
+                result[result.count - 1].size = max(last.size, cut.size)
+            } else {
+                result.append(cut)
+            }
+        }
+        return result
+    }
+
+    static func describe(_ cuts: [Cut], sampleRate: Double) -> String {
+        cuts.prefix(20).map { String(format: "%.1f ms at %.3f s (%.3f)", Double($0.end - $0.start) / sampleRate * 1000, Double($0.start) / sampleRate, $0.size) }
+            .joined(separator: ", ") + (cuts.count > 20 ? "…" : "")
+    }
+}
+
+/// What a loopback device is playing, buffer by buffer.
+final class LoopbackInput {
+    private let device: OutputDevice
+    private var procID: AudioDeviceIOProcID?
+
+    init(_ device: OutputDevice, handler: @escaping (UnsafeMutableAudioBufferListPointer, Float64) -> Void) throws {
+        self.device = device
+        let block: AudioDeviceIOBlock = { _, input, time, _, _ in
+            handler(UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: input)), time.pointee.mSampleTime)
+        }
+        var status = AudioDeviceCreateIOProcIDWithBlock(&procID, device.objectID, DispatchQueue(label: "loopback", qos: .userInteractive), block)
+        guard status == noErr else { throw CoreAudioError.osStatus("recorder", status) }
+        status = AudioDeviceStart(device.objectID, procID)
+        guard status == noErr else { throw CoreAudioError.osStatus("recorder start", status) }
+    }
+
+    deinit {
+        if let procID {
+            AudioDeviceStop(device.objectID, procID)
+            AudioDeviceDestroyIOProcID(device.objectID, procID)
+        }
+    }
+
+    static func frameCount(_ list: UnsafeMutableAudioBufferListPointer) -> Int {
+        list.first.map { Int($0.mDataByteSize) / 4 / max(Int($0.mNumberChannels), 1) } ?? 0
+    }
+}
+
+/// Listens for as long as needed without keeping the sound, so nothing goes by unnoticed.
+final class Monitor: @unchecked Sendable {
+    /// Times are in seconds since the last restart.
+    struct Heard: CustomStringConvertible {
+        var duration = 0.0
+        /// How long there was sound, on any channel, and from when to when.
+        var sound = 0.0
+        var start = 0.0
+        var end = 0.0
+        var peak: Float = 0
+        /// The loudest of the last half second, and how much of it had sound.
+        var lastPeak: Float = 0
+        var lastSound = 0.0
+        var cuts: [CutDetector.Cut] = []
+        var noise: Float = 0
+        var missed = 0
+        var sampleRate = 48_000.0
+
+        /// Still playing at that level, without holes, and never louder. After a cut, macOS's own
+        /// resampling goes a little over.
+        func isPlaying(_ level: Float) -> Bool {
+            abs(lastPeak - level) < level * 0.2 && peak < level * 1.35 && lastSound > 0.95
+        }
+        /// How long the sound was missing or broken. Both tones cross zero together once every 48
+        /// samples, which isn't silence.
+        var cutTime: Double {
+            let broken = cuts.reduce(0) { $0 + Double($1.end - $1.start) } / sampleRate
+            return (max(broken, duration - sound * 48 / 47, 0) * 1000).rounded() / 1000
+        }
+        var description: String {
+            guard peak > 0 else { return "silent for \(String(format: "%.2f", duration)) s" }
+            return String(format: "peak %.3f, last %.3f (%.0f %%), %.3f s of sound from %.3f to %.3f of %.2f s, noise %.5f, %d cuts", peak, lastPeak, lastSound * 100, sound, start, end, duration, noise, cuts.count)
+                + (cuts.isEmpty ? "" : ": " + CutDetector.describe(cuts, sampleRate: sampleRate))
+                + (missed == 0 ? "" : ", recorder missed \(missed)")
+        }
+    }
+
+    private let sampleRate: Double
+    private let lock = NSLock()
+    private var input: LoopbackInput?
+    private var left: CutDetector, right: CutDetector
+    private var frames = 0, soundFrames = 0, firstSound = 0, lastSound = 0
+    private var peak: Float = 0
+    private var recent: [(frames: Int, sound: Int, peak: Float)] = []
+    private var nextSampleTime: Float64?
+    private var missed = 0
+
+    init(_ device: OutputDevice) throws {
+        sampleRate = device.format.sampleRate
+        left = CutDetector(frequency: 1000, sampleRate: sampleRate)
+        right = CutDetector(frequency: 500, sampleRate: sampleRate)
+        input = try LoopbackInput(device) { [weak self] in self?.listen($0, at: $1) }
+    }
+
+    func restart() {
+        lock.withLock {
+            left = CutDetector(frequency: 1000, sampleRate: sampleRate)
+            right = CutDetector(frequency: 500, sampleRate: sampleRate)
+            (frames, soundFrames, firstSound, lastSound, peak, recent, missed) = (0, 0, 0, 0, 0, [], 0)
+        }
+    }
+
+    var heard: Heard {
+        lock.withLock {
+            Heard(duration: Double(frames) / sampleRate, sound: Double(soundFrames) / sampleRate,
+                  start: Double(firstSound) / sampleRate, end: Double(lastSound) / sampleRate,
+                  peak: peak, lastPeak: recent.map(\.peak).max() ?? 0,
+                  lastSound: Double(recent.map(\.sound).reduce(0, +)) / Double(max(1, recent.map(\.frames).reduce(0, +))),
+                  cuts: CutDetector.merged([left, right]), noise: max(left.noise, right.noise), missed: missed, sampleRate: sampleRate)
+        }
+    }
+
+    private func listen(_ list: UnsafeMutableAudioBufferListPointer, at time: Float64) {
+        lock.lock()
+        defer { lock.unlock() }
+        let count = LoopbackInput.frameCount(list)
+        if let nextSampleTime, nextSampleTime != time { missed += 1 }
+        nextSampleTime = time + Float64(count)
+        var loudest: Float = 0
+        let soundBefore = soundFrames
+        for frame in 0..<count {
+            var channel = 0, sample: Float = 0
+            for buffer in list {
+                guard let data = buffer.mData?.assumingMemoryBound(to: Float.self) else { continue }
+                let channels = Int(buffer.mNumberChannels)
+                for index in 0..<channels {
+                    let value = data[frame * channels + index]
+                    sample = max(sample, abs(value))
+                    if channel == 0 { left.add(value) } else if channel == 1 { right.add(value) }
+                    channel += 1
+                }
+            }
+            if sample > 1e-6 {
+                if soundFrames == 0 { firstSound = frames + frame }
+                soundFrames += 1
+                lastSound = frames + frame + 1
+            }
+            loudest = max(loudest, sample)
+        }
+        frames += count
+        peak = max(peak, loudest)
+        recent.append((count, soundFrames - soundBefore, loudest))
+        while recent.count > 1, recent.dropFirst().reduce(0, { $0 + $1.frames }) >= Int(sampleRate / 2) { recent.removeFirst() }
     }
 }
 
@@ -291,22 +764,23 @@ final class Recorder: @unchecked Sendable {
         var othersPeak: Float
         /// How far the start of the sound is from a clean tone: the size of the click.
         var entrance: Float
-        /// Silences in the middle of the sound: when and how long, in milliseconds.
-        var gaps: [(at: Double, length: Double)]
+        var cuts: [CutDetector.Cut]
+        var sampleRate: Double
         /// Times the device went on without the recorder, or without the route.
         var missed: Int
         var skipped: Int
+        var wasCut: Bool { missed > 0 || skipped > 0 || !cuts.isEmpty }
         var isSilent: Bool { left.peak == 0 && right.peak == 0 && othersPeak == 0 }
         var description: String {
             String(format: "L %.0f Hz %.3f, R %.0f Hz %.3f, others %.3f", left.frequency, left.peak, right.frequency, right.peak, othersPeak)
-                + (gaps.isEmpty ? "" : ", gaps " + gaps.map { String(format: "%.1f ms at %.0f ms", $0.length, $0.at) }.joined(separator: ", "))
+                + (cuts.isEmpty ? "" : ", cuts " + CutDetector.describe(cuts, sampleRate: sampleRate))
                 + (missed == 0 ? "" : ", recorder missed \(missed)")
                 + (skipped == 0 ? "" : ", route skipped \(skipped)")
         }
     }
 
     private let device: OutputDevice
-    private var procID: AudioDeviceIOProcID?
+    private var input: LoopbackInput?
     private let lock = NSLock()
     private var channels: [[Float]] = []
     private var peak: Float = 0
@@ -315,27 +789,14 @@ final class Recorder: @unchecked Sendable {
 
     init(_ device: OutputDevice) throws {
         self.device = device
-        let block: AudioDeviceIOBlock = { [weak self] _, input, time, _, _ in
-            self?.store(UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: input)), at: time.pointee.mSampleTime)
-        }
-        var status = AudioDeviceCreateIOProcIDWithBlock(&procID, device.objectID, DispatchQueue(label: "recorder"), block)
-        guard status == noErr else { throw CoreAudioError.osStatus("recorder", status) }
-        status = AudioDeviceStart(device.objectID, procID)
-        guard status == noErr else { throw CoreAudioError.osStatus("recorder start", status) }
-    }
-
-    deinit {
-        if let procID {
-            AudioDeviceStop(device.objectID, procID)
-            AudioDeviceDestroyIOProcID(device.objectID, procID)
-        }
+        input = try LoopbackInput(device) { [weak self] in self?.store($0, at: $1) }
     }
 
     private func store(_ list: UnsafeMutableAudioBufferListPointer, at time: Float64) {
         lock.lock()
         defer { lock.unlock() }
         if let nextSampleTime, nextSampleTime != time { missed += 1 }
-        nextSampleTime = time + Float64(list.first.map { Int($0.mDataByteSize) / 4 / max(Int($0.mNumberChannels), 1) } ?? 0)
+        nextSampleTime = time + Float64(LoopbackInput.frameCount(list))
         var first = 0
         for buffer in list {
             let count = Int(buffer.mNumberChannels), frames = Int(buffer.mDataByteSize) / 4 / max(count, 1)
@@ -371,8 +832,13 @@ final class Recorder: @unchecked Sendable {
             return Channel(peak: samples.map(abs).max() ?? 0, frequency: frequency)
         }
         let left = recorded.first ?? [], right = recorded.dropFirst().first ?? []
+        let cuts = CutDetector.merged([(left, 1000.0), (right, 500.0)].map { samples, frequency in
+            var detector = CutDetector(frequency: frequency, sampleRate: device.format.sampleRate)
+            for sample in samples { detector.add(sample) }
+            return detector
+        })
         return Heard(left: channel(0), right: channel(1), othersPeak: recorded.dropFirst(2).joined().map(abs).max() ?? 0,
-                     entrance: max(entrance(of: 1000, in: left), entrance(of: 500, in: right)), gaps: gaps(in: left),
+                     entrance: max(entrance(of: 1000, in: left), entrance(of: 500, in: right)), cuts: cuts, sampleRate: device.format.sampleRate,
                      missed: missed, skipped: Int(AudioRenderer.skips.count &- skips))
     }
 
@@ -380,15 +846,18 @@ final class Recorder: @unchecked Sendable {
     /// count of waves. In 1,200 measurements it happened without a route too (4 in 480; with
     /// one, 10 in 720). It can hit the recorder, the player or the route, and then the
     /// loopback device fills in with what it played over a second ago, at the volume it had then.
-    /// Only when there was a cut, measure again. If the cuts don't stop, the check fails.
+    /// Only when there was a cut, measure again. It fails if the last measurement has one too, and
+    /// so does the whole run after a few repetitions.
     @MainActor func listenForTone() async -> Heard {
         var heard = await listen()
-        for _ in 0..<3 where heard.missed > 0 || heard.skipped > 0 || !heard.gaps.isEmpty {
+        for _ in 0..<3 where heard.wasCut {
+            Report.repeats += 1
             Report.note("measuring again, the sound was cut (\(heard))")
             let others = heard.othersPeak
             heard = await listen()
             heard.othersPeak = max(heard.othersPeak, others) // Sound where there should be none still counts.
         }
+        if heard.wasCut { Report.fail("the sound is still cut after measuring 4 times (\(heard))") }
         return heard
     }
 
@@ -398,17 +867,6 @@ final class Recorder: @unchecked Sendable {
         let factor = Float(2 * cos(2 * Double.pi * frequency / device.format.sampleRate))
         let end = min(samples.count - 1, first + Int(device.format.sampleRate / 20))
         return (first..<max(first, end)).map { abs(samples[$0 + 1] - factor * samples[$0] + samples[$0 - 1]) }.max() ?? 0
-    }
-
-    /// The test tones never stay at zero for more than one sample.
-    private func gaps(in samples: [Float]) -> [(at: Double, length: Double)] {
-        let rate = device.format.sampleRate / 1000
-        var gaps: [(Double, Double)] = [], lastSound: Int?
-        for (index, sample) in samples.enumerated() where abs(sample) > 1e-6 {
-            if let lastSound, index - lastSound > 8 { gaps.append((Double(lastSound) / rate, Double(index - lastSound - 1) / rate)) }
-            lastSound = index
-        }
-        return gaps
     }
 
     func waitForSound(timeout: Double) async -> Double? {

@@ -7,7 +7,7 @@ Free and open source.
 <!-- version on offer, written by site-src/build.py -->
 <!-- end -->
 
-![The AudioRouter panel: output devices at the top, and below them each app with the device it plays on](docs/screenshot.png)
+<img src="docs/readme/audiorouter-panel.png" width="646" alt="The AudioRouter 0.3.0 menu bar panel: output devices with their volume, the Sound Effects slider, and Music and Safari each with its own output and volume">
 
 **[Download](https://audiorouter-app.vercel.app)** · [Descargar en español](https://audiorouter-app.vercel.app/es/) · [Help](https://audiorouter-app.vercel.app/help/) · [Privacy](https://audiorouter-app.vercel.app/privacy/) · [What's new](CHANGELOG.md)
 

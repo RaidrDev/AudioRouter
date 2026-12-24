@@ -9,6 +9,7 @@ import html
 import json
 import re
 import shutil
+import subprocess
 import sys
 import tempfile
 import urllib.request
@@ -185,6 +186,56 @@ def add_to_appcast(text, *, version, build, minimum_os, signature, length, url, 
     return result
 
 
+# --- What people already have -----------------------------------------------
+
+
+def git(*arguments):
+    result = subprocess.run(["git", "-C", str(ROOT), *arguments], capture_output=True, text=True)
+    if result.returncode:
+        raise ReleaseError(f"git {arguments[0]} failed: {result.stderr.strip()}")
+    return result.stdout
+
+
+def distributed():
+    """Every version that ever reached people, even if it's no longer on offer.
+
+    After going back, the feed says nothing about the version that was withdrawn, but some copies
+    already updated to it. They only move on to a higher build. Git remembers: published releases
+    have a tag, and the feed has its history. If that can't be read, nothing can be released."""
+    git("fetch", "--quiet", "--tags", "origin", "main")
+    if git("rev-parse", "--is-shallow-repository").strip() != "false":
+        raise ReleaseError("this clone has no history to look for earlier versions in; run: git fetch --unshallow")
+    items = []
+    for tag in git("tag", "--list", "v*").split():
+        settings = dict(re.findall(r'^ +(MARKETING_VERSION|CURRENT_PROJECT_VERSION): "?([\d.]+)"?', git("show", f"{tag}:project.yml"), re.M))
+        if "CURRENT_PROJECT_VERSION" not in settings:
+            raise ReleaseError(f"can't tell which build {tag} is")
+        items.append({"version": tag[1:], "build": int(settings["CURRENT_PROJECT_VERSION"]), "where": f"tag {tag}"})
+    feed = "site/appcast.xml"
+    commits = git("log", "--full-history", "--format=%H", "origin/main", "HEAD", "--", feed).split()
+    if not commits:
+        raise ReleaseError(f"{feed} has no history to look for earlier versions in")
+    for commit in commits:
+        if not git("ls-tree", commit, "--", feed):
+            continue  # Deleted there.
+        items += [item | {"where": f"the feed in {commit[:7]}"} for item in parse_appcast(git("show", f"{commit}:{feed}"))]
+    return items
+
+
+def require_unused(version, build, *, signature=None, length=None):
+    """With a signature, the same file as before is fine: it's being offered again."""
+    for item in distributed():
+        if item["version"] == version:
+            if signature is None:
+                raise ReleaseError(f"{version} already reached people ({item['where']}); raise MARKETING_VERSION and CURRENT_PROJECT_VERSION")
+            if item["build"] != build or ("signature" in item and (item["signature"], item["length"]) != (signature, length)):
+                raise ReleaseError(f"{version} already reached people as a different file ({item['where']})")
+        elif item["build"] >= build:
+            raise ReleaseError(
+                f"build {build} must be higher than {item['build']}, which already reached people as "
+                f"{item['version']} ({item['where']}); copies that have it won't see the update")
+
+
 # --- Homebrew --------------------------------------------------------------
 
 
@@ -276,6 +327,7 @@ def command_publish_appcast(args):
     offered = next((i for i in parse_appcast(APPCAST.read_text()) if i["version"] == info["version"]), None)
     # Running it again, after fixing whatever failed later on, is fine if it's the same file.
     if not offered or (offered["signature"], offered["length"]) != (info["signature"], info["length"]):
+        require_unused(info["version"], info["build"], signature=info["signature"], length=info["length"])
         section = changelog_section(CHANGELOG.read_text(), info["version"])
         APPCAST.write_text(appcast_for(info, section))
     (ROOT / "site/download.json").write_text(
@@ -293,6 +345,7 @@ def command_can_release(args):
     require_date(text, args.version)
     add_to_appcast(APPCAST.read_text(), version=args.version, build=args.build, minimum_os="0",
                    signature="x", length=1, url="https://x", notes="x")
+    require_unused(args.version, args.build)
     print(f"{args.version} ({args.build}) can be released")
 
 

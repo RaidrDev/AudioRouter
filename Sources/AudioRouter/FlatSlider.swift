@@ -2,13 +2,18 @@ import SwiftUI
 
 /// A flat fill-bar slider with a round knob, in the style of SoundSource's per-app
 /// volume controls: drag the knob (or tap anywhere in the track) to set the value.
+/// Works with the arrow keys and, for VoiceOver, behaves as a regular slider.
 struct FlatSlider: View {
     @Binding var value: Float
+    let label: Text
     var range: ClosedRange<Float> = 0...1.5
     var tint: Color = .accentColor
 
+    static let step: Float = 0.05
     private let trackHeight: CGFloat = 4
     private let knobDiameter: CGFloat = 12
+    @FocusState private var isFocused: Bool
+    @Environment(\.isEnabled) private var isEnabled
 
     var body: some View {
         GeometryReader { geo in
@@ -18,7 +23,7 @@ struct FlatSlider: View {
 
             ZStack(alignment: .leading) {
                 Capsule()
-                    .fill(Color.white.opacity(0.12))
+                    .fill(Color.primary.opacity(0.14))
                     .frame(height: trackHeight)
                 Capsule()
                     .fill(tint.gradient)
@@ -28,6 +33,9 @@ struct FlatSlider: View {
                     .fill(Color.white)
                     .frame(width: knobDiameter, height: knobDiameter)
                     .shadow(color: .black.opacity(0.4), radius: 1.5, y: 0.5)
+                    .overlay {
+                        if isFocused { Circle().inset(by: -3).stroke(Color.accentColor, lineWidth: 2) }
+                    }
                     .offset(x: knobCenterX - knobDiameter / 2)
             }
             .frame(height: knobDiameter)
@@ -35,11 +43,40 @@ struct FlatSlider: View {
             .gesture(
                 DragGesture(minimumDistance: 0)
                     .onChanged { drag in
-                        let f = min(max((drag.location.x - knobDiameter / 2) / usableWidth, 0), 1)
-                        value = range.lowerBound + Float(f) * (range.upperBound - range.lowerBound)
+                        value = Self.value(at: (drag.location.x - knobDiameter / 2) / usableWidth, in: range)
                     }
             )
         }
         .frame(height: knobDiameter)
+        // .activate: reachable with Tab when the user has keyboard navigation turned on.
+        .focusable(isEnabled, interactions: .activate)
+        .focused($isFocused)
+        .focusEffectDisabled()
+        .onMoveCommand { direction in
+            switch direction {
+            case .left, .down: value = Self.stepped(value, by: -1, in: range)
+            case .right, .up: value = Self.stepped(value, by: 1, in: range)
+            @unknown default: break
+            }
+        }
+        .accessibilityRepresentation {
+            Slider(value: $value, in: range, step: Self.step) { label }
+                .accessibilityValue(Text(verbatim: "\(Int((value * 100).rounded()))%"))
+        }
+    }
+
+    /// Sticks to exactly 100%, which means "leave the app's volume alone".
+    static func value(at fraction: CGFloat, in range: ClosedRange<Float>) -> Float {
+        let value = range.lowerBound + Float(min(max(fraction, 0), 1)) * (range.upperBound - range.lowerBound)
+        return abs(value - 1) < 0.02 ? 1 : value
+    }
+
+    /// The next multiple of the step, so 63% goes to 65% and not 68%.
+    static func stepped(_ value: Float, by direction: Float, in range: ClosedRange<Float>) -> Float {
+        let steps = value / step
+        let nearest = steps.rounded()
+        let isOnStep = abs(steps - nearest) < 0.01
+        let next = isOnStep ? nearest + direction : (direction > 0 ? steps.rounded(.up) : steps.rounded(.down))
+        return min(max((next / (1 / step)), range.lowerBound), range.upperBound)
     }
 }

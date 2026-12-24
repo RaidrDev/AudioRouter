@@ -4,6 +4,18 @@ Versions follow [Semantic Versioning](https://semver.org). Dates are year-month-
 
 ## [0.3.0] - Unreleased
 
+### Added
+
+- Volume and mute for any app, without choosing a device for it. It follows the system's
+  default output wherever it goes.
+- Add App: set up an app before it plays. Apps you've set up stay in the list while closed.
+- "When a Device Is Disconnected", in the settings menu: play on the system default, on
+  another device, or stay silent until it's back.
+- Apps return to their device by themselves when it's reconnected. Short dropouts are
+  waited out in silence, and an unstable connection doesn't make the sound jump around.
+- VoiceOver labels for every control, and volume sliders that work with the arrow keys.
+- Try Again, when an app couldn't be routed.
+
 ### Fixed
 
 - Saved routes are restored when AudioRouter starts, without opening the panel, and again
@@ -13,7 +25,8 @@ Versions follow [Semantic Versioning](https://semver.org). Dates are year-month-
 - Routing to a device with a built-in microphone never plays or opens that microphone.
 - A crash risk when listing devices with more than one output stream.
 - AudioRouter no longer keeps the Mac awake while a routed app is paused.
-- Unplugging a device no longer makes the app jump to full volume on the speakers.
+- Unplugging a device no longer makes the app jump to full volume on the speakers. A boost
+  above 100% isn't carried over either.
 - Changing the volume keeps the left/right balance.
 - Boosting above 100% no longer clips.
 - CPU use with the panel closed no longer grows each time you open it, nor memory day by day.
@@ -29,6 +42,8 @@ Versions follow [Semantic Versioning](https://semver.org). Dates are year-month-
 - Each app's volume and mute are remembered.
 - The panel explains the audio recording permission before macOS asks for it, and says when
   it's missing. Without it, apps are left playing normally instead of going silent.
+- Choosing System Default keeps the app's volume.
+- Clicking anywhere on an output's name makes it the default one.
 - Outputs whose volume can't be set from the Mac no longer show a fake 100% slider.
 - Updated Sparkle to 2.11.1, which includes security fixes for the updater.
 

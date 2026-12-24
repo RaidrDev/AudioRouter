@@ -4,7 +4,7 @@
 <h1>Help</h1>
 
 <h2 id="permission">The audio recording permission</h2>
-<p>The first time you choose a device for an app, macOS asks whether AudioRouter can record system audio. There's no narrower permission for moving sound: to play an app somewhere else, AudioRouter has to read its audio first. It passes it straight to the device, without saving it or sending it anywhere.</p>
+<p>The first time you choose a device or change the volume of an app, macOS asks whether AudioRouter can record system audio. There's no narrower permission for moving sound: to play an app somewhere else, AudioRouter has to read its audio first. It passes it straight to the device, without saving it or sending it anywhere.</p>
 <p>If you said no, apps keep playing where they always did. To change it:</p>
 <ol>
   <li>Open System Settings → Privacy &amp; Security → Screen &amp; System Audio Recording.</li>
@@ -17,8 +17,8 @@
 <p>{{app_list_help}}</p>
 <h3>The device I chose isn't connected</h3>
 <p>{{missing_device_help}}</p>
-<h3>It says the device couldn't be opened</h3>
-<p>Disconnect the device and connect it again, or choose another output and go back. If it keeps happening, <a href="{{repo}}/issues">tell us</a> which device it is and your macOS version.</p>
+<h3>It says the app couldn't be routed</h3>
+<p>Click Try Again. If that doesn't help, disconnect the device and connect it again, or choose another output and go back. If it keeps happening, <a href="{{repo}}/issues">tell us</a> which device it is and your macOS version.</p>
 <h3>A device has no volume slider</h3>
 <p>Many monitors and some audio interfaces don't let the Mac change their volume. Use the device's own controls, or the volume of each app in AudioRouter.</p>
 <h3>The start of a sound is cut off after a long pause</h3>

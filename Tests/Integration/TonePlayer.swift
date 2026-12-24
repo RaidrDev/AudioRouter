@@ -6,7 +6,7 @@ import AVFoundation
 @main
 struct TonePlayer {
     @MainActor static func main() throws {
-        let engine = AVAudioEngine()
+        nonisolated(unsafe) let engine = AVAudioEngine() // Only used on the main thread.
         let format = AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 2)!
         nonisolated(unsafe) var frame = 0
         let source = AVAudioSourceNode(format: format) { @Sendable _, _, count, list in
@@ -25,17 +25,24 @@ struct TonePlayer {
         engine.connect(source, to: engine.mainMixerNode, format: format)
         try engine.start()
 
+        // The engine stops itself when the output's channel count or sample rate changes, for
+        // example with a new default output. Like any player, carry on there, unless it's paused.
+        nonisolated(unsafe) var isPaused = false
+        let change = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main) { _ in
+            if !isPaused { try? engine.start() }
+        }
+
         signal(SIGUSR1, SIG_IGN)
         signal(SIGUSR2, SIG_IGN)
         let pause = DispatchSource.makeSignalSource(signal: SIGUSR1, queue: .main)
-        pause.setEventHandler { engine.stop() }
+        pause.setEventHandler { isPaused = true; engine.stop() }
         pause.resume()
         let resume = DispatchSource.makeSignalSource(signal: SIGUSR2, queue: .main)
-        resume.setEventHandler { try? engine.start() }
+        resume.setEventHandler { isPaused = false; try? engine.start() }
         resume.resume()
 
         let app = NSApplication.shared
         app.setActivationPolicy(.accessory)
-        withExtendedLifetime((pause, resume)) { app.run() }
+        withExtendedLifetime((pause, resume, change)) { app.run() }
     }
 }

@@ -60,7 +60,8 @@ final class FakeRoute: AppRoute {
         starts += 1
     }
     func suspend() { isRunning = false }
-    func stop() { isRunning = false; isStopped = true }
+    var onStop: () -> Void = {}
+    func stop() { isRunning = false; isStopped = true; onStop() }
 }
 
 @MainActor
@@ -147,7 +148,8 @@ final class FakeAlertVolume: AlertVolumeControlling {
 extension OutputDevice {
     static let speakers = OutputDevice(objectID: 10, uid: "speakers", name: "Speakers", transportType: 0)
     static let headphones = OutputDevice(objectID: 20, uid: "headphones", name: "Headphones", transportType: 0)
-    static let receiver = OutputDevice(objectID: 30, uid: "receiver", name: "HDMI receiver", transportType: 0, format: OutputFormat(streamChannelCounts: [8]))
+    static let monitor = OutputDevice(objectID: 30, uid: "monitor", name: "Monitor", transportType: 0)
+    static let receiver = OutputDevice(objectID: 40, uid: "receiver", name: "HDMI receiver", transportType: 0, format: OutputFormat(streamChannelCounts: [8]))
 }
 
 /// Preferences that never touch the disk.

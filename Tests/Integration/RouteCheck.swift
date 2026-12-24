@@ -40,6 +40,7 @@ struct RouteCheck {
         try await route(from: sixteen, to: two)
         try await route(from: two, to: sixteen)
         try await wholeApp(defaultDevice: sixteen, target: two)
+        try await followingTheDefault(first: two, second: sixteen)
     }
 
     // MARK: One route at a time
@@ -142,6 +143,66 @@ struct RouteCheck {
         Report.check(delay.map { $0 < 2 } ?? false, "it resumes on its device (\(delay.map { "\($0) s" } ?? "never"))")
         Report.check(atDefault.peakSinceReset == 0, "without a sound on the default output (\(atDefault.peakSinceReset))")
         try await quit(player)
+    }
+
+    // MARK: Volume without a device, and silence
+
+    @MainActor static func followingTheDefault(first: OutputDevice, second: OutputDevice) async throws {
+        Report.section("Volume on the system default, and silence")
+        try SystemAudioObject.setDefaultOutputDevice(first.objectID)
+        let atFirst = try Recorder(first), atSecond = try Recorder(second)
+
+        // Without AudioRouter first. If the player didn't follow the default output by itself,
+        // the silence below would say nothing about the routes.
+        var player = try await launchPlayer()
+        try await Task.sleep(for: .seconds(1))
+        try SystemAudioObject.setDefaultOutputDevice(second.objectID)
+        try await Task.sleep(for: .seconds(2))
+        var heard = await atSecond.listenForTone()
+        Report.check(heard.left.isTone(1000), "without AudioRouter, the test player follows a new default output (\(heard))")
+        try await quit(player)
+        try SystemAudioObject.setDefaultOutputDevice(first.objectID)
+
+        let defaults = UserDefaults(suiteName: "dev.raidr.audiorouter.routecheck.preferences")!
+        let store = AppPreferenceStore(defaults: defaults)
+        store.save([playerID: AppPreference(volume: 0.5)])
+        store.saveFallback(.silence)
+        let services = AppServices(routing: RoutingManager(store: store))
+        services.start()
+        defer { services.routing.shutDown() }
+        func note(_ moment: String) {
+            let process = services.processStore.processes.first { $0.id == playerID }
+            Report.note("\(moment): playing \(process?.isRunningAudio ?? false) on \(process?.outputDeviceIDs ?? []) of \([first.objectID, second.objectID]), \(services.routing.states[playerID].map { "\($0)" } ?? "no state")")
+        }
+        player = try await launchPlayer()
+        defer { player.terminate() }
+
+        try await Task.sleep(for: .seconds(2))
+        note("on the first")
+        heard = await atFirst.listenForTone()
+        Report.check(heard.left.isTone(1000) && abs(heard.left.peak - 0.125) < 0.02, "volume applies on the default output (\(heard))")
+
+        try SystemAudioObject.setDefaultOutputDevice(second.objectID)
+        try await Task.sleep(for: .seconds(2))
+        note("on the second")
+        heard = await atSecond.listenForTone()
+        let left = await atFirst.listen()
+        Report.check(heard.left.isTone(1000) && abs(heard.left.peak - 0.125) < 0.02, "it follows a new default output, with its volume (\(heard))")
+        Report.check(left.isSilent, "and leaves the previous one (\(left))")
+
+        // Stands in for a disconnected device: the VM's devices can't be unplugged.
+        let missing = OutputDevice(objectID: .unknown, uid: "not-connected", name: "Not connected", transportType: 0)
+        atFirst.reset()
+        services.routing.setDevice(missing, for: playerID)
+        try await Task.sleep(for: .milliseconds(500))
+        let firstSilent = await atFirst.listen(), secondSilent = await atSecond.listen()
+        Report.check(firstSilent.isSilent && secondSilent.isSilent, "with silence as the fallback, a missing device means no sound anywhere")
+
+        atSecond.reset()
+        services.routing.setDevice(first, for: playerID)
+        let delay = await atFirst.waitForSound(timeout: 5)
+        Report.check(delay.map { $0 < 2 } ?? false, "it plays as soon as there's a device (\(delay.map { "\($0) s" } ?? "never"))")
+        Report.check(atSecond.peakSinceReset == 0, "without a sound on the default output in between (\(atSecond.peakSinceReset))")
     }
 
     static func assertions() -> String {

@@ -75,8 +75,8 @@ struct RouteCheck {
 
         route.gain = 0.5
         try await Task.sleep(for: .milliseconds(300))
-        heard = await atTarget.listen()
-        Report.check(abs(heard.left.peak - 0.125) < 0.02, "volume applies (\(heard.left.peak))")
+        heard = await atTarget.listenForTone()
+        Report.check(abs(heard.left.peak - 0.125) < 0.02, "volume applies (\(heard))")
 
         route.suspend()
         try await Task.sleep(for: .milliseconds(500))
@@ -120,7 +120,7 @@ struct RouteCheck {
         var delay = await atTarget.waitForSound(timeout: 5)
         Report.check(delay.map { $0 < 2 } ?? false, "saved route is applied when the app starts (\(delay.map { "\($0) s" } ?? "never"))")
         try await Task.sleep(for: .milliseconds(300))
-        let heard = await atTarget.listen()
+        let heard = await atTarget.listenForTone()
         Report.check(abs(heard.left.peak - 0.125) < 0.02, "with its saved volume (\(heard.left.peak))")
 
         try await quit(player)
@@ -281,13 +281,15 @@ final class Recorder: @unchecked Sendable {
         var entrance: Float
         /// Silences in the middle of the sound: when and how long, in milliseconds.
         var gaps: [(at: Double, length: Double)]
-        /// Times the device went on without the recorder.
+        /// Times the device went on without the recorder, or without the route.
         var missed: Int
+        var skipped: Int
         var isSilent: Bool { left.peak == 0 && right.peak == 0 && othersPeak == 0 }
         var description: String {
             String(format: "L %.0f Hz %.3f, R %.0f Hz %.3f, others %.3f", left.frequency, left.peak, right.frequency, right.peak, othersPeak)
                 + (gaps.isEmpty ? "" : ", gaps " + gaps.map { String(format: "%.1f ms at %.0f ms", $0.length, $0.at) }.joined(separator: ", "))
                 + (missed == 0 ? "" : ", recorder missed \(missed)")
+                + (skipped == 0 ? "" : ", route skipped \(skipped)")
         }
     }
 
@@ -344,6 +346,7 @@ final class Recorder: @unchecked Sendable {
 
     func listen(seconds: Double = 0.5) async -> Heard {
         reset()
+        let skips = AudioRenderer.skips.count
         try? await Task.sleep(for: .seconds(seconds))
         let (recorded, missed) = lock.withLock { (channels, self.missed) }
         func channel(_ index: Int) -> Channel {
@@ -357,16 +360,19 @@ final class Recorder: @unchecked Sendable {
         }
         let left = recorded.first ?? [], right = recorded.dropFirst().first ?? []
         return Heard(left: channel(0), right: channel(1), othersPeak: recorded.dropFirst(2).joined().map(abs).max() ?? 0,
-                     entrance: max(entrance(of: 1000, in: left), entrance(of: 500, in: right)), gaps: gaps(in: left), missed: missed)
+                     entrance: max(entrance(of: 1000, in: left), entrance(of: 500, in: right)), gaps: gaps(in: left),
+                     missed: missed, skipped: Int(AudioRenderer.skips.count &- skips))
     }
 
-    /// Now and then the virtual machine stalls for a moment, with or without a route, and 10 ms
-    /// of everything are lost, which spoils the count of waves. The recorder can tell because the
-    /// device's clock jumps. Only then, measure again.
+    /// Now and then the virtual machine stalls and cuts the sound for some 10 ms, which spoils the
+    /// count of waves. In 1,200 measurements it happened without a route too (4 in 480; with
+    /// one, 10 in 720). It can hit the recorder, the player or the route, and then the
+    /// loopback device fills in with what it played over a second ago, at the volume it had then.
+    /// Only when there was a cut, measure again. If the cuts don't stop, the check fails.
     @MainActor func listenForTone() async -> Heard {
         var heard = await listen()
-        for _ in 0..<3 where heard.missed > 0 {
-            Report.note("measuring again, the machine stalled (\(heard))")
+        for _ in 0..<3 where heard.missed > 0 || heard.skipped > 0 || !heard.gaps.isEmpty {
+            Report.note("measuring again, the sound was cut (\(heard))")
             let others = heard.othersPeak
             heard = await listen()
             heard.othersPeak = max(heard.othersPeak, others) // Sound where there should be none still counts.

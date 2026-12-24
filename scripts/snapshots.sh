@@ -1,7 +1,19 @@
 #!/bin/bash
 # Renders the real panel in English and Spanish, light and dark, into build/snapshots.
+# --check only makes sure that it still compiles, in a few seconds. --publish updates the website.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+
+compile() {
+  swiftc -D SCREENSHOT_MODE -swift-version 6 -parse-as-library -target "$(uname -m)-apple-macos14.4" \
+    -import-objc-header Sources/AudioRouter/AudioRouter-Bridging-Header.h \
+    Tests/Snapshots/Snapshot.swift Tests/AudioRouterTests/Fakes.swift \
+    $(ls Sources/AudioRouter/*.swift | grep -vE '/(AudioRouterApp|UpdaterController)\.swift') "$@"
+}
+if [[ "${1:-}" == "--check" ]]; then
+  compile -typecheck
+  exit
+fi
 
 OUT="$PWD/build/snapshots"
 APP="$OUT/Snapshot.app"
@@ -19,11 +31,7 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 </dict></plist>
 PLIST
 xcrun xcstringstool compile Sources/AudioRouter/Localizable.xcstrings --output-directory "$APP/Contents/Resources"
-swiftc -O -D SCREENSHOT_MODE -swift-version 6 -parse-as-library -target "$(uname -m)-apple-macos14.4" \
-  -import-objc-header Sources/AudioRouter/AudioRouter-Bridging-Header.h \
-  Tests/Snapshots/Snapshot.swift Tests/AudioRouterTests/Fakes.swift \
-  $(ls Sources/AudioRouter/*.swift | grep -vE '/(AudioRouterApp|UpdaterController)\.swift') \
-  -o "$APP/Contents/MacOS/Snapshot"
+compile -O -o "$APP/Contents/MacOS/Snapshot"
 codesign --force --sign - "$APP" 2>/dev/null
 for language in en es; do
   "$APP/Contents/MacOS/Snapshot" "$OUT" "$language" -AppleLanguages "($language)" &

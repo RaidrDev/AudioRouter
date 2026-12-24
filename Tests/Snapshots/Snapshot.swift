@@ -163,9 +163,9 @@ struct Scenario {
         return AppServices(
             processStore: AudioProcessStore(source: processes, scheduler: scheduler),
             systemAudio: SystemAudioController(source: devices, alert: alert, scheduler: scheduler),
-            routing: RoutingManager(store: AppPreferenceStore(defaults: defaults), permission: FakePermission(permission), scheduler: scheduler) { [failsToRoute] in
+            routing: RoutingManager(store: AppPreferenceStore(defaults: defaults), permission: FakePermission(permission), scheduler: scheduler) { [failsToRoute] process, device, source, gain, _ in
                 if failsToRoute { throw CoreAudioError.noResponse }
-                let route = FakeRoute(process: $0, device: $1, source: $2, gain: $3)
+                let route = FakeRoute(process: process, device: device, source: source, gain: gain)
                 route.level = 0.3
                 return route
             })

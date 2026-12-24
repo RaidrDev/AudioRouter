@@ -46,6 +46,9 @@ jobs:
       - name: Translations are complete
         if: "!cancelled()"
         run: ./scripts/sync-strings.sh --check
+      - name: The panel's screenshots still compile
+        if: "!cancelled()"
+        run: ./scripts/snapshots.sh --check
 
   release:
     name: Release dry run

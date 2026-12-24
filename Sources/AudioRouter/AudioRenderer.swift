@@ -111,8 +111,10 @@ final class AudioRenderer: @unchecked Sendable {
     private let maxGainStep: Float
     private let limiterRelease: Float
 
-    // Only touched by the audio thread. Starts at zero so a new route fades in.
+    // Only touched by the audio thread. Starts at zero so a new route fades in: an app can be in
+    // the middle of a song when the route takes over.
     private var currentGain: Float = 0
+    private var hasHeardSound = false
     private var limiter: Float = 1
 
     /// Without a mix, the tap is taken as already stereo (or mono).
@@ -188,6 +190,13 @@ final class AudioRenderer: @unchecked Sendable {
             }
             let samplePeak = max(abs(l), abs(r))
             peak = max(peak, samplePeak)
+
+            // The tap takes a few buffers to deliver. The fade-in waits for it, or it would be
+            // over before the sound starts.
+            if !hasHeardSound {
+                guard samplePeak > 0 else { continue }
+                hasHeardSound = true
+            }
 
             // Move towards the target gradually: a sudden jump is an audible click.
             let delta = target - currentGain

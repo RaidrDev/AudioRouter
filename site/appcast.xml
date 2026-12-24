@@ -6,6 +6,25 @@
     <description>Actualizaciones de AudioRouter</description>
     <language>es</language>
     <item>
+      <title>Version 0.3.0</title>
+      <sparkle:version>5</sparkle:version>
+      <sparkle:shortVersionString>0.3.0</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>14.4</sparkle:minimumSystemVersion>
+      <pubDate>Thu, 24 Dec 2026 12:36:40 +0000</pubDate>
+      <sparkle:fullReleaseNotesLink>https://github.com/RaidrDev/AudioRouter/releases</sparkle:fullReleaseNotesLink>
+      <description><![CDATA[<h3>Added</h3>
+<ul><li>Volume and mute for any app, without choosing a device for it. It follows the system's default output wherever it goes.</li><li>Add App: set up an app before it plays. Apps you've set up stay in the list while closed.</li><li>"When a Device Is Disconnected", in the settings menu: play on the system default, on another device, or stay silent until it's back.</li><li>Apps return to their device by themselves when it's reconnected. Short dropouts are waited out in silence, and an unstable connection doesn't make the sound jump around.</li><li>VoiceOver labels for every control, and volume sliders that work with the arrow keys.</li><li>Try Again, when an app couldn't be routed.</li></ul>
+<h3>Fixed</h3>
+<ul><li>Saved routes are restored when AudioRouter starts, without opening the panel, and again when an app is relaunched, a device comes back or the Mac wakes up.</li><li>Correct pitch and channels on mono, multichannel and multi-stream outputs, including Bluetooth headsets during a call.</li><li>Routing to a device with a built-in microphone never plays or opens that microphone.</li><li>A crash risk when listing devices with more than one output stream.</li><li>AudioRouter no longer keeps the Mac awake while a routed app is paused.</li><li>Unplugging a device no longer makes the app jump to full volume on the speakers. A boost above 100% isn't carried over either, and the panel says so.</li><li>Changing the volume keeps the left/right balance.</li><li>Boosting above 100% no longer clips.</li><li>CPU use with the panel closed no longer grows each time you open it, nor memory day by day.</li><li>Apps no longer sound much quieter than they should when the Mac's default output has more than two channels, like an HDMI receiver.</li><li>If a device stops working, a muted app stays muted and a turned down app stays turned down, instead of playing at full volume on the default output. If macOS fails to silence it at first, AudioRouter keeps trying.</li><li>On macOS 26, an app no longer stays silent after it freezes for a moment. AudioRouter notices and brings the sound back in a second or two, or in up to half a minute after a long freeze. Meanwhile the panel says that it's waiting for sound.</li><li>Short sounds are no longer mistaken for a device that doesn't respond.</li><li>Unmuting an app after dragging its volume to zero goes back to the volume it had.</li></ul>
+<h3>Changed</h3>
+<ul><li>A shorter panel: updates, help and quitting are now in the settings menu, at the top.</li><li>App volume sliders mark where 100% is.</li><li>Each app's volume and mute are remembered.</li><li>The panel explains the audio recording permission before macOS asks for it, and says when it's missing. Without it, apps are left playing normally instead of going silent.</li><li>Choosing System Default keeps the app's volume.</li><li>Clicking anywhere on an output's name makes it the default one.</li><li>Outputs whose volume can't be set from the Mac no longer show a fake 100% slider.</li><li>Updated Sparkle to 2.11.1, which includes security fixes for the updater.</li></ul>]]></description>
+      <enclosure
+          url="https://github.com/RaidrDev/AudioRouter/releases/download/v0.3.0/AudioRouter-0.3.0.dmg"
+          sparkle:edSignature="lVWVmIDhAnp823vpen8enYuPEjU51yIcs0zkU7ajc2W9sZnM1BKBjE2cuwpuAKnQuFGignbSfmyuJx5v2H6mDA=="
+          length="2986255"
+          type="application/octet-stream" />
+    </item>
+    <item>
       <title>Versión 0.2.1</title>
       <sparkle:version>4</sparkle:version>
       <sparkle:shortVersionString>0.2.1</sparkle:shortVersionString>

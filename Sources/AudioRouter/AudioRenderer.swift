@@ -109,6 +109,9 @@ final class AudioRenderer: @unchecked Sendable {
     /// How long the app has been silent, in samples.
     private let silence = AtomicCell(Float(0))
     var isSilent: Bool { silence.float >= silenceLimit }
+    private let sounded = AtomicCell(UInt32(0))
+    /// Whether anything audible has ever come from the app.
+    var hasSounded: Bool { sounded.count > 0 }
 
     private let layout: TapLayout
     private let mix: [ChannelMix]
@@ -134,7 +137,7 @@ final class AudioRenderer: @unchecked Sendable {
     private var loudness: Float = 0
 
     /// 120 dB below full scale. What macOS leaves behind when it resamples silence isn't always zero.
-    private static let inaudible: Float = 1e-6
+    static let inaudible: Float = 1e-6
     /// Below this, a sound that stops was already too quiet to matter.
     private static let audibleCut: Float = 0.0005
     /// A wave can touch zero for a sample or two.
@@ -273,6 +276,7 @@ final class AudioRenderer: @unchecked Sendable {
         }
 
         level.float = peak
+        if peak > Self.inaudible, !hasSounded { sounded.increment() }
         silence.float = Float(zeros)
     }
 

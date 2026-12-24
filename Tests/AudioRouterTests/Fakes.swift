@@ -47,6 +47,7 @@ final class FakeRoute: AppRoute {
     var responds = true
     var cutCount: UInt32 = 0
     var isSilent = false
+    var hasSounded: Bool { level > 0 || cutCount > 0 }
     var startError: (any Error)?
 
     init(process: AudioProcess, device: OutputDevice?, source: OutputDevice? = nil, gain: Float) {

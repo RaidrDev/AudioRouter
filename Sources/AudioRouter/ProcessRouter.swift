@@ -16,6 +16,8 @@ protocol AppRoute: AnyObject {
     /// Times the app's sound has stopped dead so far, and whether it has been silent for a while.
     var cutCount: UInt32 { get }
     var isSilent: Bool { get }
+    /// Whether anything audible has come through it yet.
+    var hasSounded: Bool { get }
     func start() throws
     /// Stops the device but keeps the app silenced, so the Mac can sleep during a pause and
     /// nothing slips out of the default output when playback resumes.
@@ -53,6 +55,7 @@ final class ProcessRouter: AppRoute {
     var callbackCount: UInt32 { renderer?.callbacks.count ?? 0 }
     var cutCount: UInt32 { renderer?.cuts.count ?? 0 }
     var isSilent: Bool { renderer?.isSilent ?? true }
+    var hasSounded: Bool { renderer?.hasSounded ?? false }
 
     /// Creates the tap, which silences the app everywhere else, without starting the device.
     /// Without an output device, silencing is all it does.

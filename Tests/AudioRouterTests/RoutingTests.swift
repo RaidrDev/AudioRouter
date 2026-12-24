@@ -33,7 +33,7 @@ final class RoutingTests: XCTestCase {
         services = AppServices(
             processStore: AudioProcessStore(source: processes, scheduler: scheduler),
             systemAudio: SystemAudioController(source: devices, alert: alert, scheduler: scheduler),
-            routing: RoutingManager(store: AppPreferenceStore(defaults: defaults), permission: permission, scheduler: scheduler) { [unowned self] process, device, source, gain in
+            routing: RoutingManager(store: AppPreferenceStore(defaults: defaults), permission: permission, scheduler: scheduler, repairsTaps: true) { [unowned self] process, device, source, gain in
                 if let creationError { throw creationError }
                 if let device, brokenDevices.contains(device.uid) { throw CoreAudioError.unsupportedFormat("test") }
                 if device == nil, silenceFailures > 0 {
@@ -840,8 +840,8 @@ final class RoutingTests: XCTestCase {
         XCTAssertEqual(routes.count, 1 + RoutingManager.repairDelays.count)
     }
 
-    /// Nobody noticed a cut, but it's better to be sure, once.
-    func testLongSilenceIsCheckedOnce() {
+    /// Nobody noticed a cut, but it's better to be sure. And the new tap may be no better.
+    func testLongSilenceIsCheckedNowAndThen() {
         playOnHeadphones()
         configureRoute = { ($0.isSilent, $0.level) = (true, 0) }
         live[0].isSilent = true
@@ -850,8 +850,14 @@ final class RoutingTests: XCTestCase {
         XCTAssertEqual(routes.count, 1)
         scheduler.advance(by: 3)
         XCTAssertEqual(routes.count, 2)
+        XCTAssertEqual(routing.states["music"], .waitingForSound)
         scheduler.advance(by: 600)
-        XCTAssertEqual(routes.count, 2)
+        XCTAssertEqual(routes.count, 3 + 19, "after 5 s, and every 30")
+        XCTAssertEqual(live.map(\.device), [.headphones])
+        XCTAssertEqual(routing.states["music"], .waitingForSound)
+        live[0].isSilent = false
+        live[0].level = 0.5
+        scheduler.advance(by: 1)
         XCTAssertEqual(routing.states["music"], .active(deviceUID: "headphones"))
     }
 

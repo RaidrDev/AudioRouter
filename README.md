@@ -82,10 +82,8 @@ can skip — it's what makes the audio capture possible at all.
 
 ### Releasing
 
-`./release.sh` archives, signs, notarizes, staples, packages a `.dmg`, and
-updates the Sparkle appcast in `site/`. It expects a Developer ID Application
-certificate and a stored `notarytool` credentials profile — see the comments
-at the top of the script.
+See [docs/RELEASING.md](docs/RELEASING.md). `./release.sh dry-run` builds and checks a
+disk image without any signing keys.
 
 ## Contributing
 

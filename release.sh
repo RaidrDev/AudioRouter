@@ -1,167 +1,252 @@
 #!/bin/bash
-# Archives, exports, notarizes, staples and packages AudioRouter into a
-# ready-to-distribute signed .dmg. Requires:
-#   - The "Developer ID Application" certificate installed (see project.yml).
-#   - A stored notarytool credentials profile named "AudioRouter-notary"
-#     (xcrun notarytool store-credentials "AudioRouter-notary" --apple-id ... --team-id WV8SAHT65Z)
+# Builds, checks and publishes AudioRouter. The full process is in docs/RELEASING.md.
 #
-# Usage: ./release.sh [version]
-#   version defaults to whatever MARKETING_VERSION is in project.yml.
-
+#   ./release.sh dry-run    build and check everything, unsigned, without sending anything out
+#   ./release.sh build      build, sign and notarize into build/release/<version>
+#   ./release.sh draft      upload that build to a DRAFT GitHub release (nobody else sees it)
+#   ./release.sh appcast    once the release is public, update site/appcast.xml
+#   ./release.sh verify     check that the site is up to date and every published version is genuine
+#   ./release.sh verify-release v1.2.3    check one release on GitHub, before or after offering it
 set -euo pipefail
-cd "$(dirname "$0")"
+cd "$(dirname "${BASH_SOURCE[0]}")"
 
+REPO="RaidrDev/AudioRouter"
 TEAM_ID="WV8SAHT65Z"
 SIGNING_IDENTITY="Developer ID Application: Jose Sanchez Gonzalez ($TEAM_ID)"
 NOTARY_PROFILE="AudioRouter-notary"
-BUILD_DIR="build"
-ARCHIVE_PATH="$BUILD_DIR/AudioRouter.xcarchive"
-EXPORT_PATH="$BUILD_DIR/export"
-APP_PATH="$EXPORT_PATH/AudioRouter.app"
-DMG_PATH="$BUILD_DIR/AudioRouter.dmg"
-UPDATES_DIR="site"
-APPCAST_PATH="$UPDATES_DIR/appcast.xml"
-DOWNLOAD_URL_PREFIX="https://audiorouter-app.vercel.app/"
-SPARKLE_TOOLS="$HOME/.config/audiorouter/sparkle-tools"
 SPARKLE_KEY_FILE="$HOME/.config/audiorouter/sparkle_ed25519_private_key"
 
-echo "==> Regenerating Xcode project"
-xcodegen generate
+# Installed copies depend on these. Changing any of them cuts them off from updates.
+BUNDLE_ID="dev.raidr.audiorouter"
+FEED_URL="https://audiorouter-app.vercel.app/appcast.xml"
+PUBLIC_KEY="b5+Z8aFCAPGpBz7muONPSWiNnLH1Uz6uPc9QXHWvhSk="
 
-echo "==> Cleaning previous build output"
-rm -rf "$BUILD_DIR"
-mkdir -p "$BUILD_DIR"
+die() { echo "error: $*" >&2; exit 1; }
+step() { echo "==> $*"; }
+plist() { /usr/libexec/PlistBuddy -c "Print :$1" "$2/Contents/Info.plist"; }
+project_setting() { awk -v key="$1:" '$1 == key { gsub(/"/, "", $2); print $2; exit }' project.yml; }
 
-echo "==> Archiving (Release)"
-xcodebuild -project AudioRouter.xcodeproj -scheme AudioRouter -configuration Release \
-  archive -archivePath "$ARCHIVE_PATH"
+# These keep the output before looking into it. With `codesign | grep -q`, grep leaves as soon as
+# it finds the text, codesign dies of a broken pipe and pipefail turns a good app into an error.
+is_signed_by_us() { local info; info="$(codesign -dv "$1" 2>&1)" && [[ "$info" == *"TeamIdentifier=$TEAM_ID"* ]]; }
+has_entitlements() {
+  local list; list="$(codesign -d --entitlements - --xml "$1" 2>/dev/null)" && [[ "$list" == *com.apple.security.device.audio-input* ]]
+}
+sparkle_version() { /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$1/Contents/Frameworks/Sparkle.framework/Resources/Info.plist"; }
 
-echo "==> Exporting signed .app"
-xcodebuild -exportArchive -archivePath "$ARCHIVE_PATH" -exportPath "$EXPORT_PATH" \
-  -exportOptionsPlist ExportOptions.plist
+VERSION="$(project_setting MARKETING_VERSION)"
+OUT="build/release/$VERSION"
+DMG="$OUT/AudioRouter-$VERSION.dmg"
 
-echo "==> Verifying code signature"
-codesign --verify --deep --strict --verbose=2 "$APP_PATH"
+require_clean_checkout() {
+  [[ -z "$(git status --porcelain)" ]] || die "commit or discard your changes first: a release must match a commit"
+}
 
-echo "==> Building .dmg"
-DMG_SRC="$BUILD_DIR/dmg-src"
-rm -rf "$DMG_SRC"
-mkdir -p "$DMG_SRC"
-cp -R "$APP_PATH" "$DMG_SRC/"
-ln -s /Applications "$DMG_SRC/Applications"
-hdiutil create -volname "AudioRouter Installer" -srcfolder "$DMG_SRC" -ov -format UDZO "$DMG_PATH"
-rm -rf "$DMG_SRC"
+# Fails if the app isn't one that existing installations can update to.
+check_app() { # app
+  local app=$1
+  [[ "$(plist CFBundleIdentifier "$app")" == "$BUNDLE_ID" ]] || die "the bundle ID changed"
+  [[ "$(plist SUFeedURL "$app")" == "$FEED_URL" ]] || die "the update feed changed"
+  [[ "$(plist SUPublicEDKey "$app")" == "$PUBLIC_KEY" ]] || die "the update key changed"
+  [[ "$(plist CFBundleShortVersionString "$app")" == "$VERSION" ]] || die "the app isn't version $VERSION"
+  local archs; archs="$(lipo -archs "$app/Contents/MacOS/AudioRouter")"
+  [[ "$archs" == *arm64* && "$archs" == *x86_64* ]] || die "not a universal app: $archs"
+  codesign --verify --deep --strict "$app" || die "the signature is broken"
+  has_entitlements "$app" || die "entitlements are missing"
+}
 
-echo "==> Signing .dmg"
-codesign --sign "$SIGNING_IDENTITY" "$DMG_PATH"
+# Only for what is built here: published versions were built with what there was at the time.
+check_matches_project() { # app
+  local built wanted
+  built="$(sparkle_version "$1")" wanted="$(project_setting exactVersion)"
+  [[ "$built" == "$wanted" ]] || die "built with Sparkle $built, project.yml says $wanted"
+  built="$(plist LSMinimumSystemVersion "$1")" wanted="$(project_setting MACOSX_DEPLOYMENT_TARGET)"
+  [[ "$built" == "$wanted" ]] || die "the app requires macOS $built, project.yml says $wanted"
+}
 
-echo "==> Zipping .app for notarization"
-APP_ZIP="$BUILD_DIR/AudioRouter-app.zip"
-rm -f "$APP_ZIP"
-ditto -c -k --keepParent "$APP_PATH" "$APP_ZIP"
+check_dmg() { # dmg
+  local mount; mount="$(mktemp -d)"
+  hdiutil attach "$1" -readonly -nobrowse -noautoopen -quiet -mountpoint "$mount"
+  # A failed check exits the script, so always leave the disk image unmounted.
+  trap 'hdiutil detach "'"$mount"'" -quiet -force || true' EXIT
+  [[ -L "$mount/Applications" ]] || die "the disk image has no Applications shortcut"
+  check_app "$mount/AudioRouter.app"
+  hdiutil detach "$mount" -quiet
+  trap - EXIT
+}
 
-echo "==> Submitting .app for notarization"
-xcrun notarytool submit "$APP_ZIP" --keychain-profile "$NOTARY_PROFILE" --wait \
-  || { echo "App notarization failed — inspect with 'xcrun notarytool log <id> --keychain-profile $NOTARY_PROFILE'"; exit 1; }
+make_dmg() { # app
+  local source="$OUT/dmg"
+  mkdir -p "$source"
+  ditto "$1" "$source/AudioRouter.app"
+  ln -s /Applications "$source/Applications"
+  hdiutil create -quiet -volname "AudioRouter Installer" -srcfolder "$source" -ov -format UDZO "$DMG"
+  rm -rf "$source"
+}
 
-# Notarizing the .app alone doesn't staple it when it's inside a zip/dmg wrapper for
-# submission, so staple the .app in place, then rebuild + re-sign the dmg around it,
-# then separately notarize+staple the dmg itself (Apple's recommended flow for both).
-echo "==> Stapling .app"
-xcrun stapler staple "$APP_PATH"
+write_build_info() { # dry run (true/false), signature, app
+  local sparkle
+  sparkle="$(sparkle_version "$3")"
+  python3 - "$OUT/build-info.json" "$1" "$VERSION" "$(plist CFBundleVersion "$3")" "$(plist LSMinimumSystemVersion "$3")" \
+    "$2" "$(git rev-parse HEAD)" "$(xcodebuild -version | tr '\n' ' ')" "$(sw_vers -productVersion)" "$sparkle" <<'PY'
+import json, sys
+path, dry, version, build, minimum_os, signature, commit, xcode, macos, sparkle = sys.argv[1:]
+json.dump({"version": version, "build": int(build), "minimum_os": minimum_os, "signature": signature,
+           "commit": commit, "xcode": xcode.strip(), "built_on_macos": macos, "sparkle": sparkle,
+           "dry_run": dry == "true"}, open(path, "w"), indent=2)
+PY
+}
 
-echo "==> Rebuilding .dmg with stapled .app"
-rm -rf "$DMG_SRC" "$DMG_PATH"
-mkdir -p "$DMG_SRC"
-cp -R "$APP_PATH" "$DMG_SRC/"
-ln -s /Applications "$DMG_SRC/Applications"
-hdiutil create -volname "AudioRouter Installer" -srcfolder "$DMG_SRC" -ov -format UDZO "$DMG_PATH"
-rm -rf "$DMG_SRC"
-codesign --sign "$SIGNING_IDENTITY" "$DMG_PATH"
+archive() { # extra xcodebuild settings...
+  xcodegen generate --quiet
+  xcodebuild archive -project AudioRouter.xcodeproj -scheme AudioRouter -configuration Release \
+    -destination 'generic/platform=macOS' -archivePath "$OUT/AudioRouter.xcarchive" \
+    -derivedDataPath build/dd-release "$@" > "$OUT/build.log" 2>&1 \
+    || { grep -E "error:" "$OUT/build.log" >&2; die "the build failed; see $OUT/build.log"; }
+}
 
-echo "==> Submitting .dmg for notarization"
-xcrun notarytool submit "$DMG_PATH" --keychain-profile "$NOTARY_PROFILE" --wait \
-  || { echo "DMG notarization failed — inspect with 'xcrun notarytool log <id> --keychain-profile $NOTARY_PROFILE'"; exit 1; }
+dry_run() {
+  OUT="build/release-dry-run/$VERSION"
+  DMG="$OUT/AudioRouter-$VERSION.dmg"
+  rm -rf "$OUT" && mkdir -p "$OUT"
+  step "Building $VERSION (ad-hoc signature, not for distribution)"
+  archive CODE_SIGNING_ALLOWED=NO
+  local app="$OUT/AudioRouter.xcarchive/Products/Applications/AudioRouter.app"
+  codesign --force --deep --sign - "$app" 2>/dev/null
+  codesign --force --options runtime --entitlements Sources/AudioRouter/AudioRouter.entitlements --sign - "$app" 2>/dev/null
+  check_matches_project "$app"
+  step "Packaging and checking the disk image"
+  make_dmg "$app"
+  check_dmg "$DMG"
+  step "Signing the update with a throwaway key"
+  local key signature
+  read -r key signature < <(swift scripts/eddsa.swift sign-with-throwaway-key "$DMG")
+  swift scripts/eddsa.swift verify "$key" "$signature" "$DMG"
+  if swift scripts/eddsa.swift verify "$PUBLIC_KEY" "$signature" "$DMG" 2>/dev/null; then die "a throwaway signature passed as genuine"; fi
+  write_build_info true "$signature" "$app"
+  step "Writing checksum, notes, appcast and cask"
+  python3 scripts/release_tools.py prepare "$OUT"
+  (cd "$OUT" && shasum -a 256 -c "AudioRouter-$VERSION.dmg.sha256")
+  if python3 scripts/release_tools.py publish-appcast "$OUT" 2>/dev/null; then die "a dry run must never reach the appcast"; fi
+  rm -rf "$OUT/AudioRouter.xcarchive"
+  echo; echo "Dry run complete. Nothing was signed for real, uploaded or published."; ls -1 "$OUT"
+}
 
-echo "==> Stapling .dmg"
-xcrun stapler staple "$DMG_PATH"
+build() {
+  require_clean_checkout
+  # Checked first: finding out after ten minutes of notarization is no fun, and even less with
+  # the previous build already deleted.
+  python3 scripts/release_tools.py can-release "$VERSION" "$(project_setting CURRENT_PROJECT_VERSION)"
+  rm -rf "$OUT" && mkdir -p "$OUT"
+  step "Building and signing $VERSION"
+  archive
+  xcodebuild -exportArchive -archivePath "$OUT/AudioRouter.xcarchive" -exportPath "$OUT/export" \
+    -exportOptionsPlist ExportOptions.plist >> "$OUT/build.log" 2>&1 || die "export failed; see $OUT/build.log"
+  local app="$OUT/export/AudioRouter.app"
+  check_app "$app"
+  check_matches_project "$app"
+  is_signed_by_us "$app" || die "not signed by team $TEAM_ID"
 
-echo "==> Final Gatekeeper check"
-spctl -a -vv -t open --context context:primary-signature "$DMG_PATH"
+  step "Notarizing the app"
+  ditto -c -k --keepParent "$app" "$OUT/app.zip"
+  notarize "$OUT/app.zip"
+  xcrun stapler staple -q "$app"
+  rm "$OUT/app.zip"
 
-echo "==> Updating Sparkle appcast"
-VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP_PATH/Contents/Info.plist")
-BUILD=$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$APP_PATH/Contents/Info.plist")
-MIN_OS=$(/usr/libexec/PlistBuddy -c "Print :LSMinimumSystemVersion" "$APP_PATH/Contents/Info.plist" 2>/dev/null || echo "14.4")
+  step "Packaging, signing and notarizing the disk image"
+  make_dmg "$app"
+  codesign --sign "$SIGNING_IDENTITY" "$DMG"
+  notarize "$DMG"
+  xcrun stapler staple -q "$DMG"
+  spctl -a -t open --context context:primary-signature "$DMG" || die "Gatekeeper rejects the disk image"
+  check_dmg "$DMG"
 
-mkdir -p "$UPDATES_DIR"
-VERSIONED_DMG="$UPDATES_DIR/AudioRouter-$VERSION.dmg"
-cp "$DMG_PATH" "$VERSIONED_DMG"
+  step "Signing the update"
+  local tool signature
+  tool="$(find build/dd-release/SourcePackages/artifacts -path '*bin/sign_update' -print -quit)"
+  [[ -x "$tool" ]] || die "sign_update not found in the Sparkle package"
+  signature="$("$tool" --ed-key-file "$SPARKLE_KEY_FILE" -p "$DMG")"
+  swift scripts/eddsa.swift verify "$PUBLIC_KEY" "$signature" "$DMG" || die "installed copies would reject this update"
+  write_build_info false "$signature" "$app"
+  python3 scripts/release_tools.py prepare "$OUT"
+  rm -rf "$OUT/AudioRouter.xcarchive" "$OUT/export"
+  echo; echo "Ready in $OUT. Test the disk image, then run: ./release.sh draft"
+}
 
-SIGN_OUTPUT=$("$SPARKLE_TOOLS/sign_update" --ed-key-file "$SPARKLE_KEY_FILE" "$VERSIONED_DMG")
-ED_SIGNATURE=$(echo "$SIGN_OUTPUT" | sed -E 's/.*sparkle:edSignature="([^"]*)".*/\1/')
-LENGTH=$(echo "$SIGN_OUTPUT" | sed -E 's/.*length="([^"]*)".*/\1/')
+notarize() { # file
+  xcrun notarytool submit "$1" --keychain-profile "$NOTARY_PROFILE" --wait | tee "$OUT/notary.log"
+  grep -q "status: Accepted" "$OUT/notary.log" || die "Apple rejected $1; run: xcrun notarytool log <id> --keychain-profile $NOTARY_PROFILE"
+}
 
-python3 - "$APPCAST_PATH" "$VERSION" "$BUILD" "$MIN_OS" "$ED_SIGNATURE" "$LENGTH" "$DOWNLOAD_URL_PREFIX" <<'PYEOF'
-import sys, re
-from email.utils import formatdate
+draft() {
+  [[ -f "$OUT/build-info.json" ]] || die "run ./release.sh build first"
+  local commit; commit="$(python3 -c "import json; print(json.load(open('$OUT/build-info.json'))['commit'])")"
+  git fetch -q origin main
+  git merge-base --is-ancestor "$commit" origin/main || die "$commit isn't in origin/main yet; merge it and build again"
+  gh release create "v$VERSION" --repo "$REPO" --draft --target "$commit" --title "AudioRouter $VERSION" \
+    --notes-file "$OUT/release-notes.md" "$DMG" "$DMG.sha256"
+  echo; echo "Review the draft on GitHub and publish it. Then run: ./release.sh appcast"
+}
 
-appcast_path, version, build, min_os, signature, length, url_prefix = sys.argv[1:8]
-pub_date = formatdate(localtime=False)
-filename = f"AudioRouter-{version}.dmg"
+appcast() {
+  local url="https://github.com/$REPO/releases/download/v$VERSION/AudioRouter-$VERSION.dmg" copy
+  copy="$(mktemp -d)/download.dmg"
+  step "Checking that the public download is the build in $OUT"
+  curl -fsSL "$url" -o "$copy" || die "$url isn't public yet"
+  cmp -s "$copy" "$DMG" || die "the public file is different from $DMG"
+  python3 scripts/release_tools.py publish-appcast "$OUT"
+  echo; echo "Commit site/ and deploy it. Installed copies see the update from that moment."
+}
 
-item = f"""    <item>
-      <title>Versión {version}</title>
-      <sparkle:version>{build}</sparkle:version>
-      <sparkle:shortVersionString>{version}</sparkle:shortVersionString>
-      <sparkle:minimumSystemVersion>{min_os}</sparkle:minimumSystemVersion>
-      <pubDate>{pub_date}</pubDate>
-      <enclosure
-          url="{url_prefix}{filename}"
-          sparkle:edSignature="{signature}"
-          length="{length}"
-          type="application/octet-stream" />
-    </item>
-"""
+verify() {
+  local folder version url length signature failed=0
+  folder="$(mktemp -d)"
+  while IFS=$'\t' read -r version url length signature; do
+    # Every version has to keep working at its first address, besides the one the feed gives.
+    local old="https://audiorouter-app.vercel.app/AudioRouter-$version.dmg"
+    for address in "$old" $([[ "$url" == "$old" ]] || echo "$url"); do
+      if curl -fsSL "$address" -o "$folder/file.dmg" \
+        && [[ "$(stat -f %z "$folder/file.dmg")" == "$length" ]] \
+        && swift scripts/eddsa.swift verify "$PUBLIC_KEY" "$signature" "$folder/file.dmg" >/dev/null; then
+        echo "ok    $version  $(shasum -a 256 "$folder/file.dmg" | cut -c1-64)  $address"
+      else
+        echo "FAIL  $version  $address"; failed=1
+      fi
+    done
+  done < <(python3 scripts/release_tools.py list)
+  python3 scripts/release_tools.py check-live || failed=1
+  return $failed
+}
 
-try:
-    with open(appcast_path) as f:
-        xml = f.read()
-except FileNotFoundError:
-    xml = """<?xml version="1.0" encoding="utf-8"?>
-<rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" xmlns:dc="http://purl.org/dc/elements/1.1/" version="2.0">
-  <channel>
-    <title>AudioRouter Updates</title>
-    <link>{url_prefix}appcast.xml</link>
-    <description>Actualizaciones de AudioRouter</description>
-    <language>es</language>
-  </channel>
-</rss>
-""".format(url_prefix=url_prefix)
+# Doesn't need the feed, so it also works for a release that isn't on offer yet.
+verify_release() { # tag
+  [[ "$1" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "not a release tag: $1"
+  VERSION="${1#v}"
+  local name="AudioRouter-$VERSION.dmg" folder
+  folder="$(mktemp -d)"
+  curl -fsSL "https://github.com/$REPO/releases/download/$1/$name" -o "$folder/$name" || die "$1 has no $name"
+  curl -fsSL "https://github.com/$REPO/releases/download/$1/$name.sha256" -o "$folder/$name.sha256" || die "$1 has no checksum"
+  check_public_dmg "$folder/$name"
+  echo "ok    $1 is genuine"
+}
 
-# Drop any existing entry for this exact version (re-releasing the same version
-# overwrites rather than duplicates), then insert the new one right after <language>.
-xml = re.sub(
-    r'\s*<item>\s*<title>Versión ' + re.escape(version) + r'</title>.*?</item>\s*',
-    '\n',
-    xml,
-    flags=re.DOTALL,
-)
-xml = xml.replace('</language>', '</language>\n' + item, 1)
+check_public_dmg() { # dmg, with its .sha256 next to it
+  (cd "$(dirname "$1")" && shasum -a 256 -c "$(basename "$1").sha256") || die "the file and its checksum don't match"
+  codesign --verify --strict "$1" || die "the disk image was changed after signing it"
+  is_signed_by_us "$1" || die "the disk image isn't signed by team $TEAM_ID"
+  xcrun stapler validate -q "$1" || die "the disk image isn't notarized"
+  check_dmg "$1"
+}
 
-with open(appcast_path, 'w') as f:
-    f.write(xml)
+# So that tests can use the functions above.
+[[ "${BASH_SOURCE[0]}" == "$0" ]] || return 0
 
-print(f"appcast.xml updated for version {version} (build {build})")
-PYEOF
-
-echo ""
-echo "Done:"
-echo "  $DMG_PATH"
-echo "  $VERSIONED_DMG"
-echo "  $APPCAST_PATH"
-echo ""
-echo "Next:"
-echo "  cd $UPDATES_DIR && vercel --prod"
-echo "  Then re-point the custom alias to the new deployment (it doesn't follow automatically):"
-echo "  vercel alias set <new-deployment-url> audiorouter-app.vercel.app"
+case "${1:-}" in
+  dry-run) dry_run ;;
+  build) build ;;
+  draft) draft ;;
+  appcast) appcast ;;
+  verify) verify ;;
+  verify-release) verify_release "${2:-}" ;;
+  *) sed -n '2,10p' "$0"; exit 1 ;;
+esac

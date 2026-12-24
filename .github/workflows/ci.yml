@@ -47,6 +47,22 @@ jobs:
         if: "!cancelled()"
         run: ./scripts/sync-strings.sh --check
 
+  release:
+    name: Release dry run
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install xcodegen
+      - run: python3 -m unittest discover -s Tests/Release
+      - run: ./release.sh dry-run
+      - name: Check the cask
+        run: |
+          brew tap-new --no-git local/check
+          mkdir -p "$(brew --repository local/check)/Casks"
+          cp build/release-dry-run/*/audiorouter.rb "$(brew --repository local/check)/Casks/"
+          brew style local/check
+
   # Real process taps between loopback devices, in GitHub's throwaway VM.
   integration:
     name: Real routing on ${{ matrix.os }}

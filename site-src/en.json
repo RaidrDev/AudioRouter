@@ -1,6 +1,6 @@
 {
   "og_locale": "en_US",
-  "social_alt": "AudioRouter for Mac. Music on headphones, Safari on speakers.",
+  "social_alt": "AudioRouter for Mac showing the output devices and apps in the panel.",
   "skip": "Skip to content",
   "nav_label": "Main",
   "nav_how": "How it works",
@@ -62,11 +62,5 @@
   "f2_alt": "Podcasts and TV in the panel, not playing yet, each with its device and volume already chosen.",
   "f3_tip": "<strong>Rather have silence?</strong> Choose it before you disconnect: in the panel's settings menu, open “When a Device Is Disconnected” and pick “Stay Silent Until It's Back”.",
   "f3_alt": "Music at 65% in the panel. A notice says that AirPods Pro isn't connected and that it's playing on the system default until it's back.",
-  "requirements": "macOS {{minimum_os}} or later · Apple Silicon and Intel · {{size}}",
-  "music": "Music",
-  "speakers": "Speakers",
-  "phones": "Headphones",
-  "swap": "Swap outputs",
-  "initial": "Music on headphones. Safari on speakers.",
-  "swapped": "Music on speakers. Safari on headphones."
+  "requirements": "macOS {{minimum_os}} or later · Apple Silicon and Intel · {{size}}"
 }

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>AudioRouter by RaidrDev: send each Mac app to a different audio output</title>
 <meta name="description" content="Play Chrome on the speakers and Spotify on the headphones, at the same time. AudioRouter by RaidrDev is a free, open-source menu bar app for macOS 14.4 or later.">
-<meta name="theme-color" content="#f7f7f3">
+<meta name="theme-color" content="#fafafe">
 <meta name="color-scheme" content="light">
 <link rel="canonical" href="https://audiorouter-app.vercel.app/">
 <link rel="alternate" hreflang="en" href="https://audiorouter-app.vercel.app/">
@@ -20,7 +20,7 @@
 <meta property="og:image" content="https://audiorouter-app.vercel.app/assets/social-en.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="AudioRouter for Mac. Music on headphones, Safari on speakers.">
+<meta property="og:image:alt" content="AudioRouter for Mac showing the output devices and apps in the panel.">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="/assets/favicon-64.png" type="image/png">
 <link rel="apple-touch-icon" href="/assets/icon-256.png">
@@ -31,16 +31,17 @@
 </head>
 <body>
 <a class="skip-link" href="#main">Skip to content</a>
-<p class="draft" role="note">Draft for version 0.3.0. The download is still 0.2.1.</p>
 <header class="site-header">
+<p class="draft" role="note">Draft for version 0.3.0. The download is still 0.2.1.</p>
+
   <div class="wrap">
-    <a class="brand" href="/"><img src="/assets/signal.svg" alt="" width="38" height="34">AudioRouter</a>
+    <a class="brand" href="/"><img src="/assets/favicon-64.png" alt="" width="34" height="34">AudioRouter</a>
     <nav aria-label="Main">
       <a class="wide" href="/#how-it-works">How it works</a>
       <a href="/help/">Help</a>
       <a class="wide" href="/privacy/">Privacy</a>
-      <a class="lang" href="/es/" lang="es" hreflang="es" aria-label="Ver en español"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></svg>Español</a>
-      <a class="wide get" href="/#download">Download<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v13"/><path d="m6 11 6 6 6-6"/><path d="M5 21h14"/></svg></a>
+      <a class="lang" href="/es/" lang="es" hreflang="es" aria-label="Ver en español"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></svg>Español</a>
+      <a class="wide get" href="/#download">Download<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v13"/><path d="m6 11 6 6 6-6"/><path d="M5 21h14"/></svg></a>
     </nav>
   </div>
 </header>
@@ -49,96 +50,44 @@
   <div class="pitch">
     <h1>Each app,<br>its own output<span>.</span></h1>
     <p class="lede">Music in your headphones and Safari on your speakers. At the same time, right from your Mac’s menu bar.</p>
-    <a class="btn" href="https://audiorouter-app.vercel.app/AudioRouter-0.2.1.dmg"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v13"/><path d="m6 11 6 6 6-6"/><path d="M5 21h14"/></svg>Download for Mac</a>
+    <a class="btn" href="https://audiorouter-app.vercel.app/AudioRouter-0.2.1.dmg"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v13"/><path d="m6 11 6 6 6-6"/><path d="M5 21h14"/></svg>Download for Mac</a>
     <p class="facts">Free and open source · macOS 14.4+</p>
   </div>
-  <figure class="instrument">
-  <div class="case">
-    <div class="face" aria-hidden="true">
-      <span><img src="/assets/signal.svg" width="38" height="34" alt="">AudioRouter</span>
-      <i class="grille"></i>
-    </div>
-    <div class="scope" aria-hidden="true">
-      <span class="music"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg>Music</span>
-      <span class="safari"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m17 7-3 7-7 3 3-7zM10 10l4 4"/></svg>Safari</span>
-      <svg class="signals" viewBox="0 0 360 260" preserveAspectRatio="none">
-        <defs>
-          <path id="music" d="M0 0v1m6-3v5m6-9v12m6-10v8m6-14v20m6-19v18m6-13v8m6-18v28m6-36v44m6-31v18m6-25v32m6-62v92m6-72v52m6-36v20m6-27v34m6-45v56m6-48v40m6-29v18m6-23v28m6-20v12m6-10v8m6-7v6m6-4v2"/>
-          <path id="safari" d="M0 0v1M6 -2v4M12 -5v10M18 -3v6M24 -8v16M30 -17v34M36 -28v56M42 -13v26M48 -20v40M54 -11v22M60 -5v10M66 -8v16M72 -23v46M78 -15v30M84 -34v68M90 -22v44M96 -8v16M102 -14v28M108 -5v10M114 -9v18M120 -4v8M126 -2v4M132 -1v2"/>
-        </defs>
-        <g fill="none" stroke-width="3.5" stroke-linecap="round">
-          <g class="safari" transform="translate(0 195) scale(1 -1)" stroke="currentColor">
-            <use href="#safari"/>
-            <path class="cross" d="M132 0C178 0 182 130 228 130"/>
-            <path class="direct" d="M132 0h96"/>
-            <g class="end"><use href="#safari" transform="translate(360) scale(-1 .65)"/></g>
-          </g>
-          <g class="music" transform="translate(0 65)" stroke="currentColor">
-            <use href="#music"/>
-            <path class="cross" d="M132 0C178 0 182 130 228 130"/>
-            <path class="direct" d="M132 0h96"/>
-            <g class="end"><use href="#music" transform="translate(360) scale(-1 .65)"/></g>
-          </g>
-        </g>
-      </svg>
-      <span class="speakers"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1" y="3" width="9" height="18" rx="2"/><rect x="14" y="3" width="9" height="18" rx="2"/><path d="M5.5 7h0m13 0h0"/><circle cx="5.5" cy="15" r="2"/><circle cx="18.5" cy="15" r="2"/></svg>Speakers</span>
-      <span class="phones"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 14v-2a10 10 0 0 1 20 0v2"/><rect x="2" y="12" width="5" height="9" rx="2"/><rect x="17" y="12" width="5" height="9" rx="2"/></svg>Headphones</span>
-    </div>
-    <div class="controls">
-      <label class="key">
-        <input type="checkbox" aria-describedby="routing">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h18l-5-5M21 17H3l5 5"/></svg>Swap outputs
-      </label>
-    </div>
-    <span id="routing" class="sr" aria-live="polite" aria-atomic="true">
-      <span class="initial">Music on headphones. Safari on speakers.</span><span class="swapped">Music on speakers. Safari on headphones.</span>
-    </span>
-  </div>
-</figure>
-
+  <figure class="panel">
+    <img src="/assets/panel-en.webp" width="460" height="342" alt="The AudioRouter panel: output devices with their volume at the top, and below them each app with the device it plays on. Music plays on AirPods Pro at 65%." fetchpriority="high">
+    <figcaption>Actual panel with sample apps and devices.</figcaption>
+  </figure>
 </section>
 
 <section class="wrap tour" id="how-it-works">
   <div>
     <h2>In your menu bar</h2>
     <p>Click the speaker icon to choose where each app plays and set its volume.</p>
-    <details name="tour">
-      <summary>Volume for every app</summary>
+  </div>
+  <div>
+    <details>
+      <summary><h3>Volume for every app</h3></summary>
       <p>Turn an app down, mute it or boost it up to 150%, on its own device or on whichever output the Mac is using. A limiter stops loud passages from clipping.</p>
       <img src="/assets/volume-en.webp" width="460" height="221" alt="Three apps in the panel: Music at 40% on AirPods Pro, Safari at 130% on the system default and FaceTime muted." loading="lazy">
     </details>
-    <details name="tour">
-      <summary>Remembers your settings</summary>
+    <details>
+      <summary><h3>Remembers your settings</h3></summary>
       <p>Add an app before it plays. Its device and volume come back every time you restart it or your Mac.</p>
       <img src="/assets/ahead-en.webp" width="460" height="221" alt="Podcasts and TV in the panel, not playing yet, each with its device and volume already chosen." loading="lazy">
     </details>
-    <details name="tour">
-      <summary>If a device disconnects</summary>
+    <details>
+      <summary><h3>If a device disconnects</h3></summary>
       <p>Its apps wait two seconds in silence, in case it was a short dropout. Then they play on the Mac's default output, <strong>which may be the speakers</strong>, at the volume you had set but never above 100%. When the device is back, so are they.</p>
       <p><strong>Rather have silence?</strong> Choose it before you disconnect: in the panel's settings menu, open “When a Device Is Disconnected” and pick “Stay Silent Until It's Back”.</p>
       <img src="/assets/missing-en.webp" width="460" height="179" alt="Music at 65% in the panel. A notice says that AirPods Pro isn't connected and that it's playing on the system default until it's back." loading="lazy">
     </details>
   </div>
-  <figure>
-    <img src="/assets/panel-en.webp" width="460" height="342" alt="The AudioRouter panel: output devices with their volume at the top, and below them each app with the device it plays on. Music plays on AirPods Pro at 65%." loading="lazy">
-    <figcaption>Actual panel with sample apps and devices.</figcaption>
-  </figure>
 </section>
 
 <section class="manual">
   <div class="wrap">
     <div class="chapter">
-      <div>
-        <h2>Install it in three steps</h2>
-        <svg class="print" viewBox="0 0 360 176" aria-hidden="true" fill="none" stroke-width="3.5" stroke-linecap="round">
-          <g stroke="#ff8248" transform="translate(0 48)">
-            <use href="#music"/><path d="M132 0C178 0 182 80 228 80"/><use href="#music" transform="translate(360 80) scale(-1 .65)"/>
-          </g>
-          <g stroke="#70d7ff" transform="translate(0 128)">
-            <use href="#safari"/><path d="M132 0C178 0 182 -80 228 -80"/><use href="#safari" transform="translate(360 -80) scale(-1 .65)"/>
-          </g>
-        </svg>
-      </div>
+      <h2>Install it in three steps</h2>
       <ol>
         <li><h3>Drag it to Applications</h3><p>Open the disk image, drag AudioRouter to Applications and open it. Its icon appears in the menu bar, not in the Dock.</p></li>
         <li><h3>Choose a device for an app</h3><p>Click the speaker icon in the menu bar and pick an output next to an app that's playing. With Add App you can set one up before it plays.</p></li>
@@ -160,7 +109,7 @@
     <img src="/assets/icon-256.png" alt="" width="90" height="90" loading="lazy">
     <h2>AudioRouter</h2>
     <p>macOS 14.4 or later · Apple Silicon and Intel · 2.6 MB</p>
-    <a class="btn" href="https://audiorouter-app.vercel.app/AudioRouter-0.2.1.dmg"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v13"/><path d="m6 11 6 6 6-6"/><path d="M5 21h14"/></svg>Download 0.2.1</a>
+    <a class="btn" href="https://audiorouter-app.vercel.app/AudioRouter-0.2.1.dmg"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v13"/><path d="m6 11 6 6 6-6"/><path d="M5 21h14"/></svg>Download 0.2.1</a>
     <details>
       <summary>Check the download</summary>
       <p>Run this in Terminal. The result has to match the second line:</p>

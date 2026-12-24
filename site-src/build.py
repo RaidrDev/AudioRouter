@@ -31,15 +31,10 @@ PAGES = {
     "privacy": {"en": "/privacy/", "es": "/es/privacidad/"},
 }
 
-_STROKE = 'viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"'
+_STROKE = 'viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"'
 ICONS = {
     "download": '<path d="M12 3v13"/><path d="m6 11 6 6 6-6"/><path d="M5 21h14"/>',
     "globe": '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/>',
-    "music": '<path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/>',
-    "speakers": '<rect x="1" y="3" width="9" height="18" rx="2"/><rect x="14" y="3" width="9" height="18" rx="2"/><path d="M5.5 7h0m13 0h0"/><circle cx="5.5" cy="15" r="2"/><circle cx="18.5" cy="15" r="2"/>',
-    "headphones": '<path d="M2 14v-2a10 10 0 0 1 20 0v2"/><rect x="2" y="12" width="5" height="9" rx="2"/><rect x="17" y="12" width="5" height="9" rx="2"/>',
-    "safari": '<circle cx="12" cy="12" r="10"/><path d="m17 7-3 7-7 3 3-7zM10 10l4 4"/>',
-    "swap": '<path d="M3 7h18l-5-5M21 17H3l5 5"/>',
 }
 PICTURES = ("panel", "volume", "ahead", "missing")
 
@@ -129,9 +124,18 @@ def structured_data(strings, offer, lang):
     return f'<script type="application/ld+json">{json.dumps(data, ensure_ascii=False)}</script>\n'
 
 
-def illustrations():
-    icons = {f"icon_{name}": f"<svg {_STROKE}>{shape}</svg>" for name, shape in ICONS.items()}
-    return icons | {"console": (SOURCE / "console.html").read_text()}
+def waves():
+    """Fine curves sweep behind the panel, in the app icon's colors."""
+    lines = []
+    for i in range(40):
+        lines.append(f'<path d="M0 {520 - 5*i} C170 {590 + 5*i} 165 {15 - i} 400 {90 + 8*i} '
+                     f'S740 {1040 - 8*i} 1100 {110 + 9*i}"/>')
+    return ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 800">'
+            '<linearGradient id="t" x2="95%" y2="35%">'
+            '<stop stop-color="#8571ff"/><stop offset=".45" stop-color="#5a35d6"/>'
+            '<stop offset="1" stop-color="#008ac8"/></linearGradient>'
+            '<g fill="none" stroke="url(#t)" stroke-width="2">\n'
+            + "\n".join(lines) + '\n</g></svg>\n')
 
 
 def build():
@@ -141,11 +145,11 @@ def build():
     if all_strings["en"].keys() != all_strings["es"].keys():
         raise SystemExit(f"missing translations: {all_strings['en'].keys() ^ all_strings['es'].keys()}")
 
-    files = {}
+    files = {"assets/waves.svg": waves()}
     for page, paths in PAGES.items():
         for lang, path in paths.items():
             strings, other = all_strings[lang], "es" if lang == "en" else "en"
-            values = strings | illustrations()
+            values = strings | {f"icon_{name}": f"<svg {_STROKE}>{shape}</svg>" for name, shape in ICONS.items()}
             megabytes = f"{offer['length'] / 1e6:.1f}"
             values |= {
                 "lang": lang, "lang_other": other, "base": BASE, "repo": release_tools.REPO_URL,

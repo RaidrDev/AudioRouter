@@ -5,50 +5,41 @@
     <a class="btn" href="{{download_url}}">{{icon_download}}{{cta}}</a>
     <p class="facts">{{hero_facts}}</p>
   </div>
-  {{console}}
+  <figure class="panel">
+    <img {{panel_image}} alt="{{shot_alt}}" fetchpriority="high">
+    <figcaption>{{shot_caption}}</figcaption>
+  </figure>
 </section>
 
 <section class="wrap tour" id="{{id_how}}">
   <div>
     <h2>{{panel_title}}</h2>
     <p>{{panel_text}}</p>
-    <details name="tour">
-      <summary>{{f1}}</summary>
+  </div>
+  <div>
+    <details>
+      <summary><h3>{{f1}}</h3></summary>
       <p>{{f1_text}}</p>
       <img {{volume_image}} alt="{{f1_alt}}" loading="lazy">
     </details>
-    <details name="tour">
-      <summary>{{f2}}</summary>
+    <details>
+      <summary><h3>{{f2}}</h3></summary>
       <p>{{f2_text}}</p>
       <img {{ahead_image}} alt="{{f2_alt}}" loading="lazy">
     </details>
-    <details name="tour">
-      <summary>{{f3}}</summary>
+    <details>
+      <summary><h3>{{f3}}</h3></summary>
       <p>{{f3_text}}</p>
       <p>{{f3_tip}}</p>
       <img {{missing_image}} alt="{{f3_alt}}" loading="lazy">
     </details>
   </div>
-  <figure>
-    <img {{panel_image}} alt="{{shot_alt}}" loading="lazy">
-    <figcaption>{{shot_caption}}</figcaption>
-  </figure>
 </section>
 
 <section class="manual">
   <div class="wrap">
     <div class="chapter">
-      <div>
-        <h2>{{install_title}}</h2>
-        <svg class="print" viewBox="0 0 360 176" aria-hidden="true" fill="none" stroke-width="3.5" stroke-linecap="round">
-          <g stroke="#ff8248" transform="translate(0 48)">
-            <use href="#music"/><path d="M132 0C178 0 182 80 228 80"/><use href="#music" transform="translate(360 80) scale(-1 .65)"/>
-          </g>
-          <g stroke="#70d7ff" transform="translate(0 128)">
-            <use href="#safari"/><path d="M132 0C178 0 182 -80 228 -80"/><use href="#safari" transform="translate(360 -80) scale(-1 .65)"/>
-          </g>
-        </svg>
-      </div>
+      <h2>{{install_title}}</h2>
       <ol>
         <li><h3>{{s1}}</h3><p>{{s1_text}}</p></li>
         <li><h3>{{s2}}</h3><p>{{s2_text}}</p></li>

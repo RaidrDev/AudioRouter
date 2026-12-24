@@ -1,6 +1,6 @@
 {
   "og_locale": "es_ES",
-  "social_alt": "AudioRouter para Mac. Música por los auriculares, Safari por los altavoces.",
+  "social_alt": "AudioRouter para Mac con el panel de dispositivos y aplicaciones.",
   "skip": "Saltar al contenido",
   "nav_label": "Principal",
   "nav_how": "Cómo funciona",
@@ -26,7 +26,7 @@
   "f1_text": "Baja una app, silénciala o súbela hasta el 150 %, en su propio dispositivo o en la salida que use el Mac en cada momento. Un limitador evita que los momentos fuertes saturen.",
   "f2": "Recuerda tus ajustes",
   "f2_text": "Añade una app antes de que suene. Su dispositivo y su volumen vuelven cada vez que la reinicias, o reinicias el Mac.",
-  "f3": "Si pierdes la conexión",
+  "f3": "Si se desconecta un dispositivo",
   "f3_text": "Sus apps esperan dos segundos en silencio, por si fue un corte breve. Después suenan por la salida predeterminada del Mac, <strong>que pueden ser los altavoces</strong>, con el volumen que tenían, pero nunca por encima del 100 %. Cuando el dispositivo vuelve, ellas también.",
   "f4": "Sin drivers",
   "f4_text": "Usa la captura de audio que macOS incluye desde la versión 14.4. No instala extensiones del kernel ni dispositivos virtuales.",
@@ -62,11 +62,5 @@
   "f2_alt": "Podcasts y TV en el panel, aún sin sonar, cada una con su dispositivo y su volumen ya elegidos.",
   "f3_tip": "<strong>¿Prefieres silencio?</strong> Elígelo antes de desconectar: en el menú de ajustes del panel, abre «Si se desconecta un dispositivo» y marca «Quedarse en silencio hasta que vuelva».",
   "f3_alt": "Música al 65 % en el panel. Un aviso dice que los AirPods Pro no están conectados y que suena por la salida predeterminada hasta que vuelvan.",
-  "requirements": "macOS {{minimum_os}} o posterior · Apple Silicon e Intel · {{size}}",
-  "music": "Música",
-  "speakers": "Altavoces",
-  "phones": "Auriculares",
-  "swap": "Intercambiar salidas",
-  "initial": "Música por los auriculares. Safari por los altavoces.",
-  "swapped": "Música por los altavoces. Safari por los auriculares."
+  "requirements": "macOS {{minimum_os}} o posterior · Apple Silicon e Intel · {{size}}"
 }

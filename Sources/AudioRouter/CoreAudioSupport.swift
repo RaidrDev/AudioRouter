@@ -271,7 +271,10 @@ final class PropertyListener {
         forget()
     }
 
-    private func forget() { Self.handlers.withLock { [id] in $0.byID[id] = nil } }
+    private func forget() {
+        // Handed out so that whatever it held is freed outside the lock.
+        _ = Self.handlers.withLock { [id] in $0.byID.removeValue(forKey: id) }
+    }
 
     /// Core Audio only gets a number to give back, never a pointer: a notification already on
     /// its way when the listener goes finds nobody instead of freed memory.

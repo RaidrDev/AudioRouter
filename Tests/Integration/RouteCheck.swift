@@ -106,7 +106,8 @@ struct RouteCheck {
     @MainActor static func wholeApp(defaultDevice: OutputDevice, target: OutputDevice) async throws {
         Report.section("Whole app, panel never opened")
         try SystemAudioObject.setDefaultOutputDevice(defaultDevice.objectID)
-        let defaults = UserDefaults(suiteName: "dev.raidr.audiorouter.routecheck")!
+        // Not this app's own bundle ID: macOS refuses to open that one as a suite.
+        let defaults = UserDefaults(suiteName: "dev.raidr.audiorouter.routecheck.preferences")!
         AppPreferenceStore(defaults: defaults).save([playerID: AppPreference(deviceUID: target.uid, deviceName: target.name, volume: 0.5)])
         let services = AppServices(routing: RoutingManager(store: AppPreferenceStore(defaults: defaults)))
         services.start()
@@ -160,10 +161,11 @@ struct RouteCheck {
 
     /// Waits for it to be gone. macOS refuses to open an app that is still quitting.
     @MainActor static func quit(_ player: NSRunningApplication) async throws {
+        let pid = player.processIdentifier
         player.terminate()
         for _ in 0..<50 where !player.isTerminated { try await Task.sleep(for: .milliseconds(100)) }
         if !player.isTerminated { player.forceTerminate() }
-        for _ in 0..<50 where kill(player.processIdentifier, 0) == 0 { try await Task.sleep(for: .milliseconds(100)) }
+        while pid > 0, kill(pid, 0) == 0 { try await Task.sleep(for: .milliseconds(100)) }
         Report.note("player quit: \(player.isTerminated)")
     }
 

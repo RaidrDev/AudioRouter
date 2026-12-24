@@ -61,9 +61,21 @@ open -n -W --env AR_DISPOSABLE_MACHINE=1 --env AR_REPORT="$REPORT" "$OUT/RouteCh
 for _ in $(seq 1 150); do
   grep -q '^RESULT' "$REPORT" 2>/dev/null && break
   sleep 1
+  kill -0 $! 2>/dev/null || break # It quit, or crashed.
 done
 if ! grep -q '^RESULT' "$REPORT" 2>/dev/null; then
-  echo "==> It got stuck. Where:"
+  echo "==> It got stuck or crashed. Where:"
+  sleep 5
+  for crash in "$HOME"/Library/Logs/DiagnosticReports/{RouteCheck,TonePlayer}*.ips; do
+    [[ -f "$crash" ]] || continue
+    python3 - "$crash" <<'PY'
+import json, sys
+body = json.loads(open(sys.argv[1]).read().split("\n", 1)[1])
+print(body["procName"], body.get("exception", {}).get("type"), body.get("asi", ""))
+for frame in body["threads"][body["faultingThread"]]["frames"][:25]:
+    print("   ", body["usedImages"][frame["imageIndex"]].get("name"), frame.get("symbol"), frame.get("sourceFile", ""), frame.get("sourceLine", ""))
+PY
+  done
   for name in RouteCheck TonePlayer; do
     sample "$name" 1 -mayDie 2>/dev/null | sed -n '/Call graph/,/Total number/p' | head -80 || true
   done

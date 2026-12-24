@@ -80,42 +80,52 @@ final class ProcessRouter: AppRoute {
             kAudioTapPropertyFormat, as: AudioStreamBasicDescription(), context: "tapFormat"))
     }
 
+    private func createAggregate(for process: AudioProcess, output: OutputDevice?, taps: [Tap]) throws {
+        var composition: [String: Any] = [
+            kAudioAggregateDeviceNameKey: OutputDevice.aggregatePrefix + process.id,
+            kAudioAggregateDeviceUIDKey: UUID().uuidString,
+            kAudioAggregateDeviceIsPrivateKey: true,
+            kAudioAggregateDeviceIsStackedKey: false,
+            kAudioAggregateDeviceTapAutoStartKey: true,
+            kAudioAggregateDeviceTapListKey: taps.map {
+                [kAudioSubTapDriftCompensationKey: true, kAudioSubTapUIDKey: $0.uuid.uuidString] as [String: Any]
+            },
+        ]
+        if let output {
+            composition[kAudioAggregateDeviceMainSubDeviceKey] = output.uid
+            composition[kAudioAggregateDeviceSubDeviceListKey] = [[kAudioSubDeviceUIDKey: output.uid]]
+        }
+        try check(AudioHardwareCreateAggregateDevice(composition as CFDictionary, &aggregateID), "AudioHardwareCreateAggregateDevice")
+    }
+
     private func create(process: AudioProcess, outputDevice: OutputDevice?, source: OutputDevice?, gain: Float) throws {
         // This one silences the app wherever it plays, now or later.
-        var taps = [try createTap(CATapDescription(stereoMixdownOfProcesses: process.objectIDs), for: process)]
-        guard let outputDevice else { return }
+        let everywhere = try createTap(CATapDescription(stereoMixdownOfProcesses: process.objectIDs), for: process)
+        // A tap does nothing until a device includes it, not even silencing. The device doesn't
+        // have to run, or to have any output.
+        guard let outputDevice else { return try createAggregate(for: process, output: nil, taps: [everywhere]) }
         AudioRenderer.warmUp
 
         // But its stereo mix comes out too quiet when the app plays on a device with more than
         // two channels: 8 times with 16 (Apple's FB13479345). Then listen to each of that
         // device's streams as they are, and mix them here.
+        var taps = [everywhere]
         var mix: [ChannelMix]?
         if let source {
             do {
-                taps = try source.format.streamChannelCounts.indices.map {
+                let streams = try source.format.streamChannelCounts.indices.map {
                     try createTap(CATapDescription(__processes: process.objectIDs.map { NSNumber(value: $0) }, andDeviceUID: source.uid, withStream: $0), for: process)
                 }
                 mix = ChannelMix.downmix(
-                    channelCount: taps.reduce(0) { $0 + Int($1.format.mChannelsPerFrame) },
+                    channelCount: streams.reduce(0) { $0 + Int($1.format.mChannelsPerFrame) },
                     pair: source.format.stereoPair, labels: source.format.channelLabels)
+                taps = streams + taps // The last one is there only to silence. The mix leaves it out.
             } catch {
                 routerLog.error("can't tap the source device, using macOS's own mix: \(error, privacy: .public)")
             }
         }
 
-        let composition: [String: Any] = [
-            kAudioAggregateDeviceNameKey: OutputDevice.aggregatePrefix + process.id,
-            kAudioAggregateDeviceUIDKey: UUID().uuidString,
-            kAudioAggregateDeviceMainSubDeviceKey: outputDevice.uid,
-            kAudioAggregateDeviceIsPrivateKey: true,
-            kAudioAggregateDeviceIsStackedKey: false,
-            kAudioAggregateDeviceTapAutoStartKey: true,
-            kAudioAggregateDeviceSubDeviceListKey: [[kAudioSubDeviceUIDKey: outputDevice.uid]],
-            kAudioAggregateDeviceTapListKey: taps.map {
-                [kAudioSubTapDriftCompensationKey: true, kAudioSubTapUIDKey: $0.uuid.uuidString] as [String: Any]
-            },
-        ]
-        try check(AudioHardwareCreateAggregateDevice(composition as CFDictionary, &aggregateID), "AudioHardwareCreateAggregateDevice")
+        try createAggregate(for: process, output: outputDevice, taps: taps)
 
         let inputStreams = aggregateID.streamChannelCounts(scope: kAudioDevicePropertyScopeInput)
         let layout = try Self.tapLayout(

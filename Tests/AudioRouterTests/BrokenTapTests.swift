@@ -16,8 +16,12 @@ private final class SimulatedAudio {
     /// What the app plays at each moment.
     var sound: (Double) -> Float = SimulatedAudio.tone
     var frozen: Range<Double>?
-    /// macOS starts the device when the tap gets audio. It doesn't say whether silence counts.
+    /// macOS starts the device when the tap gets audio, unless it's told to start at once. It
+    /// doesn't say whether silence counts.
     var silenceStartsTheDevice = true
+    var startingAtOnceWorks = true
+    /// Listed, but never asks for audio.
+    var brokenDevices: Set<String> = []
     /// Taps that will be broken from birth, or from the moment the app thaws.
     var bornBroken = 0
     var thawingBreaksTaps = false
@@ -25,9 +29,9 @@ private final class SimulatedAudio {
 
     nonisolated static func tone(_ time: Double) -> Float { Float(sin(time * 2 * .pi * 440)) * 0.3 }
 
-    func makeRoute(_ process: AudioProcess, _ device: OutputDevice?, _ gain: Float) throws -> SimulatedRoute {
+    func makeRoute(_ process: AudioProcess, _ device: OutputDevice?, _ gain: Float, _ startsAtOnce: Bool) throws -> SimulatedRoute {
         if creationFails { throw CoreAudioError.osStatus("test", -50) }
-        let route = SimulatedRoute(self, device, gain)
+        let route = SimulatedRoute(self, device, gain, startsAtOnce: startsAtOnce && startingAtOnceWorks)
         if bornBroken > 0 { (bornBroken, route.tap) = (bornBroken - 1, .silent) }
         routes.append(route)
         return route
@@ -53,14 +57,15 @@ private final class SimulatedRoute: AppRoute {
     let device: OutputDevice?
     let created: Double
     var tap = Tap.good
-    var isDeviceStuck = false
+    private let startsAtOnce: Bool
     /// The loudest it played in the last buffer.
     private(set) var output: Float = 0
     private(set) var isRunning = false
     private(set) var isStopped = false
     private var hasStarted = false
 
-    init(_ audio: SimulatedAudio, _ device: OutputDevice?, _ gain: Float) {
+    init(_ audio: SimulatedAudio, _ device: OutputDevice?, _ gain: Float, startsAtOnce: Bool) {
+        self.startsAtOnce = startsAtOnce
         self.audio = audio
         self.device = device
         created = audio.time
@@ -79,7 +84,7 @@ private final class SimulatedRoute: AppRoute {
 
     func render() {
         output = 0
-        guard isRunning, !isDeviceStuck, device != nil else { return }
+        guard isRunning, let device, !audio.brokenDevices.contains(device.uid) else { return }
         var input = [Float](repeating: 0, count: 2 * SimulatedAudio.frames), result = input
         for frame in 0..<SimulatedAudio.frames {
             let time = audio.time + Double(frame) / SimulatedAudio.rate
@@ -89,7 +94,7 @@ private final class SimulatedRoute: AppRoute {
             (input[2 * frame], input[2 * frame + 1]) = (delivered, delivered)
         }
         if !hasStarted {
-            guard audio.silenceStartsTheDevice ? !audio.isFrozen(at: audio.time) : input.contains(where: { $0 != 0 }) else { return }
+            guard startsAtOnce || (audio.silenceStartsTheDevice ? !audio.isFrozen(at: audio.time) : input.contains(where: { $0 != 0 })) else { return }
             hasStarted = true
         }
         let size = UInt32(input.count * MemoryLayout<Float>.size)
@@ -113,16 +118,17 @@ final class BrokenTapTests: XCTestCase {
     private var audio = SimulatedAudio()
     private var routing: RoutingManager!
 
-    private func launch(_ preference: AppPreference = AppPreference(deviceUID: "headphones"), repairsTaps: Bool = true,
+    private func launch(_ preference: AppPreference = AppPreference(deviceUID: "headphones"), fallback: FallbackOutput = .systemDefault, repairsTaps: Bool = true,
                         _ prepare: (SimulatedAudio) -> Void = { _ in }) {
         audio = SimulatedAudio()
         prepare(audio)
         let store = AppPreferenceStore(defaults: MemoryDefaults())
         store.save(["music": preference])
-        routing = RoutingManager(store: store, permission: FakePermission(.authorized), scheduler: audio.scheduler, repairsTaps: repairsTaps) { [audio] process, device, _, gain in
-            try audio.makeRoute(process, device, gain)
+        store.saveFallback(fallback)
+        routing = RoutingManager(store: store, permission: FakePermission(.authorized), scheduler: audio.scheduler, repairsTaps: repairsTaps) { [audio] process, device, _, gain, startsAtOnce in
+            try audio.makeRoute(process, device, gain, startsAtOnce)
         }
-        routing.update(devices: [.speakers, .headphones], defaultDeviceUID: "speakers")
+        routing.update(devices: [.speakers, .headphones, .monitor], defaultDeviceUID: "speakers")
         setPlaying(true)
         run(5.3)
         XCTAssertEqual(audio.routes.count, 1)
@@ -344,9 +350,132 @@ final class BrokenTapTests: XCTestCase {
         audio.live[0].tap = .silent
         run(20)
         XCTAssertEqual(audio.routes.count, 2)
-        audio.live[0].isDeviceStuck = true
+        audio.brokenDevices = ["headphones"]
         run(2 * RoutingManager.stallCheckInterval)
         XCTAssertTrue(audio.live.isEmpty || audio.routes.count > 2, "\(routing.states)")
+    }
+
+    // MARK: Devices that break
+
+    private var hasFailed: Bool { if case .failed = routing.states["music"] { true } else { false } }
+
+    /// It's still listed, but it doesn't ask for audio any more. With the app quiet or frozen, all
+    /// that comes from the tap is the same as if the device worked.
+    func testDeviceThatBreaksAfterARepairIsReported() {
+        let cases: [(preference: AppPreference, fallback: FallbackOutput, substitute: String?)] = [
+            (AppPreference(deviceUID: "headphones"), .systemDefault, "headphones"), // Only holding the app back.
+            (AppPreference(deviceUID: "headphones", volume: 0.5), .systemDefault, "speakers"),
+            (AppPreference(deviceUID: "headphones", isMuted: true), .systemDefault, nil),
+            (AppPreference(deviceUID: "headphones"), .silence, nil),
+            (AppPreference(deviceUID: "headphones"), .device(uid: "monitor", name: "Monitor"), "monitor"),
+        ]
+        for (preference, fallback, substitute) in cases {
+            for silenceStarts in [true, false] {
+                for isFrozen in [true, false] {
+                    let name = "\(preference), \(fallback), silence starts the device: \(silenceStarts), frozen: \(isFrozen)"
+                    launch(preference, fallback: fallback) { $0.silenceStartsTheDevice = silenceStarts }
+                    if isFrozen {
+                        // The app is back in 3 s. The device isn't.
+                        audio.freeze(for: 3)
+                        run(2)
+                    } else {
+                        let start = audio.time
+                        audio.sound = { $0 >= start && $0 < start + 20 ? 0 : SimulatedAudio.tone($0) }
+                        run(4)
+                        XCTAssertEqual(routing.states["music"], .waitingForSound, name)
+                    }
+                    XCTAssertEqual(audio.routes.count, 2, name)
+                    audio.brokenDevices = ["headphones"]
+                    var heard = run(16)
+                    XCTAssertTrue(hasFailed, name)
+                    XCTAssertEqual(heard.released, 0, name)
+                    XCTAssertEqual(audio.live.map { $0.device?.uid }, [substitute], name)
+                    heard = run(30)
+                    XCTAssertTrue(hasFailed, name)
+                    XCTAssertEqual(heard.released, 0, name)
+                    XCTAssertEqual(heard.waiting, 0, name)
+                    XCTAssertLessThan(heard.peak, 0.3 * preference.gain + 0.001, name)
+                    if let substitute, substitute != "headphones" { XCTAssertGreaterThan(run(1).sound, 0.98, name) }
+
+                    audio.brokenDevices = []
+                    routing.retry("music")
+                    heard = run(4)
+                    XCTAssertEqual(heard.released, 0, name)
+                    XCTAssertEqual(heard.state, active, name)
+                    XCTAssertEqual(audio.live.map { $0.device?.uid }, ["headphones"], name)
+                    if preference.gain > 0 { XCTAssertGreaterThan(run(1).sound, 0.98, name) }
+                    routing.shutDown()
+                }
+            }
+        }
+    }
+
+    /// With no attempts left it's a broken device like any other, and at 100% that means what
+    /// was chosen for it: the system default.
+    func testDeviceThatNeverComesBackIsGivenUpInTheEnd() {
+        launch()
+        audio.freeze(for: 3)
+        run(2)
+        audio.brokenDevices = ["headphones"]
+        XCTAssertEqual(run(60).released, 0)
+        run(60)
+        XCTAssertTrue(audio.live.isEmpty)
+        XCTAssertTrue(hasFailed)
+        audio.brokenDevices = []
+        routing.retry("music")
+        XCTAssertEqual(run(4).state, active)
+        XCTAssertGreaterThan(run(1).sound, 0.98)
+    }
+
+    /// A short sound goes by between two looks, and the pause is long enough to stop the device.
+    func testDeviceThatBreaksDuringAPauseIsReported() {
+        launch()
+        let start = audio.time
+        audio.sound = { $0 < start || (3...3.3).contains($0 - start) || $0 > start + 40 ? SimulatedAudio.tone($0) : 0 }
+        while audio.routes.count == 1 { audio.step() }
+        run(start + 3.4 - audio.time)
+        XCTAssertTrue(audio.live[0].hasSounded)
+        setPlaying(false)
+        run(35)
+        XCTAssertFalse(audio.live[0].isRunning)
+        audio.brokenDevices = ["headphones"]
+        setPlaying(true)
+        XCTAssertEqual(run(4).released, 0)
+        XCTAssertTrue(hasFailed)
+    }
+
+    /// Each resume gives the device its time again. It's the app that is quiet.
+    func testPausingAQuietAppAgainAndAgainIsNotABrokenDevice() {
+        for silenceStarts in [true, false] {
+            launch { $0.silenceStartsTheDevice = silenceStarts }
+            let start = audio.time
+            audio.sound = { $0 < start || $0 > start + 200 ? SimulatedAudio.tone($0) : 0 }
+            for cycle in 1...25 {
+                let quiet = run(6)
+                setPlaying(false)
+                let paused = run(2)
+                setPlaying(true)
+                XCTAssertEqual(quiet.released + paused.released, 0, "cycle \(cycle), silence starts the device: \(silenceStarts)")
+                XCTAssertEqual(quiet.failed + paused.failed, 0, "cycle \(cycle), silence starts the device: \(silenceStarts)")
+            }
+            run(1)
+            XCTAssertGreaterThan(run(1).sound, 0.98)
+            routing.shutDown()
+        }
+    }
+
+    /// If macOS made the device wait for a sound no matter what, a frozen app would look like a
+    /// broken device again. Even so it's not let go of while there are attempts left.
+    func testAppIsHeldEvenIfTheDeviceDoesNotStartAtOnce() {
+        for duration in [3.0, 6, 12, 40] {
+            launch { ($0.silenceStartsTheDevice, $0.startingAtOnceWorks) = (false, false) }
+            audio.freeze(for: duration)
+            XCTAssertEqual(run(duration).released, 0)
+            XCTAssertEqual(run(32).released, 0)
+            XCTAssertGreaterThan(run(1).sound, 0.98)
+            XCTAssertEqual(routing.states["music"], active)
+            routing.shutDown()
+        }
     }
 
     // MARK: Starting over
@@ -370,6 +499,20 @@ final class BrokenTapTests: XCTestCase {
             XCTAssertGreaterThan(run(1).sound, 0.98)
             routing.shutDown()
         }
+    }
+
+    /// After sleep nothing says that the device was working, so there's no repair to hold on to.
+    func testBrokenDeviceOnWakingIsLikeAnyOther() {
+        launch()
+        audio.live[0].tap = .silent
+        audio.bornBroken = .max
+        run(10)
+        audio.brokenDevices = ["headphones"]
+        routing.systemWillSleep()
+        routing.systemDidWake()
+        run(3.1)
+        XCTAssertTrue(audio.live.isEmpty)
+        XCTAssertTrue(hasFailed)
     }
 
     // MARK: Before macOS 26

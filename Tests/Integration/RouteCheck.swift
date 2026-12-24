@@ -44,6 +44,7 @@ struct RouteCheck {
         try await followingTheDefault(first: two, second: sixteen)
         try await transitions(first: two, second: sixteen)
         try await whenNothingWorks(first: two, second: sixteen)
+        try await startingWithoutSound(first: two, second: sixteen)
         try await freezes(first: two, second: sixteen)
         try await digitalSilence(first: two, second: sixteen)
         try await longRun(from: sixteen, to: two)
@@ -357,7 +358,24 @@ struct RouteCheck {
     /// up to a tenth over.
     static let full: Float = 0.17
 
+    /// The tap is real, and silences the app. The device never asks for audio.
+    @MainActor final class StuckRoute: AppRoute {
+        private let route: ProcessRouter
+        private(set) var isRunning = false
+        init(_ route: ProcessRouter) { self.route = route }
+        var gain: Float { get { route.gain } set { route.gain = newValue } }
+        var level: Float { 0 }
+        var callbackCount: UInt32 { 0 }
+        var cutCount: UInt32 { 0 }
+        var isSilent: Bool { false }
+        var hasSounded: Bool { false }
+        func start() { isRunning = true }
+        func suspend() { isRunning = false }
+        func stop() { isRunning = false; route.stop() }
+    }
+
     @MainActor final class Faults {
+        var stuckDevices = false
         var devices = false
         var silences = 0
         var failedSilences = 0
@@ -367,7 +385,7 @@ struct RouteCheck {
             guard let last else { return "no route" }
             return "running \(last.isRunning), \(last.callbackCount) callbacks, \(last.cutCount) cuts, silent \(last.isSilent), level \(last.level)"
         }
-        func route(_ process: AudioProcess, _ device: OutputDevice?, _ source: OutputDevice?, _ gain: Float) throws -> any AppRoute {
+        func route(_ process: AudioProcess, _ device: OutputDevice?, _ source: OutputDevice?, _ gain: Float, _ startsAtOnce: Bool) throws -> any AppRoute {
             if device != nil, devices { throw CoreAudioError.osStatus("on purpose", -1) }
             if device == nil, silences > 0 {
                 silences -= 1
@@ -375,7 +393,12 @@ struct RouteCheck {
                 throw CoreAudioError.osStatus("on purpose", -1)
             }
             routes += 1
-            let route = try ProcessRouter(process: process, outputDevice: device, source: source, gain: gain)
+            let route = try ProcessRouter(process: process, outputDevice: device, source: source, gain: gain, startsAtOnce: startsAtOnce)
+            if device != nil, stuckDevices {
+                let stuck = StuckRoute(route)
+                last = stuck
+                return stuck
+            }
             last = route
             return route
         }
@@ -393,7 +416,7 @@ struct RouteCheck {
         _ = try await playerProcess()
         func start(_ faults: Faults, _ preference: AppPreference) -> AppServices {
             store.save([playerID: preference])
-            let services = AppServices(routing: RoutingManager(store: store, makeRoute: { try faults.route($0, $1, $2, $3) }))
+            let services = AppServices(routing: RoutingManager(store: store, makeRoute: { try faults.route($0, $1, $2, $3, $4) }))
             services.start()
             return services
         }
@@ -433,6 +456,42 @@ struct RouteCheck {
         try await Task.sleep(for: .seconds(1))
         heard = atFirst.heard
         Report.check(heard.peak > 0.1 && heard.peak < full, "and it plays there by itself when it works again, never at full volume (\(heard))")
+        try await quit(player)
+    }
+
+    // MARK: Starting without a sound
+
+    /// Apple says that a device with a tap can wait for the first audio, but not whether silence
+    /// counts. If a repair is to tell a broken device from a quiet or frozen app, the device has to
+    /// start in both cases when it's told not to wait.
+    @MainActor static func startingWithoutSound(first: OutputDevice, second: OutputDevice) async throws {
+        Report.section("Starting without a sound")
+        try SystemAudioObject.setDefaultOutputDevice(first.objectID)
+        let atFirst = try Monitor(first)
+        let player = try await launchPlayer()
+        let process = try await playerProcess()
+        func callbacks(startsAtOnce: Bool) async throws -> UInt32 {
+            let route = try ProcessRouter(process: process, outputDevice: second, gain: 1, startsAtOnce: startsAtOnce)
+            defer { route.stop() }
+            try route.start()
+            try await Task.sleep(for: .seconds(1.5))
+            return route.callbackCount
+        }
+        func measure(_ app: String) async throws {
+            let waiting = try await callbacks(startsAtOnce: false), atOnce = try await callbacks(startsAtOnce: true)
+            Report.notice("\(app), callbacks in 1.5 s: \(waiting) if the device waits for a sound, \(atOnce) if it starts at once")
+            Report.check(atOnce > 100, "\(app): the device starts at once")
+        }
+        try await measure("app playing")
+        kill(player.processIdentifier, SIGHUP)
+        try await Task.sleep(for: .seconds(1))
+        atFirst.restart()
+        try await measure("app playing silence")
+        let freezing = Task { @MainActor in try await freeze("\(player.processIdentifier)", for: 5) {} }
+        try await Task.sleep(for: .milliseconds(500))
+        try await measure("app frozen")
+        try await freezing.value
+        Report.check(atFirst.heard.peak == 0, "and nothing is heard on the default output (\(atFirst.heard))")
         try await quit(player)
     }
 
@@ -489,7 +548,7 @@ struct RouteCheck {
         store.save([playerID: AppPreference(deviceUID: second.uid, deviceName: second.name)])
         store.saveFallback(.systemDefault)
         let faults = Faults()
-        let services = AppServices(routing: RoutingManager(store: store, makeRoute: { try faults.route($0, $1, $2, $3) }))
+        let services = AppServices(routing: RoutingManager(store: store, makeRoute: { try faults.route($0, $1, $2, $3, $4) }))
         services.start()
         return (faults, services)
     }
@@ -562,14 +621,36 @@ struct RouteCheck {
             Report.check(isClean, "with a whole second without cuts")
             Report.check(!hasFailed && services.routing.states[playerID] == .active(deviceUID: second.uid), "and the device was never taken for broken (\(states))")
         }
+
+        // The device breaks during the silence, and the app plays again.
+        if RoutingManager.tapsLoseTheirPlace {
+            atFirst.restart()
+            faults.stuckDevices = true // From the next route on, which is the repair.
+            kill(player.processIdentifier, SIGHUP)
+            var delay = 0.0, hasFailed = false
+            while delay < 15, !hasFailed {
+                try await Task.sleep(for: .milliseconds(100))
+                delay += 0.1
+                if case .failed = services.routing.states[playerID] { hasFailed = true }
+            }
+            kill(player.processIdentifier, SIGHUP)
+            try await Task.sleep(for: .seconds(5))
+            if case .failed = services.routing.states[playerID] {} else { hasFailed = false }
+            Report.check(hasFailed && atFirst.heard.peak == 0, "a device that breaks during a repair is reported in \(delay) s, and nothing leaks (\(atFirst.heard))")
+            faults.stuckDevices = false
+            atSecond.restart()
+            services.routing.retry(playerID)
+            try await Task.sleep(for: .seconds(2))
+            Report.check(atSecond.heard.isPlaying(0.25) && atFirst.heard.peak == 0, "trying again plays it on its device, and nothing leaks (\(atSecond.heard))")
+        }
         try await quit(player)
     }
 
     // MARK: A minute
 
-    /// What a minute with a route adds to the machine's own cuts. The limits come from 34 minutes
-    /// of real noise: in 33 the route had at most 4 more cuts than the control, and the most it
-    /// was off by was 0.2 s.
+    /// What a minute with a route adds to the machine's own cuts. The limits come from 29 minutes
+    /// of real noise: in 28 the route had at most 4 more cuts than the control, in the other one 5,
+    /// and the most it was off by was 0.09 s.
     struct Minute {
         enum Verdict { case good, bad, invalid }
         var routeCuts: Int, routeTime: Double
@@ -597,7 +678,7 @@ struct RouteCheck {
         let store = AppPreferenceStore(defaults: defaults)
         store.save([playerID: AppPreference(deviceUID: target.uid, deviceName: target.name)])
         let faults = Faults()
-        let services = AppServices(routing: RoutingManager(store: store, makeRoute: { try faults.route($0, $1, $2, $3) }))
+        let services = AppServices(routing: RoutingManager(store: store, makeRoute: { try faults.route($0, $1, $2, $3, $4) }))
         services.start()
         defer { services.routing.shutDown() }
         let atOriginal = try Monitor(original), atTarget = try Monitor(target)

@@ -33,7 +33,7 @@ final class RoutingTests: XCTestCase {
         services = AppServices(
             processStore: AudioProcessStore(source: processes, scheduler: scheduler),
             systemAudio: SystemAudioController(source: devices, alert: alert, scheduler: scheduler),
-            routing: RoutingManager(store: AppPreferenceStore(defaults: defaults), permission: permission, scheduler: scheduler, repairsTaps: true) { [unowned self] process, device, source, gain in
+            routing: RoutingManager(store: AppPreferenceStore(defaults: defaults), permission: permission, scheduler: scheduler, repairsTaps: true) { [unowned self] process, device, source, gain, _ in
                 if let creationError { throw creationError }
                 if let device, brokenDevices.contains(device.uid) { throw CoreAudioError.unsupportedFormat("test") }
                 if device == nil, silenceFailures > 0 {

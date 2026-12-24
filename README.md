@@ -61,6 +61,18 @@ Then hit Run (⌘R) in Xcode. `project.yml` is the source of truth for the
 Xcode project (via [XcodeGen](https://github.com/yonaskolb/XcodeGen)) — the
 `.xcodeproj` itself isn't committed.
 
+### Tests
+
+```bash
+xcodebuild test -project AudioRouter.xcodeproj -scheme AudioRouter CODE_SIGNING_ALLOWED=NO
+```
+
+The tests use fake devices and synthetic audio, so they never touch your Mac's
+sound or permissions. CI also routes a real app with real process taps between
+two loopback devices, in a throwaway virtual machine
+([`Tests/Integration`](Tests/Integration)). `scripts/sync-strings.sh` keeps the
+translations in step with the code, and `scripts/snapshots.sh` renders the panel.
+
 ### First run: audio capture permission
 
 The first time you route an app's audio, macOS will ask you to grant

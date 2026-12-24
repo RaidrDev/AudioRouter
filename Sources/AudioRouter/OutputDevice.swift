@@ -1,10 +1,24 @@
 import AudioToolbox
 
+/// The parts of a device's format a route is built around. If any of them changes — a
+/// Bluetooth headset switching to call mode, a new sample rate — the route is rebuilt.
+struct OutputFormat: Hashable {
+    var streamChannelCounts: [Int] = [2]
+    var inputStreamCount = 0
+    var sampleRate: Double = 48_000
+    var stereoPair = StereoPair.standard
+    /// What each output channel is for (`kAudioChannelLabel_…`). Empty if the device doesn't say.
+    var channelLabels: [AudioChannelLabel] = []
+
+    var channelCount: Int { streamChannelCounts.reduce(0, +) }
+}
+
 struct OutputDevice: Identifiable, Hashable {
     let objectID: AudioObjectID
     let uid: String
     let name: String
     let transportType: UInt32
+    var format = OutputFormat()
 
     var id: String { uid }
 
@@ -27,27 +41,37 @@ struct OutputDevice: Identifiable, Hashable {
         }
     }
 
+    /// Name prefix of the private aggregate devices each route creates.
+    static let aggregatePrefix = "AudioRouter-"
+
     static func listAll() -> [OutputDevice] {
         guard let deviceIDs = try? SystemAudioObject.allDevices() else { return [] }
         return deviceIDs.compactMap { deviceID in
-            guard deviceID.outputChannelCount() > 0,
+            let streams = deviceID.streamChannelCounts(scope: kAudioDevicePropertyScopeOutput)
+            guard streams.reduce(0, +) > 0,
                   let uid = deviceID.readString(kAudioDevicePropertyDeviceUID),
                   let name = deviceID.readString(kAudioObjectPropertyName),
-                  !name.hasPrefix("AudioRouter-")
+                  !name.hasPrefix(aggregatePrefix)
             else { return nil }
-            let transportType = (try? deviceID.read(kAudioDevicePropertyTransportType, as: UInt32(0), context: "transportType")) ?? 0
-            return OutputDevice(objectID: deviceID, uid: uid, name: name, transportType: transportType)
+            return OutputDevice(
+                objectID: deviceID,
+                uid: uid,
+                name: name,
+                transportType: (try? deviceID.read(kAudioDevicePropertyTransportType, as: UInt32(0), context: "transportType")) ?? 0,
+                format: OutputFormat(
+                    streamChannelCounts: streams,
+                    inputStreamCount: deviceID.streamChannelCounts(scope: kAudioDevicePropertyScopeInput).count,
+                    sampleRate: (try? deviceID.read(kAudioDevicePropertyNominalSampleRate, as: Float64(0), context: "sampleRate")) ?? 48_000,
+                    stereoPair: deviceID.preferredStereoPair(),
+                    channelLabels: streams.reduce(0, +) > 2 ? deviceID.outputChannelLabels() : []
+                )
+            )
         }
         .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
     }
 
-    static func systemDefault() -> OutputDevice? {
-        guard let deviceID = try? SystemAudioObject.defaultOutputDevice(),
-              deviceID.isValid,
-              let uid = deviceID.readString(kAudioDevicePropertyDeviceUID),
-              let name = deviceID.readString(kAudioObjectPropertyName)
-        else { return nil }
-        let transportType = (try? deviceID.read(kAudioDevicePropertyTransportType, as: UInt32(0), context: "transportType")) ?? 0
-        return OutputDevice(objectID: deviceID, uid: uid, name: name, transportType: transportType)
+    static func systemDefaultUID() -> String? {
+        guard let deviceID = try? SystemAudioObject.defaultOutputDevice(), deviceID.isValid else { return nil }
+        return deviceID.readString(kAudioDevicePropertyDeviceUID)
     }
 }

@@ -3,22 +3,22 @@ import OSLog
 
 private let permissionLog = Logger(subsystem: "dev.raidr.audiorouter", category: "Permission")
 
-/// Triggers the native "Screen & System Audio Recording" permission dialog on first launch.
+/// Reads and requests the "System Audio Recording" permission.
 ///
-/// There is no public API for this yet (as of macOS 15), only the private one TCC itself
-/// uses internally. Since this app isn't sandboxed / App Store-distributed, calling it
-/// directly is the only way to avoid asking the user to add the app manually every time.
-/// If Apple removes or renames this symbol in a future release, `requestIfNeeded` just
-/// becomes a no-op and the user falls back to adding the app by hand in System Settings.
+/// Apple has no public API to ask for it or read its state, so this uses the private calls
+/// macOS itself uses (`TCCAccessPreflight` / `TCCAccessRequest`). If Apple removes them, the
+/// status becomes `.unavailable`: AudioRouter then creates routes anyway and macOS decides.
 enum AudioCapturePermission {
     enum Status {
         case authorized
         case denied
-        case unknown
+        case notDetermined
+        /// The private API is gone, so there's no way to know.
+        case unavailable
     }
 
     private typealias PreflightFn = @convention(c) (CFString, CFDictionary?) -> Int
-    private typealias RequestFn = @convention(c) (CFString, CFDictionary?, @escaping (Bool) -> Void) -> Void
+    private typealias RequestFn = @convention(c) (CFString, CFDictionary?, @escaping @Sendable (Bool) -> Void) -> Void
 
     nonisolated(unsafe) private static let tccHandle: UnsafeMutableRawPointer? = {
         dlopen("/System/Library/PrivateFrameworks/TCC.framework/Versions/A/TCC", RTLD_NOW)
@@ -35,28 +35,40 @@ enum AudioCapturePermission {
     }()
 
     static func currentStatus() -> Status {
-        guard let preflight else { return .unknown }
+        // Knowing that nobody has answered yet is no use without a way to ask.
+        guard let preflight, request != nil else { return .unavailable }
         switch preflight("kTCCServiceAudioCapture" as CFString, nil) {
         case 0: return .authorized
         case 1: return .denied
-        default: return .unknown
+        default: return .notDetermined
         }
     }
 
-    /// Shows the system permission dialog if the user hasn't been asked yet.
-    /// Does nothing if already authorized/denied, or if the SPI isn't available.
-    static func requestIfNeeded() {
-        let status = currentStatus()
-        permissionLog.notice("audio capture permission status at launch: \(String(describing: status), privacy: .public)")
-
-        guard status != .authorized else { return }
+    /// Shows the system dialog. macOS only shows it once; after that the answer lives in
+    /// System Settings.
+    static func request(completion: @escaping @Sendable () -> Void) {
         guard let request else {
-            permissionLog.error("TCCAccessRequest unavailable, cannot prompt automatically")
+            permissionLog.error("TCCAccessRequest unavailable, cannot prompt")
             return
         }
-
         request("kTCCServiceAudioCapture" as CFString, nil) { granted in
             permissionLog.notice("audio capture permission request result: \(granted, privacy: .public)")
+            completion()
         }
+    }
+}
+
+@MainActor
+protocol PermissionProviding: AnyObject {
+    var status: AudioCapturePermission.Status { get }
+    func request(completion: @escaping @MainActor () -> Void)
+}
+
+@MainActor
+final class SystemAudioCapturePermission: PermissionProviding {
+    var status: AudioCapturePermission.Status { AudioCapturePermission.currentStatus() }
+
+    func request(completion: @escaping @MainActor () -> Void) {
+        AudioCapturePermission.request { Task { @MainActor in completion() } }
     }
 }

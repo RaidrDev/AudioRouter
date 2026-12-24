@@ -39,9 +39,48 @@ targets:
         MARKETING_VERSION: "0.2.1"
         CURRENT_PROJECT_VERSION: "4"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        SWIFT_EMIT_LOC_STRINGS: YES
+        SWIFT_OBJC_BRIDGING_HEADER: Sources/AudioRouter/AudioRouter-Bridging-Header.h
     entitlements:
       path: Sources/AudioRouter/AudioRouter.entitlements
       properties:
         com.apple.security.app-sandbox: false
         com.apple.security.device.audio-input: true
         com.apple.security.automation.apple-events: true
+
+  # Compiles the app's sources directly instead of running inside the app: a hosted test would
+  # launch AudioRouter, which asks for permissions and touches real audio devices.
+  AudioRouterTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - path: Tests/AudioRouterTests
+      - path: Sources/AudioRouter
+        excludes:
+          - AudioRouterApp.swift
+          - UpdaterController.swift
+          - MenuContentView.swift
+          - Info.plist
+          - "*.entitlements"
+          - Assets.xcassets
+          - InfoPlist.xcstrings
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.raidr.audiorouter.tests
+        GENERATE_INFOPLIST_FILE: YES
+        SWIFT_OBJC_BRIDGING_HEADER: Sources/AudioRouter/AudioRouter-Bridging-Header.h
+
+schemes:
+  AudioRouter:
+    build:
+      targets:
+        AudioRouter: all
+        AudioRouterTests: [test]
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets:
+        - AudioRouterTests
+    archive:
+      config: Release

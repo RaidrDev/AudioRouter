@@ -45,6 +45,7 @@ struct RouteCheck {
         try await transitions(first: two, second: sixteen)
         try await whenNothingWorks(first: two, second: sixteen)
         try await freezes(first: two, second: sixteen)
+        try await digitalSilence(first: two, second: sixteen)
         try await longRun(from: sixteen, to: two)
         try await longRun(from: two, to: sixteen)
 
@@ -71,6 +72,30 @@ struct RouteCheck {
         Report.check(cuts { $0[2_400...] = ArraySlice(repeating: 0, count: 21_600) }.count == 1, "sound that never comes back")
         Report.check(cuts { $0[..<21_600] = ArraySlice(repeating: 0, count: 21_600) }.count == 1, "sound that comes late")
         Report.check(cuts { $0[4_800..<4_900] = ArraySlice(repeating: 0, count: 100); $0[14_400..<14_500] = ArraySlice(repeating: 0, count: 100) }.count == 2, "two cuts are two")
+
+        func minute(_ route: (Int, Double), _ control: (Int, Double), repairs: Int = 0) -> Minute {
+            Minute(routeCuts: route.0, routeTime: route.1, controlCuts: control.0, controlTime: control.1, repairs: repairs)
+        }
+        let verdicts: [(String, Minute, Minute.Verdict)] = [
+            ("nothing", minute((0, 0), (0, 0)), .good),
+            ("4 cuts more than the control", minute((7, 0.6), (3, 0.1)), .good),
+            ("5 more", minute((8, 0.1), (3, 0.1)), .bad),
+            ("half a second more", minute((2, 0.55), (0, 0.05)), .good),
+            ("a bit over", minute((2, 0.56), (0, 0.05)), .bad),
+            ("a long silence", minute((1, 4.9), (0, 0)), .bad),
+            ("2 repairs", minute((8, 3.5), (0, 0), repairs: 2), .good),
+            ("2 repairs and a cut too many", minute((9, 3.5), (0, 0), repairs: 2), .bad),
+            ("2 repairs that took too long", minute((8, 3.51), (0, 0), repairs: 2), .bad),
+            ("3 repairs", minute((0, 0), (0, 0), repairs: 3), .bad),
+            ("8 cuts in the control", minute((8, 0.5), (8, 0.5)), .good),
+            ("9 cuts in the control", minute((0, 0), (9, 0.1)), .invalid),
+            ("a control that is broken for too long", minute((0, 0), (1, 0.51)), .invalid),
+            ("everything broken", minute((110, 9), (100, 9), repairs: 5), .invalid),
+        ]
+        for (name, minute, verdict) in verdicts { Report.check(minute.verdict == verdict, "a minute with \(name) is \(verdict)") }
+        let (good, bad, invalid) = (Minute.Verdict.good, Minute.Verdict.bad, Minute.Verdict.invalid)
+        Report.check([[good], [bad, good], [invalid, good]].allSatisfy(Minute.passes), "a good minute passes, the first or the second time")
+        Report.check(![[bad], [invalid], [bad, bad], [bad, invalid], [invalid, bad], [invalid, invalid], [bad, bad, good]].contains(where: Minute.passes), "and nothing else does")
     }
 
     // MARK: One route at a time
@@ -418,48 +443,150 @@ struct RouteCheck {
     /// app plays on as if nothing had happened.
     @MainActor static func freezes(first: OutputDevice, second: OutputDevice) async throws {
         Report.section("After a freeze")
-        try SystemAudioObject.setDefaultOutputDevice(first.objectID)
-        let defaults = UserDefaults(suiteName: "dev.raidr.audiorouter.routecheck.preferences")!
-        let store = AppPreferenceStore(defaults: defaults)
-        store.save([playerID: AppPreference(deviceUID: second.uid, deviceName: second.name, volume: 0.5)])
-        let faults = Faults()
-        let services = AppServices(routing: RoutingManager(store: store, makeRoute: { try faults.route($0, $1, $2, $3) }))
-        services.start()
+        let (faults, services) = try startAtFullVolume(first: first, second: second)
         defer { services.routing.shutDown() }
         let atFirst = try Monitor(first), atSecond = try Monitor(second)
         let player = try await launchPlayer()
-        for round in 1...3 {
-            for (name, target) in [("the app", "\(player.processIdentifier)"), ("the audio server", "$(pgrep -x coreaudiod)")] {
-                try await Task.sleep(for: .seconds(2))
-                let routes = faults.routes
-                atFirst.restart()
-                atSecond.restart()
-                try freeze(target)
-                // Up to a second until it's noticed, and half of silence to be sure.
-                var after = 0.0
-                repeat {
-                    try await Task.sleep(for: .milliseconds(500))
-                    after += 0.5
-                } while after < 6 && !(after >= 2 && atSecond.heard.isPlaying(0.125))
-                let heard = atSecond.heard
-                Report.note("the route: \(faults.state); the app: playing \(services.processStore.processes.first { $0.id == playerID }?.isRunningAudio ?? false)")
-                Report.check(heard.isPlaying(0.125) && atFirst.heard.peak == 0,
-                             "\(name) froze (\(round)): right again after at most \(after) s, with \(faults.routes - routes) new routes (\(heard))")
+        let app = ("the app", "\(player.processIdentifier)"), server = ("the audio server", "$(pgrep -x coreaudiod)")
+        // While the app is frozen its new taps don't get a sound either, and they can lose their
+        // place when it comes back. The next attempt is 5 s after the first one, and then 30.
+        let short = Array(repeating: [(app, 0.1, 6.0), (server, 0.1, 6.0)], count: 3).joined()
+        for ((name, target), duration, limit) in short + [(app, 1, 8), (app, 3, 8), (app, 10, 33)] {
+            try await Task.sleep(for: .seconds(2))
+            let routes = faults.routes
+            atFirst.restart()
+            atSecond.restart()
+            var hasFailed = false
+            func look() { if case .failed = services.routing.states[playerID] { hasFailed = true } }
+            try await freeze(target, for: duration, look)
+            let frozen = services.routing.states[playerID]
+            // Up to a second until it's noticed, and half of silence to be sure.
+            var after = 0.0
+            repeat {
+                try await Task.sleep(for: .milliseconds(500))
+                after += 0.5
+                look()
+            } while after < limit && !(after >= 2 && atSecond.heard.isPlaying(0.25))
+            let heard = atSecond.heard
+            Report.note("the route: \(faults.state); at the end of the freeze: \(frozen.map { "\($0)" } ?? "no state")")
+            Report.check(heard.isPlaying(0.25) && atFirst.heard.peak == 0,
+                         "\(name) froze for \(duration) s: right again after at most \(after) s, with \(faults.routes - routes) new routes, and nothing on the default output (\(heard))")
+            let isClean = try await isClean(atSecond, 0.25)
+            Report.check(isClean, "with a whole second without cuts")
+            Report.check(!hasFailed && services.routing.states[playerID] == .active(deviceUID: second.uid), "and the device was never taken for broken")
+            if duration >= 10, RoutingManager.tapsLoseTheirPlace {
+                Report.check(frozen == .waitingForSound, "while it was frozen it didn't say that it was playing")
             }
         }
         try await quit(player)
     }
 
-    /// Stops a process for a tenth of a second.
-    static func freeze(_ pid: String) throws {
+    /// At 100%, and with the system default as the fallback, giving up on the route plays the app
+    /// on the default output: any leak is heard.
+    @MainActor static func startAtFullVolume(first: OutputDevice, second: OutputDevice) throws -> (Faults, AppServices) {
+        try SystemAudioObject.setDefaultOutputDevice(first.objectID)
+        let store = AppPreferenceStore(defaults: UserDefaults(suiteName: "dev.raidr.audiorouter.routecheck.preferences")!)
+        store.save([playerID: AppPreference(deviceUID: second.uid, deviceName: second.name)])
+        store.saveFallback(.systemDefault)
+        let faults = Faults()
+        let services = AppServices(routing: RoutingManager(store: store, makeRoute: { try faults.route($0, $1, $2, $3) }))
+        services.start()
+        return (faults, services)
+    }
+
+    /// Sound that comes back in pieces never has a clean second. The machine's own cuts are rare.
+    @MainActor static func isClean(_ monitor: Monitor, _ level: Float) async throws -> Bool {
+        for _ in 0..<4 {
+            monitor.restart()
+            try await Task.sleep(for: .seconds(1.1))
+            let heard = monitor.heard
+            if heard.isPlaying(level), heard.cuts.isEmpty { return true }
+            Report.note("listening again: \(heard)")
+        }
+        return false
+    }
+
+    /// Stops a process for a while, looking at what happens meanwhile.
+    @MainActor static func freeze(_ pid: String, for duration: Double, _ look: () -> Void) async throws {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/sudo")
-        process.arguments = ["/bin/sh", "-c", "pid=\(pid); kill -STOP $pid; sleep 0.1; kill -CONT $pid"]
+        process.arguments = ["/bin/sh", "-c", "pid=\(pid); kill -STOP $pid; sleep \(duration); kill -CONT $pid"]
         try process.run()
-        process.waitUntilExit()
+        while process.isRunning {
+            try await Task.sleep(for: .milliseconds(20))
+            look()
+        }
+    }
+
+    // MARK: Digital silence
+
+    /// Many players keep their output open for a while after pausing, and play zeros. From here
+    /// that's the same as a tap that lost its place.
+    @MainActor static func digitalSilence(first: OutputDevice, second: OutputDevice) async throws {
+        Report.section("15 s of digital silence")
+        let (faults, services) = try startAtFullVolume(first: first, second: second)
+        defer { services.routing.shutDown() }
+        let atFirst = try Monitor(first), atSecond = try Monitor(second)
+        let player = try await launchPlayer()
+        try await Task.sleep(for: .seconds(3))
+        for (name, signal) in [("stopping dead", SIGHUP), ("fading out", SIGWINCH)] {
+            let routes = faults.routes
+            atFirst.restart()
+            atSecond.restart()
+            var states: [String] = [], hasFailed = false
+            func look(for duration: Double) async throws {
+                for _ in 0..<Int(duration * 10) {
+                    let state = services.routing.states[playerID].map { "\($0)" } ?? "no state"
+                    if state != states.last { states.append(state) }
+                    if case .failed = services.routing.states[playerID] { hasFailed = true }
+                    try await Task.sleep(for: .milliseconds(100))
+                }
+            }
+            kill(player.processIdentifier, signal)
+            try await look(for: 15)
+            let silent = atSecond.heard
+            // The last route was made during the silence: were there callbacks, silence would be enough to start it.
+            Report.note("\(name): \(faults.routes - routes) new routes, the last one \(faults.state), playing \(services.processStore.processes.first { $0.id == playerID }?.isRunningAudio ?? false)")
+            Report.check(silent.end < 0.5 && atFirst.heard.peak == 0, "\(name): silent everywhere from \(silent.end) s on")
+            if RoutingManager.tapsLoseTheirPlace {
+                Report.check(services.routing.states[playerID] == .waitingForSound, "and it doesn't say that it's playing")
+            }
+
+            atSecond.restart()
+            kill(player.processIdentifier, signal)
+            try await look(for: 3)
+            let heard = atSecond.heard
+            Report.check(heard.start < 0.5 && heard.isPlaying(0.25) && atFirst.heard.peak == 0,
+                         "it's heard again after \(heard.start) s, only on its device (\(heard)); on the default output, \(atFirst.heard)")
+            let isClean = try await isClean(atSecond, 0.25)
+            Report.check(isClean, "with a whole second without cuts")
+            Report.check(!hasFailed && services.routing.states[playerID] == .active(deviceUID: second.uid), "and the device was never taken for broken (\(states))")
+        }
+        try await quit(player)
     }
 
     // MARK: A minute
+
+    /// What a minute with a route adds to the machine's own cuts. The limits come from 34 minutes
+    /// of real noise: in 33 the route had at most 4 more cuts than the control, and the most it
+    /// was off by was 0.2 s.
+    struct Minute {
+        enum Verdict { case good, bad, invalid }
+        var routeCuts: Int, routeTime: Double
+        var controlCuts: Int, controlTime: Double
+        var repairs: Int
+
+        var verdict: Verdict {
+            // With the machine in that state, nothing can be said about the route.
+            guard controlCuts <= 8, controlTime <= 0.5 else { return .invalid }
+            // A repair is a silence, which counts as a cut at each end.
+            let time = routeTime - 1.5 * Double(repairs)
+            return repairs <= 2 && routeCuts - 2 * repairs <= controlCuts + 4 && time <= controlTime + 0.5 + 1e-9 ? .good : .bad
+        }
+
+        /// It can be repeated once, whatever the reason.
+        static func passes(_ verdicts: [Verdict]) -> Bool { verdicts.count <= 2 && verdicts.last == .good }
+    }
 
     /// The same tone with and without a route, at the same time and in the same machine. Cuts in
     /// both come from the machine.
@@ -476,19 +603,29 @@ struct RouteCheck {
         let atOriginal = try Monitor(original), atTarget = try Monitor(target)
         let player = try await launchPlayer(), control = try await launchPlayer("TonePlayer2")
         try await Task.sleep(for: .seconds(3))
-        atOriginal.restart()
-        atTarget.restart()
-        let skips = AudioRenderer.skips.count, routes = faults.routes
-        try await Task.sleep(for: .seconds(60))
-        let without = atOriginal.heard, with = atTarget.heard, repairs = faults.routes - routes
-        Report.note("with a route: \(with), route skipped \(AudioRenderer.skips.count &- skips)")
-        Report.note("without: \(without)")
-        Report.note("the route: \(faults.state)")
-        Report.notice("\(original.name) → \(target.name), 60 s: with a route \(with.cuts.count) cuts, \(with.cutTime) s in all; without, \(without.cuts.count) cuts, \(without.cutTime) s; \(repairs) taps made again")
-        Report.check(with.peak < 0.3 && without.peak < 0.3, "each is heard only on its own device")
-        Report.check(with.lastSound > 0.95 && without.lastSound > 0.95, "both are still playing at the end")
-        Report.check(with.cuts.count <= without.cuts.count + 10, "the route adds no more than 10 cuts to the machine's own (\(with.cuts.count) and \(without.cuts.count))")
-        Report.check(with.cutTime <= without.cutTime + 5, "nor more than 5 s of broken sound (\(with.cutTime) and \(without.cutTime))")
+        var verdicts: [Minute.Verdict] = []
+        repeat {
+            atOriginal.restart()
+            atTarget.restart()
+            let skips = AudioRenderer.skips.count, routes = faults.routes
+            try await Task.sleep(for: .seconds(60))
+            let without = atOriginal.heard, with = atTarget.heard
+            let minute = Minute(routeCuts: with.cuts.count, routeTime: with.cutTime, controlCuts: without.cuts.count, controlTime: without.cutTime, repairs: faults.routes - routes)
+            verdicts.append(minute.verdict)
+            Report.note("with a route: \(with), route skipped \(AudioRenderer.skips.count &- skips)")
+            Report.note("without: \(without)")
+            Report.note("the route: \(faults.state)")
+            Report.notice("\(original.name) → \(target.name), 60 s: with a route \(with.cuts.count) cuts, \(with.cutTime) s in all; without, \(without.cuts.count) cuts, \(without.cutTime) s; \(minute.repairs) taps made again: \(minute.verdict)")
+            // These can't be blamed on the machine, so they are never repeated.
+            Report.check(with.peak < 0.3 && without.peak < 0.3, "each is heard only on its own device")
+            var extra = 0.0
+            while extra < 3, atTarget.heard.lastSound <= 0.95 || atOriginal.heard.lastSound <= 0.95 {
+                try await Task.sleep(for: .milliseconds(100))
+                extra += 0.1
+            }
+            Report.check(extra < 3, "both are still playing at the end")
+        } while verdicts.last != .good && verdicts.count < 2
+        Report.check(Minute.passes(verdicts), "the route adds at most 4 cuts and 0.5 s to the machine's own, besides 2 repairs (\(verdicts))")
         try await quit(player)
         try await quit(control)
     }

@@ -1,89 +1,86 @@
-<section class="hero">
-  <div class="wrap">
-    <div class="pitch">
-      <h1>{{h1}}</h1>
-      <p class="lede">{{lede}}</p>
-      <a class="btn" href="{{download_url}}">{{icon_download}}{{cta}}</a>
-      <p class="facts">{{hero_facts}}</p>
-    </div>
-    <img class="shot" {{panel_image}} alt="{{shot_alt}}" fetchpriority="high">
+<section class="wrap hero">
+  <div class="pitch">
+    <h1>{{h1}}<span>.</span></h1>
+    <p class="lede">{{lede}}</p>
+    <a class="btn" href="{{download_url}}">{{icon_download}}{{cta}}</a>
+    <p class="facts">{{hero_facts}}</p>
   </div>
+  {{console}}
 </section>
 
-<section class="features" id="{{id_how}}">
-  <div class="wrap">
-    <div class="head">
-      <h2>{{panel_title}}</h2>
-      <p>{{panel_text}}</p>
-    </div>
-    <div class="tile">
-      <h3>{{f1}}</h3>
+<section class="wrap tour" id="{{id_how}}">
+  <div>
+    <h2>{{panel_title}}</h2>
+    <p>{{panel_text}}</p>
+    <details name="tour">
+      <summary>{{f1}}</summary>
       <p>{{f1_text}}</p>
-      <img class="shot" {{volume_image}} alt="{{f1_alt}}" loading="lazy">
-    </div>
-    <div class="tile">
-      <h3>{{f2}}</h3>
+      <img {{volume_image}} alt="{{f1_alt}}" loading="lazy">
+    </details>
+    <details name="tour">
+      <summary>{{f2}}</summary>
       <p>{{f2_text}}</p>
-      <img class="shot" {{ahead_image}} alt="{{f2_alt}}" loading="lazy">
-    </div>
-    <div class="tile wide">
+      <img {{ahead_image}} alt="{{f2_alt}}" loading="lazy">
+    </details>
+    <details name="tour">
+      <summary>{{f3}}</summary>
+      <p>{{f3_text}}</p>
+      <p>{{f3_tip}}</p>
+      <img {{missing_image}} alt="{{f3_alt}}" loading="lazy">
+    </details>
+  </div>
+  <figure>
+    <img {{panel_image}} alt="{{shot_alt}}" loading="lazy">
+    <figcaption>{{shot_caption}}</figcaption>
+  </figure>
+</section>
+
+<section class="manual">
+  <div class="wrap">
+    <div class="chapter">
       <div>
-        <h3>{{f3}}</h3>
-        <p>{{f3_text}}</p>
-        <p>{{f3_tip}}</p>
+        <h2>{{install_title}}</h2>
+        <svg class="print" viewBox="0 0 360 176" aria-hidden="true" fill="none" stroke-width="3.5" stroke-linecap="round">
+          <g stroke="#ff8248" transform="translate(0 48)">
+            <use href="#music"/><path d="M132 0C178 0 182 80 228 80"/><use href="#music" transform="translate(360 80) scale(-1 .65)"/>
+          </g>
+          <g stroke="#70d7ff" transform="translate(0 128)">
+            <use href="#safari"/><path d="M132 0C178 0 182 -80 228 -80"/><use href="#safari" transform="translate(360 -80) scale(-1 .65)"/>
+          </g>
+        </svg>
       </div>
-      <img class="shot" {{missing_image}} alt="{{f3_alt}}" loading="lazy">
+      <ol>
+        <li><h3>{{s1}}</h3><p>{{s1_text}}</p></li>
+        <li><h3>{{s2}}</h3><p>{{s2_text}}</p></li>
+        <li><h3>{{s3}}</h3><p>{{s3_text}}</p></li>
+      </ol>
     </div>
-    <p class="note">{{shot_caption}}</p>
-  </div>
-</section>
-
-<section class="guides">
-  <div class="wrap">
-    <h2>{{guides_title}}</h2>
-    <ul>
-      <li><a href="{{help}}#{{g1_id}}"><span class="pair">{{icon_music}}{{icon_headphones}}</span><b>{{g1}}</b><span>{{g1_text}}</span></a></li>
-      <li><a href="{{help}}#{{g2_id}}"><span class="pair">{{icon_speaker}}{{icon_muted}}</span><b>{{g2}}</b><span>{{g2_text}}</span></a></li>
-    </ul>
-  </div>
-</section>
-
-<section class="install">
-  <div class="wrap">
-    <div class="head">
-      <h2>{{install_title}}</h2>
-      <p>{{install_text}}</p>
-    </div>
-    <ol>
-      <li><h3>{{s1}}</h3><p>{{s1_text}}</p></li>
-      <li><h3>{{s2}}</h3><p>{{s2_text}}</p></li>
-      <li><h3>{{s3}}</h3><p>{{s3_text}}</p></li>
-    </ol>
-  </div>
-</section>
-
-<section class="trust">
-  <div class="wrap">
-    <h2>{{trust_title}}</h2>
-    <div class="list">
-      <div><h3>{{f4}}</h3><p>{{f4_text}}</p></div>
-      <div><h3>{{f5}}</h3><p>{{f5_text}}</p></div>
-      <div><h3>{{f6}}</h3><p>{{f6_text}}</p></div>
+    <div class="chapter">
+      <h2>{{guides_title}}</h2>
+      <div class="guides">
+        <a href="{{help}}#{{g1_id}}">{{g1}}</a>
+        <a href="{{help}}#{{g2_id}}">{{g2}}</a>
+      </div>
     </div>
   </div>
 </section>
 
-<section class="download" id="{{id_download}}">
-  <div class="wrap">
-    <img src="/assets/icon-256.png" alt="" width="112" height="112" loading="lazy">
-    <h2>{{dl_title}}</h2>
+<section class="wrap chapter download" id="{{id_download}}">
+  <div>
+    <img src="/assets/icon-256.png" alt="" width="90" height="90" loading="lazy">
+    <h2>AudioRouter</h2>
+    <p>{{requirements}}</p>
     <a class="btn" href="{{download_url}}">{{icon_download}}{{download_button}} {{version}}</a>
-    <p class="facts">{{hero_facts}} <a href="{{help}}">{{more_help}}</a>.</p>
     <details>
       <summary>{{verify_title}}</summary>
       <p>{{verify_text}}</p>
       <pre tabindex="0"><code>shasum -a 256 ~/Downloads/{{dmg}}
 {{sha256}}</code></pre>
     </details>
+  </div>
+  <div class="trust">
+    <h3>{{f4}}</h3><p>{{f4_text}}</p>
+    <h3>{{f5}}</h3><p>{{f5_text}}</p>
+    <h3>{{f6}}</h3><p>{{f6_text}}</p>
   </div>
 </section>

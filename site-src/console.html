@@ -1,0 +1,44 @@
+<figure class="instrument">
+  <div class="case">
+    <div class="face" aria-hidden="true">
+      <span><img src="/assets/signal.svg" width="38" height="34" alt="">AudioRouter</span>
+      <i class="grille"></i>
+    </div>
+    <div class="scope" aria-hidden="true">
+      <span class="music">{{icon_music}}{{music}}</span>
+      <span class="safari">{{icon_safari}}Safari</span>
+      <svg class="signals" viewBox="0 0 360 260" preserveAspectRatio="none">
+        <defs>
+          <path id="music" d="M0 0v1m6-3v5m6-9v12m6-10v8m6-14v20m6-19v18m6-13v8m6-18v28m6-36v44m6-31v18m6-25v32m6-62v92m6-72v52m6-36v20m6-27v34m6-45v56m6-48v40m6-29v18m6-23v28m6-20v12m6-10v8m6-7v6m6-4v2"/>
+          <path id="safari" d="M0 0v1M6 -2v4M12 -5v10M18 -3v6M24 -8v16M30 -17v34M36 -28v56M42 -13v26M48 -20v40M54 -11v22M60 -5v10M66 -8v16M72 -23v46M78 -15v30M84 -34v68M90 -22v44M96 -8v16M102 -14v28M108 -5v10M114 -9v18M120 -4v8M126 -2v4M132 -1v2"/>
+        </defs>
+        <g fill="none" stroke-width="3.5" stroke-linecap="round">
+          <g class="safari" transform="translate(0 195) scale(1 -1)" stroke="currentColor">
+            <use href="#safari"/>
+            <path class="cross" d="M132 0C178 0 182 130 228 130"/>
+            <path class="direct" d="M132 0h96"/>
+            <g class="end"><use href="#safari" transform="translate(360) scale(-1 .65)"/></g>
+          </g>
+          <g class="music" transform="translate(0 65)" stroke="currentColor">
+            <use href="#music"/>
+            <path class="cross" d="M132 0C178 0 182 130 228 130"/>
+            <path class="direct" d="M132 0h96"/>
+            <g class="end"><use href="#music" transform="translate(360) scale(-1 .65)"/></g>
+          </g>
+        </g>
+      </svg>
+      <span class="speakers">{{icon_speakers}}{{speakers}}</span>
+      <span class="phones">{{icon_headphones}}{{phones}}</span>
+    </div>
+    <div class="controls">
+      <span class="silent">{{icon_muted}}{{silent}}</span>
+      <label class="key">
+        <input type="checkbox" aria-describedby="routing">
+        {{icon_swap}}{{swap}}
+      </label>
+    </div>
+    <span id="routing" class="sr" aria-live="polite" aria-atomic="true">
+      <span class="initial">{{initial}}</span><span class="swapped">{{swapped}}</span>
+    </span>
+  </div>
+</figure>

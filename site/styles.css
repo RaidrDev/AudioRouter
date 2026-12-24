@@ -66,9 +66,8 @@ h1 span { color: var(--orange); }
     0 1.8cqw 2cqw -.9cqw #39372c80, 0 4cqw 5cqw -2cqw #39372c50,
     1cqw 7cqw 10cqw -3cqw #39372c32;
 }
-.face, .controls, .face span, .silent, .key { display: flex; align-items: center; }
-.face, .controls { justify-content: space-between; }
-.face { height: 12cqw; padding-inline: 1cqw; }
+.face, .controls, .face span, .key { display: flex; align-items: center; }
+.face { justify-content: space-between; height: 12cqw; padding-inline: 1cqw; }
 .face span { font-size: 3.6cqw; font-weight: 700; letter-spacing: -.055em; gap: 1cqw; }
 .face img { width: 5.2cqw; }
 .grille {
@@ -101,9 +100,7 @@ h1 span { color: var(--orange); }
 .case:has(:checked) .end { transform: none; }
 .case:has(:checked) .speakers { color: var(--amber); }
 .case:has(:checked) .phones { color: var(--ice); }
-.controls { height: max(17cqw, 70px); padding: 0 1cqw; gap: 2cqw; }
-.silent { color: #51514c; gap: 1.3cqw; font: 600 max(11px,2.1cqw)/1.25 ui-monospace, Menlo, monospace; text-transform: uppercase; letter-spacing: .035em; }
-.silent svg { width: 1.5em; height: 1.5em; }
+.controls { height: max(17cqw, 70px); justify-content: center; }
 .key {
   position: relative; justify-content: center; gap: 2cqw; padding: 0 4cqw;
   min-height: max(40px, 9.2cqw); border-radius: 2.2cqw;
@@ -231,17 +228,14 @@ footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; g
   .face { height: 13cqw; }
   .scope span svg { width: 8cqw; height: 8cqw; }
   .face span { font-size: 4.2cqw; }
-  .controls { text-align: left; }
-  .silent { max-width: 10em; }
   .manual li { grid-template-columns: 2.2em minmax(0, 1fr); }
   .tour summary, .guides a, h3 { font-size: 21px; }
   .tour, .chapter, .page { padding-block: 48px; gap: 32px; }
 }
 @media (max-width: 370px) {
-  .lang svg, .silent svg { display: none; }
+  .lang svg { display: none; }
   .site-header nav { gap: 12px; }
   .key { padding-inline: 3cqw; }
-  .silent { max-width: 7em; }
   .wrap { width: calc(100% - 32px); }
   .hero { gap: 24px; padding-block: 24px 48px; }
   .pitch .lede { font-size: 17px; margin-block: 12px 18px; }

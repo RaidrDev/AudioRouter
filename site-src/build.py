@@ -40,7 +40,6 @@ ICONS = {
     "headphones": '<path d="M2 14v-2a10 10 0 0 1 20 0v2"/><rect x="2" y="12" width="5" height="9" rx="2"/><rect x="17" y="12" width="5" height="9" rx="2"/>',
     "safari": '<circle cx="12" cy="12" r="10"/><path d="m17 7-3 7-7 3 3-7zM10 10l4 4"/>',
     "swap": '<path d="M3 7h18l-5-5M21 17H3l5 5"/>',
-    "muted": '<path d="M3 10v4h4l5 5V5L7 10H3Z"/><path d="m16 9 6 6M22 9l-6 6"/>',
 }
 PICTURES = ("panel", "volume", "ahead", "missing")
 

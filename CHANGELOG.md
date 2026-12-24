@@ -16,7 +16,13 @@ Versions follow [Semantic Versioning](https://semver.org). Dates are year-month-
 - Unplugging a device no longer makes the app jump to full volume on the speakers.
 - Changing the volume keeps the left/right balance.
 - Boosting above 100% no longer clips.
-- CPU use with the panel closed no longer grows each time you open it.
+- CPU use with the panel closed no longer grows each time you open it, nor memory day by day.
+- Apps no longer sound much quieter than they should when the Mac's default output has more
+  than two channels, like an HDMI receiver.
+- If a device stops working, a muted app stays muted and a turned down app stays turned down,
+  instead of playing at full volume on the default output.
+- Short sounds are no longer mistaken for a device that doesn't respond.
+- Unmuting an app after dragging its volume to zero goes back to the volume it had.
 
 ### Changed
 

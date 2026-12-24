@@ -35,7 +35,7 @@ final class ProcessRouter: AppRoute {
         }
     }
 
-    private var tapID = AudioObjectID.unknown
+    private var tapIDs: [AudioObjectID] = []
     private var aggregateID = AudioObjectID.unknown
     private var ioProcID: AudioDeviceIOProcID?
     private var renderer: AudioRenderer?
@@ -50,23 +50,58 @@ final class ProcessRouter: AppRoute {
     var callbackCount: UInt32 { renderer?.callbacks.count ?? 0 }
 
     /// Creates the tap, which silences the app everywhere else, without starting the device.
-    init(process: AudioProcess, outputDevice: OutputDevice, gain: Float) throws {
+    /// Without an output device, silencing is all it does.
+    ///
+    /// `source` is the device the app itself plays on, when it has more than two channels.
+    init(process: AudioProcess, outputDevice: OutputDevice?, source: OutputDevice? = nil, gain: Float) throws {
         do {
-            try create(process: process, outputDevice: outputDevice, gain: gain)
+            try create(process: process, outputDevice: outputDevice, source: source, gain: gain)
         } catch {
             stop()
             throw error
         }
-        routerLog.notice("created route pids=\(process.pids, privacy: .public) '\(process.name, privacy: .public)' -> '\(outputDevice.name, privacy: .public)' streams=\(outputDevice.format.streamChannelCounts, privacy: .public)")
+        routerLog.notice("created route pids=\(process.pids, privacy: .public) '\(process.name, privacy: .private)' -> '\(outputDevice?.name ?? "silence", privacy: .private)' streams=\(outputDevice?.format.streamChannelCounts ?? [], privacy: .public) source=\(source?.format.streamChannelCounts ?? [], privacy: .public)")
     }
 
-    private func create(process: AudioProcess, outputDevice: OutputDevice, gain: Float) throws {
-        let description = CATapDescription(stereoMixdownOfProcesses: process.objectIDs)
+    private struct Tap {
+        let uuid: UUID
+        let format: AudioStreamBasicDescription
+    }
+
+    private func createTap(_ description: CATapDescription, for process: AudioProcess) throws -> Tap {
         description.uuid = UUID()
         description.name = OutputDevice.aggregatePrefix + process.id
         description.isPrivate = true
         description.muteBehavior = .muted
+        var tapID = AudioObjectID.unknown
         try check(AudioHardwareCreateProcessTap(description, &tapID), "AudioHardwareCreateProcessTap")
+        tapIDs.append(tapID)
+        return Tap(uuid: description.uuid, format: try tapID.read(
+            kAudioTapPropertyFormat, as: AudioStreamBasicDescription(), context: "tapFormat"))
+    }
+
+    private func create(process: AudioProcess, outputDevice: OutputDevice?, source: OutputDevice?, gain: Float) throws {
+        // This one silences the app wherever it plays, now or later.
+        var taps = [try createTap(CATapDescription(stereoMixdownOfProcesses: process.objectIDs), for: process)]
+        guard let outputDevice else { return }
+        AudioRenderer.warmUp
+
+        // But its stereo mix comes out too quiet when the app plays on a device with more than
+        // two channels: 8 times with 16 (Apple's FB13479345). Then listen to each of that
+        // device's streams as they are, and mix them here.
+        var mix: [ChannelMix]?
+        if let source {
+            do {
+                taps = try source.format.streamChannelCounts.indices.map {
+                    try createTap(CATapDescription(__processes: process.objectIDs.map { NSNumber(value: $0) }, andDeviceUID: source.uid, withStream: $0), for: process)
+                }
+                mix = ChannelMix.downmix(
+                    channelCount: taps.reduce(0) { $0 + Int($1.format.mChannelsPerFrame) },
+                    pair: source.format.stereoPair, labels: source.format.channelLabels)
+            } catch {
+                routerLog.error("can't tap the source device, using macOS's own mix: \(error, privacy: .public)")
+            }
+        }
 
         let composition: [String: Any] = [
             kAudioAggregateDeviceNameKey: OutputDevice.aggregatePrefix + process.id,
@@ -76,22 +111,23 @@ final class ProcessRouter: AppRoute {
             kAudioAggregateDeviceIsStackedKey: false,
             kAudioAggregateDeviceTapAutoStartKey: true,
             kAudioAggregateDeviceSubDeviceListKey: [[kAudioSubDeviceUIDKey: outputDevice.uid]],
-            kAudioAggregateDeviceTapListKey: [[
-                kAudioSubTapDriftCompensationKey: true,
-                kAudioSubTapUIDKey: description.uuid.uuidString,
-            ]],
+            kAudioAggregateDeviceTapListKey: taps.map {
+                [kAudioSubTapDriftCompensationKey: true, kAudioSubTapUIDKey: $0.uuid.uuidString] as [String: Any]
+            },
         ]
         try check(AudioHardwareCreateAggregateDevice(composition as CFDictionary, &aggregateID), "AudioHardwareCreateAggregateDevice")
 
-        let tapFormat: AudioStreamBasicDescription = try tapID.read(
-            kAudioTapPropertyFormat, as: AudioStreamBasicDescription(), context: "tapFormat")
         let inputStreams = aggregateID.streamChannelCounts(scope: kAudioDevicePropertyScopeInput)
-        let layout = try Self.tapLayout(tapFormat: tapFormat, aggregateInputStreams: inputStreams)
+        let layout = try Self.tapLayout(
+            tapFormats: taps.map(\.format),
+            // Asked again: the device may have changed since it was listed.
+            deviceInputStreams: outputDevice.objectID.streamChannelCounts(scope: kAudioDevicePropertyScopeInput),
+            aggregateInputStreams: inputStreams)
         try requireFloatOutput()
 
         let sampleRate = (try? aggregateID.read(kAudioDevicePropertyNominalSampleRate, as: Float64(0), context: "sampleRate"))
             ?? outputDevice.format.sampleRate
-        let renderer = AudioRenderer(layout: layout, stereoPair: outputDevice.format.stereoPair, sampleRate: sampleRate, gain: gain)
+        let renderer = AudioRenderer(layout: layout, mix: mix, stereoPair: outputDevice.format.stereoPair, sampleRate: sampleRate, gain: gain)
         self.renderer = renderer
 
         try check(AudioDeviceCreateIOProcIDWithBlock(&ioProcID, aggregateID, nil, Self.ioBlock(for: renderer)), "AudioDeviceCreateIOProcIDWithBlock")
@@ -113,18 +149,23 @@ final class ProcessRouter: AppRoute {
         }
     }
 
-    /// The tap's streams come last, after any input streams of the output device itself.
-    nonisolated static func tapLayout(tapFormat: AudioStreamBasicDescription, aggregateInputStreams: [Int]) throws -> TapLayout {
-        let channels = Int(tapFormat.mChannelsPerFrame)
-        let isInterleaved = tapFormat.mFormatFlags & kAudioFormatFlagIsNonInterleaved == 0
-        let bufferCount = isInterleaved ? 1 : channels
-        let firstBuffer = aggregateInputStreams.count - bufferCount
-        guard channels > 0, firstBuffer >= 0,
-              aggregateInputStreams[firstBuffer...].reduce(0, +) == channels
-        else {
-            throw CoreAudioError.unsupportedFormat("tap has \(channels) channels, aggregate inputs are \(aggregateInputStreams)")
+    /// The taps' streams come last, after the output device's own inputs. Every stream has to be
+    /// accounted for: if one is missing, what looks like the tap could be a microphone.
+    nonisolated static func tapLayout(
+        tapFormats: [AudioStreamBasicDescription], deviceInputStreams: [Int], aggregateInputStreams: [Int]
+    ) throws -> TapLayout {
+        let tapStreams = tapFormats.flatMap { format -> [Int] in
+            let channels = Int(format.mChannelsPerFrame)
+            let isInterleaved = format.mFormatFlags & kAudioFormatFlagIsNonInterleaved == 0
+            return isInterleaved ? [channels] : Array(repeating: 1, count: channels)
         }
-        return TapLayout(firstBuffer: firstBuffer, bufferCount: bufferCount, channelCount: channels)
+        guard !tapStreams.isEmpty, !tapStreams.contains(0),
+              aggregateInputStreams.count == deviceInputStreams.count + tapStreams.count,
+              Array(aggregateInputStreams.suffix(tapStreams.count)) == tapStreams
+        else {
+            throw CoreAudioError.unsupportedFormat("taps \(tapStreams) + device inputs \(deviceInputStreams), but the aggregate has \(aggregateInputStreams)")
+        }
+        return TapLayout(firstBuffer: deviceInputStreams.count, bufferCount: tapStreams.count, channelCount: tapStreams.reduce(0, +))
     }
 
     private func requireFloatOutput() throws {
@@ -183,7 +224,7 @@ final class ProcessRouter: AppRoute {
         }
         ioProcID = nil
         aggregateID = .unknown
-        if tapID.isValid { AudioHardwareDestroyProcessTap(tapID) }
-        tapID = .unknown
+        for tapID in tapIDs { AudioHardwareDestroyProcessTap(tapID) }
+        tapIDs = []
     }
 }

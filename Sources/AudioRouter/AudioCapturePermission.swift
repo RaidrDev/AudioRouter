@@ -35,7 +35,8 @@ enum AudioCapturePermission {
     }()
 
     static func currentStatus() -> Status {
-        guard let preflight else { return .unavailable }
+        // Knowing that nobody has answered yet is no use without a way to ask.
+        guard let preflight, request != nil else { return .unavailable }
         switch preflight("kTCCServiceAudioCapture" as CFString, nil) {
         case 0: return .authorized
         case 1: return .denied

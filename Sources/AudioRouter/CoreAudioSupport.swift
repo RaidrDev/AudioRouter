@@ -1,6 +1,7 @@
 import Foundation
 import CoreAudio
 import AudioToolbox
+import os
 
 enum CoreAudioError: LocalizedError {
     case osStatus(String, OSStatus)
@@ -191,6 +192,29 @@ extension AudioObjectID {
         ), pair.count == 2, pair[0] > 0, pair[1] > 0 else { return .standard }
         return StereoPair(left: Int(pair[0]) - 1, right: Int(pair[1]) - 1)
     }
+
+    func outputChannelLabels() -> [AudioChannelLabel] {
+        guard let bytes: [UInt8] = try? readArray(
+            kAudioDevicePropertyPreferredChannelLayout, scope: kAudioDevicePropertyScopeOutput, elementType: UInt8.self, context: "channelLayout")
+        else { return [] }
+        return ChannelLayoutReader.labels(bytes)
+    }
+}
+
+enum ChannelLayoutReader {
+    /// The labels in an `AudioChannelLayout`, or none if it describes its channels another way.
+    static func labels(_ bytes: [UInt8]) -> [AudioChannelLabel] {
+        let first = MemoryLayout<AudioChannelLayout>.offset(of: \.mChannelDescriptions)!
+        let stride = MemoryLayout<AudioChannelDescription>.stride
+        return bytes.withUnsafeBytes { raw in
+            guard raw.count >= first,
+                  raw.loadUnaligned(as: AudioChannelLayoutTag.self) == kAudioChannelLayoutTag_UseChannelDescriptions
+            else { return [] }
+            let count = Int(raw.loadUnaligned(fromByteOffset: MemoryLayout<AudioChannelLayout>.offset(of: \.mNumberChannelDescriptions)!, as: UInt32.self))
+            guard count <= (raw.count - first) / stride else { return [] }
+            return (0..<count).map { raw.loadUnaligned(fromByteOffset: first + $0 * stride, as: AudioChannelLabel.self) }
+        }
+    }
 }
 
 enum VolumeBalance {
@@ -220,10 +244,13 @@ enum AudioBufferListReader {
 }
 
 /// Keeps a Core Audio property listener registered for as long as it is alive.
+///
+/// Uses the C function API on purpose. The block one can't be undone from Swift: every call
+/// passes a new block object, so removing it finds nothing and it keeps firing forever.
 final class PropertyListener {
     private let objectID: AudioObjectID
     private var address: AudioObjectPropertyAddress
-    private let block: AudioObjectPropertyListenerBlock
+    private let id: Int
 
     init?(_ objectID: AudioObjectID,
           _ selector: AudioObjectPropertySelector,
@@ -232,11 +259,39 @@ final class PropertyListener {
           handler: @escaping @MainActor () -> Void) {
         self.objectID = objectID
         address = AudioObjectPropertyAddress(mSelector: selector, mScope: scope, mElement: element)
-        block = { _, _ in MainActor.assumeIsolated { handler() } }
-        guard AudioObjectAddPropertyListenerBlock(objectID, &address, .main, block) == noErr else { return nil }
+        id = Self.handlers.withLock { $0.add(handler) }
+        guard AudioObjectAddPropertyListener(objectID, &address, Self.callback, UnsafeMutableRawPointer(bitPattern: id)) == noErr else {
+            forget()
+            return nil
+        }
     }
 
-    deinit { AudioObjectRemovePropertyListenerBlock(objectID, &address, .main, block) }
+    deinit {
+        AudioObjectRemovePropertyListener(objectID, &address, Self.callback, UnsafeMutableRawPointer(bitPattern: id))
+        forget()
+    }
+
+    private func forget() { Self.handlers.withLock { [id] in $0.byID[id] = nil } }
+
+    /// Core Audio only gets a number to give back, never a pointer: a notification already on
+    /// its way when the listener goes finds nobody instead of freed memory.
+    private struct Handlers {
+        var byID: [Int: @MainActor () -> Void] = [:]
+        private var lastID = 0
+
+        mutating func add(_ handler: @escaping @MainActor () -> Void) -> Int {
+            lastID += 1
+            byID[lastID] = handler
+            return lastID
+        }
+    }
+
+    private static let handlers = OSAllocatedUnfairLock(initialState: Handlers())
+    private static let callback: AudioObjectPropertyListenerProc = { _, _, _, context in
+        let id = Int(bitPattern: context)
+        DispatchQueue.main.async { PropertyListener.handlers.withLock { $0.byID[id] }?() }
+        return noErr
+    }
 }
 
 enum SystemAudioObject {

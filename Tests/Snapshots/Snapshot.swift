@@ -98,14 +98,14 @@ struct Scenario {
         devices.defaultUID = "speakers"
         devices.volumes = ["speakers": 0.5, "headphones": 0.4]
         devices.mutes = ["speakers": false, "headphones": false]
-        let defaults = UserDefaults.temporary("snapshot")
+        let defaults = MemoryDefaults()
         AppPreferenceStore(defaults: defaults).save(preferences)
         let scheduler = ManualScheduler()
         return AppServices(
             processStore: AudioProcessStore(source: processes, scheduler: scheduler),
             systemAudio: SystemAudioController(source: devices, alert: alert, scheduler: scheduler),
             routing: RoutingManager(store: AppPreferenceStore(defaults: defaults), permission: FakePermission(permission), scheduler: scheduler) {
-                let route = FakeRoute(process: $0, device: $1, gain: $2)
+                let route = FakeRoute(process: $0, device: $1, source: $2, gain: $3)
                 route.level = 0.3
                 return route
             })

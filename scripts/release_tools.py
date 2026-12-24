@@ -9,12 +9,15 @@ import html
 import json
 import re
 import sys
+import urllib.request
 import xml.etree.ElementTree as ET
 from email.utils import format_datetime
 from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+APPCAST = ROOT / "site/appcast.xml"
+CHANGELOG = ROOT / "CHANGELOG.md"
 REPO_URL = "https://github.com/RaidrDev/AudioRouter"
 SITE_URL = "https://audiorouter-app.vercel.app"
 SPARKLE = "http://www.andymatuschak.org/xml-namespaces/sparkle"
@@ -52,6 +55,12 @@ def changelog_section(text, version):
     if not match or not match.group(1).strip():
         raise ReleaseError(f"CHANGELOG.md has no notes for {version}")
     return match.group(1).strip()
+
+
+def require_date(text, version):
+    """Published notes say when. `Unreleased` is only for work in progress."""
+    if not re.search(rf"^## \[{re.escape(version)}\] - \d{{4}}-\d\d-\d\d$", text, re.M):
+        raise ReleaseError(f"CHANGELOG.md needs a date for {version}: ## [{version}] - YYYY-MM-DD")
 
 
 def release_notes(section, version, digest, minimum_os):
@@ -128,6 +137,13 @@ def parse_appcast(text):
     return items
 
 
+def without_version(text, version):
+    """The feed as it was before that version was on offer."""
+    items = re.split(r"(?=^    <item>\n)|(?<=^    </item>\n)", text, flags=re.M)
+    tag = f"<sparkle:shortVersionString>{version}</sparkle:shortVersionString>"
+    return "".join(item for item in items if tag not in item)
+
+
 def add_to_appcast(text, *, version, build, minimum_os, signature, length, url, notes, date=None):
     """Adds the version at the top. Published entries are left exactly as they are, because
     installed copies depend on them."""
@@ -170,7 +186,7 @@ def add_to_appcast(text, *, version, build, minimum_os, signature, length, url, 
 # --- Homebrew --------------------------------------------------------------
 
 
-def homebrew_cask(version, digest):
+def homebrew_cask(version, digest, minimum_os):
     return f"""cask "audiorouter" do
   version "{version}"
   sha256 "{digest}"
@@ -198,6 +214,10 @@ def homebrew_cask(version, digest):
     "~/Library/HTTPStorages/dev.raidr.audiorouter",
     "~/Library/Preferences/dev.raidr.audiorouter.plist",
   ]
+
+  caveats <<~EOS
+    AudioRouter needs macOS {minimum_os} or later. It won't open on earlier versions of Sonoma.
+  EOS
 end
 """
 
@@ -214,13 +234,13 @@ def command_prepare(args):
         raise ReleaseError(f"not a release version: {version}")
     dmg = folder / dmg_name(version)
     digest = sha256(dmg)
-    section = changelog_section((ROOT / "CHANGELOG.md").read_text(), version)
+    section = changelog_section(CHANGELOG.read_text(), version)
     info |= {"sha256": digest, "length": dmg.stat().st_size}
     (folder / f"{dmg.name}.sha256").write_text(f"{digest}  {dmg.name}\n")
     (folder / "release-notes.md").write_text(
         release_notes(section, version, digest, info["minimum_os"])
     )
-    (folder / "audiorouter.rb").write_text(homebrew_cask(version, digest))
+    (folder / "audiorouter.rb").write_text(homebrew_cask(version, digest, info["minimum_os"]))
     (folder / "build-info.json").write_text(json.dumps(info, indent=2) + "\n")
     # Fails now, before anything is uploaded, if the version can't be added later.
     (folder / "appcast.xml").write_text(appcast_for(info, section))
@@ -228,8 +248,13 @@ def command_prepare(args):
 
 
 def appcast_for(info, section):
+    text = APPCAST.read_text()
+    if info.get("dry_run"):
+        # The version in project.yml stays there after publishing it. Practising with it again
+        # has to keep working.
+        text = without_version(text, info["version"])
     return add_to_appcast(
-        (ROOT / "site/appcast.xml").read_text(),
+        text,
         version=info["version"],
         build=info["build"],
         minimum_os=info["minimum_os"],
@@ -246,14 +271,63 @@ def command_publish_appcast(args):
     info = json.loads((folder / "build-info.json").read_text())
     if info.get("dry_run"):
         raise ReleaseError("this is a dry-run build; it can't be published")
-    section = changelog_section((ROOT / "CHANGELOG.md").read_text(), info["version"])
-    (ROOT / "site/appcast.xml").write_text(appcast_for(info, section))
+    offered = next((i for i in parse_appcast(APPCAST.read_text()) if i["version"] == info["version"]), None)
+    # Running it again, after fixing whatever failed later on, is fine if it's the same file.
+    if not offered or (offered["signature"], offered["length"]) != (info["signature"], info["length"]):
+        section = changelog_section(CHANGELOG.read_text(), info["version"])
+        APPCAST.write_text(appcast_for(info, section))
     print(f"site/appcast.xml now offers {info['version']}")
+
+
+def command_can_release(args):
+    """Finds out before building, signing and notarizing whether the version can be published."""
+    if not VERSION.fullmatch(args.version):
+        raise ReleaseError(f"not a release version: {args.version}")
+    text = CHANGELOG.read_text()
+    changelog_section(text, args.version)
+    require_date(text, args.version)
+    add_to_appcast(APPCAST.read_text(), version=args.version, build=args.build, minimum_os="0",
+                   signature="x", length=1, url="https://x", notes="x")
+    print(f"{args.version} ({args.build}) can be released")
+
+
+def live_problems(feed, pages, live_feed, live_pages):
+    """What people get now, against what the repository says they should."""
+    problems = []
+    if live_feed != feed:
+        live = [item["version"] for item in parse_appcast(live_feed)]
+        problems.append(f"the published feed isn't site/appcast.xml: it offers {live}")
+    url = parse_appcast(live_feed)[0]["url"]
+    for path, page in live_pages.items():
+        if "noindex" in page:
+            problems.append(f"{path} is a draft: it has noindex")
+        # The first site has no links of its own: it reads them from the feed.
+        links = set(re.findall(r'href="([^"]+\.dmg)"', page))
+        if links and url not in links:
+            problems.append(f"{path} links to {sorted(links)}, the feed offers {url}")
+        # Until the version it describes is on offer, the page in the repository is a draft.
+        if "noindex" not in pages[path] and page != pages[path]:
+            problems.append(f"{path} isn't the one in site/; deploy it")
+    return problems
+
+
+def command_check_live(args):
+    """Compares the published feed and home pages with the repository."""
+
+    def fetch(path):
+        with urllib.request.urlopen(SITE_URL + path, timeout=30) as response:
+            return response.read().decode()
+
+    pages = {path: (ROOT / f"site{path}index.html").read_text() for path in ("/", "/es/")}
+    problems = live_problems(APPCAST.read_text(), pages, fetch("/appcast.xml"), {path: fetch(path) for path in pages})
+    if problems:
+        raise ReleaseError("; ".join(problems))
+    print(f"ok    {SITE_URL} and its feed match the repository")
 
 
 def command_list(args):
     """Published versions as tab-separated version, url, length and signature."""
-    for item in parse_appcast((ROOT / "site/appcast.xml").read_text()):
+    for item in parse_appcast(APPCAST.read_text()):
         print(item["version"], item["url"], item["length"], item["signature"], sep="\t")
 
 
@@ -264,6 +338,11 @@ def main():
         command = commands.add_parser(name, help=function.__doc__)
         command.add_argument("folder")
         command.set_defaults(function=function)
+    command = commands.add_parser("can-release", help=command_can_release.__doc__)
+    command.add_argument("version")
+    command.add_argument("build", type=int)
+    command.set_defaults(function=command_can_release)
+    commands.add_parser("check-live", help=command_check_live.__doc__).set_defaults(function=command_check_live)
     commands.add_parser("list", help=command_list.__doc__).set_defaults(function=command_list)
     args = parser.parse_args()
     try:

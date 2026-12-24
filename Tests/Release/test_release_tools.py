@@ -1,15 +1,20 @@
 import json
+import subprocess
 import sys
 import tempfile
 import unittest
 from datetime import datetime, timezone
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
 import release_tools as r  # noqa: E402
 
-PUBLISHED = (ROOT / "site/appcast.xml").read_text()
+# A copy that never changes. The real feed grows with every release, and a test that depends on
+# what's in it turns red the day a version is published.
+PUBLISHED = (Path(__file__).parent / "appcast-0.2.1.xml").read_text()
+VERSION = next(line for line in (ROOT / "project.yml").read_text().splitlines() if "MARKETING_VERSION" in line).split('"')[1]
 NEW = dict(version="9.0.0", build=900, minimum_os="14.4", signature="c2ln", length=5,
            url=r.asset_url("9.0.0"), notes="<p>Hi</p>", date=datetime(2027, 1, 2, tzinfo=timezone.utc))
 
@@ -37,10 +42,16 @@ class Appcast(unittest.TestCase):
             r.add_to_appcast(PUBLISHED, **{**NEW, "build": newest})
 
     def test_every_published_version_has_what_sparkle_needs(self):
-        items = r.parse_appcast(PUBLISHED)
+        items = r.parse_appcast(r.APPCAST.read_text())
         self.assertGreaterEqual({item["version"] for item in items}, {"0.1.0", "0.1.1", "0.2.0", "0.2.1"})
         for item in items:
             self.assertTrue(item["signature"] and item["length"] and item["url"].startswith("https://"))
+
+    def test_taking_a_version_out_leaves_the_rest_as_it_was(self):
+        self.assertEqual(r.without_version(r.add_to_appcast(PUBLISHED, **NEW), "9.0.0"), PUBLISHED)
+        self.assertEqual(r.without_version(PUBLISHED, "9.0.0"), PUBLISHED)
+        middle = [i["version"] for i in r.parse_appcast(r.without_version(PUBLISHED, "0.2.0"))]
+        self.assertEqual(middle, ["0.2.1", "0.1.1", "0.1.0"])
 
 
 class Changelog(unittest.TestCase):
@@ -60,26 +71,127 @@ class Changelog(unittest.TestCase):
         self.assertEqual(r.notes_html("a <b> & `c`\nd [e](https://f.g)"), '<p>a &lt;b&gt; &amp; <code>c</code> d <a href="https://f.g">e</a></p>')
 
     def test_the_version_being_built_has_notes(self):
-        line = next(l for l in (ROOT / "project.yml").read_text().splitlines() if "MARKETING_VERSION" in l)
-        self.assertTrue(r.changelog_section((ROOT / "CHANGELOG.md").read_text(), line.split('"')[1]))
+        self.assertTrue(r.changelog_section(r.CHANGELOG.read_text(), VERSION))
+
+    def test_only_dated_versions_can_be_released(self):
+        r.require_date(self.TEXT, "1.1.0")
+        for text in ("## [1.1.0] - Unreleased\n", "## [1.1.0]\n", "## [1.1.0] - soon 2027-01-01\n"):
+            with self.assertRaisesRegex(r.ReleaseError, "date"):
+                r.require_date(text, "1.1.0")
 
 
-class Prepare(unittest.TestCase):
+class Publishing(unittest.TestCase):
+    """Goes through releases against a copy of the feed, before and after each one is on offer."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+        (self.root / "site").mkdir()
+        (self.root / "site/appcast.xml").write_text(PUBLISHED)
+        (self.root / "CHANGELOG.md").write_text("".join(
+            f"## [{version}] - {date}\n\n- Notes\n\n"
+            for version, date in (("0.4.0", "Unreleased"), ("0.3.1", "2027-02-01"), ("0.3.0", "2027-01-01"))))
+        for name, value in (("ROOT", self.root), ("APPCAST", self.root / "site/appcast.xml"), ("CHANGELOG", self.root / "CHANGELOG.md")):
+            patch = mock.patch.object(r, name, value)
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def built(self, version, build, dry_run, content=b"disk image"):
+        folder = self.root / f"{version}-{dry_run}-{len(content)}"
+        folder.mkdir(exist_ok=True)
+        (folder / r.dmg_name(version)).write_bytes(content)
+        (folder / "build-info.json").write_text(json.dumps(
+            {"version": version, "build": build, "minimum_os": "14.4", "signature": "c2ln", "dry_run": dry_run}))
+        args = type("Args", (), {"folder": folder})
+        r.command_prepare(args)
+        return args
+
+    def offered(self):
+        return [item["version"] for item in r.parse_appcast(r.APPCAST.read_text())]
+
     def test_writes_matching_files_and_never_publishes_a_dry_run(self):
-        with tempfile.TemporaryDirectory() as name:
-            folder = Path(name)
-            version = next(l for l in (ROOT / "project.yml").read_text().splitlines() if "MARKETING_VERSION" in l).split('"')[1]
-            (folder / r.dmg_name(version)).write_bytes(b"disk image")
-            (folder / "build-info.json").write_text(json.dumps(
-                {"version": version, "build": 999, "minimum_os": "14.4", "signature": "c2ln", "dry_run": True}))
-            args = type("Args", (), {"folder": name})
-            r.command_prepare(args)
-            digest = r.sha256(folder / r.dmg_name(version))
-            for file in (f"{r.dmg_name(version)}.sha256", "release-notes.md", "audiorouter.rb", "build-info.json"):
-                self.assertIn(digest, (folder / file).read_text(), file)
-            self.assertEqual(r.parse_appcast((folder / "appcast.xml").read_text())[0]["length"], len(b"disk image"))
-            with self.assertRaisesRegex(r.ReleaseError, "dry-run"):
-                r.command_publish_appcast(args)
+        args = self.built("0.3.0", 5, dry_run=True)
+        digest = r.sha256(args.folder / r.dmg_name("0.3.0"))
+        for file in (f"{r.dmg_name('0.3.0')}.sha256", "release-notes.md", "audiorouter.rb", "build-info.json"):
+            self.assertIn(digest, (args.folder / file).read_text(), file)
+        self.assertIn("macOS 14.4", (args.folder / "audiorouter.rb").read_text())
+        self.assertEqual(r.parse_appcast((args.folder / "appcast.xml").read_text())[0]["length"], len(b"disk image"))
+        with self.assertRaisesRegex(r.ReleaseError, "dry-run"):
+            r.command_publish_appcast(args)
+        self.assertEqual(r.APPCAST.read_text(), PUBLISHED)
+
+    def test_dry_run_keeps_working_after_publishing(self):
+        self.built("0.3.0", 5, dry_run=True)
+        r.command_publish_appcast(self.built("0.3.0", 5, dry_run=False))
+        self.built("0.3.0", 5, dry_run=True)
+        self.built("0.3.1", 6, dry_run=True)  # A hotfix.
+        r.command_publish_appcast(self.built("0.3.1", 6, dry_run=False))
+        self.built("0.3.1", 6, dry_run=True)
+        self.assertEqual(self.offered(), ["0.3.1", "0.3.0", "0.2.1", "0.2.0", "0.1.1", "0.1.0"])
+
+    def test_offering_it_can_be_repeated_but_only_with_the_same_file(self):
+        args = self.built("0.3.0", 5, dry_run=False)
+        r.command_publish_appcast(args)
+        once = r.APPCAST.read_text()
+        r.command_publish_appcast(args)
+        self.assertEqual(r.APPCAST.read_text(), once)
+        (args.folder / "build-info.json").write_text(json.dumps(
+            json.loads((args.folder / "build-info.json").read_text()) | {"signature": "b3RoZXI="}))
+        with self.assertRaisesRegex(r.ReleaseError, "already"):
+            r.command_publish_appcast(args)
+        self.assertEqual(r.APPCAST.read_text(), once)
+
+    def test_problems_are_found_before_building(self):
+        def check(version, build):
+            r.command_can_release(type("Args", (), {"version": version, "build": build}))
+        check("0.3.0", 5)
+        for version, build, problem in (("0.3.0", 4, "higher"), ("0.4.0", 7, "date"), ("0.5.0", 8, "no notes"), ("0.3", 5, "not a release")):
+            with self.assertRaisesRegex(r.ReleaseError, problem):
+                check(version, build)
+
+    def test_the_published_site_is_compared_with_the_repository(self):
+        page = '<a href="https://audiorouter-app.vercel.app/AudioRouter-0.2.1.dmg">'
+        draft = page + '<meta name="robots" content="noindex">'
+        updated = r.add_to_appcast(PUBLISHED, **NEW)
+
+        def problems(repo_page, live_page, feed=PUBLISHED, live=PUBLISHED):
+            return r.live_problems(feed, {"/": repo_page}, live, {"/": live_page})
+        self.assertEqual(problems(page, page), [])
+        self.assertEqual(problems(page, "the first site"), ["/ isn't the one in site/; deploy it"])
+        self.assertEqual(problems(draft, page), [], "the site before offering what the repository describes")
+        self.assertIn("noindex", problems(draft, draft)[0])
+        self.assertIn("feed", problems(page, page, feed=updated)[0], "committed but not deployed")
+        self.assertIn("9.0.0", problems(page, page, feed=updated, live=updated)[0], "the page offers an older one")
+
+
+class Script(unittest.TestCase):
+    """release.sh, with a codesign that says a lot, like the real one with a real app."""
+
+    def run_function(self, call, output, status=0):
+        with tempfile.TemporaryDirectory() as folder:
+            tool = Path(folder, "codesign")
+            # More than a pipe holds, so it dies if nobody reads until the end.
+            tool.write_text(f"#!/usr/bin/perl\nprint '{output}', qq(\\n), qq(Sealed Resources\\n) x 20000;\nexit {status};\n")
+            tool.chmod(0o755)
+            return subprocess.run(["/bin/bash", "-c", f'source ./release.sh; PATH="{folder}:$PATH"; {call} some.app'],
+                                  cwd=ROOT, capture_output=True, text=True).returncode
+
+    def test_a_good_signature_is_always_accepted(self):
+        for _ in range(5):
+            self.assertEqual(self.run_function("is_signed_by_us", "TeamIdentifier=WV8SAHT65Z"), 0)
+            self.assertEqual(self.run_function("has_entitlements", "com.apple.security.device.audio-input"), 0)
+
+    def test_others_are_not(self):
+        self.assertNotEqual(self.run_function("is_signed_by_us", "TeamIdentifier=not set"), 0)
+        self.assertNotEqual(self.run_function("is_signed_by_us", "TeamIdentifier=WV8SAHT65Z", status=1), 0)
+        self.assertNotEqual(self.run_function("has_entitlements", "nothing"), 0)
+
+    def test_settings_are_read_from_the_project(self):
+        shown = subprocess.run(["/bin/bash", "-c", "source ./release.sh; echo $VERSION $(project_setting exactVersion) $(project_setting MACOSX_DEPLOYMENT_TARGET)"],
+                               cwd=ROOT, capture_output=True, text=True).stdout.split()
+        self.assertEqual(shown[0], VERSION)
+        self.assertEqual(len(shown), 3)
 
 
 class Links(unittest.TestCase):

@@ -100,6 +100,9 @@ final class AudioRenderer: @unchecked Sendable {
     let level = AtomicCell(Float(0))
     /// Number of callbacks so far; lets the owner notice a device that never calls back.
     let callbacks = AtomicCell(UInt32(0))
+    /// Times an output device went on without its route, all routes together: a cut in the
+    /// sound. Suspending a route counts too.
+    static let skips = AtomicCell(UInt32(0))
 
     private let layout: TapLayout
     private let mix: [ChannelMix]
@@ -115,6 +118,8 @@ final class AudioRenderer: @unchecked Sendable {
     // the middle of a song when the route takes over.
     private var currentGain: Float = 0
     private var hasHeardSound = false
+    private var nextOutputTime: Float64?
+    private let skips = AudioRenderer.skips // Reached here, the audio thread never initializes it.
     private var limiter: Float = 1
 
     /// Without a mix, the tap is taken as already stereo (or mono).
@@ -152,8 +157,13 @@ final class AudioRenderer: @unchecked Sendable {
         var frames: Int
     }
 
-    func render(input: UnsafeMutableAudioBufferListPointer, output: UnsafeMutableAudioBufferListPointer) {
+    /// `outputTime` is where in the device's timeline the output goes.
+    func render(input: UnsafeMutableAudioBufferListPointer, output: UnsafeMutableAudioBufferListPointer, outputTime: Float64? = nil) {
         callbacks.increment()
+        if let outputTime, let first = output.first {
+            if let nextOutputTime, nextOutputTime != outputTime { skips.increment() }
+            nextOutputTime = outputTime + Float64(Int(first.mDataByteSize) / (MemoryLayout<Float>.size * max(1, Int(first.mNumberChannels))))
+        }
 
         var outputChannels = 0
         for buffer in output {

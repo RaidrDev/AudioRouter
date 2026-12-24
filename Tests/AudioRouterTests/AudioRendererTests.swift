@@ -166,6 +166,15 @@ final class AudioRendererTests: XCTestCase {
         for frame in 1000..<output[0].count { XCTAssertEqual(output[0][frame], samples(frame)) }
     }
 
+    func testFadeInWaitsForTheFirstSound() {
+        // The tap's first buffers are empty, and then the song comes in halfway through a wave.
+        let start = 5 * framesPerBuffer + 100
+        let output = render(streams: [2], left: { $0 < start ? 0 : 1 }, right: { $0 < start ? 0 : 1 })[0]
+        let largestStep = zip(output, output.dropFirst()).map { abs($0 - $1) }.max()!
+        XCTAssertLessThan(largestStep, 0.002)
+        XCTAssertEqual(output.last!, 1)
+    }
+
     func testVolumeChangesRampInsteadOfJumping() {
         let renderer = makeRenderer(gain: 1)
         _ = run(renderer, inputStreams: [2], streams: [2], left: { _ in 1 }, right: { _ in 1 }, microphone: nil, buffers: 4)

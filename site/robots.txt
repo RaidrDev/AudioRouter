@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://audiorouter-app.vercel.app/sitemap.xml

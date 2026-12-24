@@ -1,0 +1,52 @@
+<!-- title: AudioRouter help: install, permissions, problems and uninstalling -->
+<!-- description: How to install AudioRouter, why macOS asks for audio recording permission, what to do if an app doesn't play, how to uninstall it and what it can't do. -->
+<article class="prose wrap">
+<h1>Help</h1>
+
+<h2 id="permission">The audio recording permission</h2>
+<p>The first time you choose a device for an app, macOS asks whether AudioRouter can record system audio. There's no narrower permission for moving sound: to play an app somewhere else, AudioRouter has to read its audio first. It passes it straight to the device, without saving it or sending it anywhere.</p>
+<p>If you said no, apps keep playing where they always did. To change it:</p>
+<ol>
+  <li>Open System Settings → Privacy &amp; Security → Screen &amp; System Audio Recording.</li>
+  <li>Under “System Audio Recording Only”, turn on AudioRouter.</li>
+  <li>If macOS asks to quit and reopen the app, accept.</li>
+</ol>
+
+<h2 id="problems">If something doesn't work</h2>
+<h3>An app isn't in the list</h3>
+<p>{{app_list_help}}</p>
+<h3>The device I chose isn't connected</h3>
+<p>{{missing_device_help}}</p>
+<h3>It says the device couldn't be opened</h3>
+<p>Disconnect the device and connect it again, or choose another output and go back. If it keeps happening, <a href="{{repo}}/issues">tell us</a> which device it is and your macOS version.</p>
+<h3>A device has no volume slider</h3>
+<p>Many monitors and some audio interfaces don't let the Mac change their volume. Use the device's own controls, or the volume of each app in AudioRouter.</p>
+<h3>The start of a sound is cut off after a long pause</h3>
+<p>After 30 seconds of silence, AudioRouter releases the device so your Mac can sleep. Some devices, especially Bluetooth ones, take a moment to wake up again.</p>
+
+<h2 id="limits">What it can't do</h2>
+<ul>
+  <li>It doesn't route microphones. In a video call, it moves what you hear, not what you say.</li>
+  <li>It plays each app on one device, not on several at once.</li>
+  <li>It has no equalizer or effects.</li>
+  <li>Surround sound is played in stereo for the apps it routes.</li>
+  <li>It isn't on the Mac App Store, because this kind of audio capture isn't dependable inside the App Store's sandbox.</li>
+</ul>
+
+<h2 id="requirements">Requirements</h2>
+<p>macOS {{minimum_os}} or later, on Apple Silicon or Intel. {{tested}}</p>
+
+<h2 id="updates">Updates</h2>
+<p>AudioRouter checks for new versions and asks before installing them. You can also use “Check for Updates…” in the panel. Each update is signed, and the app rejects any that isn't. Every version is on <a href="{{repo}}/releases">GitHub</a>.</p>
+
+<h2 id="uninstall">Uninstall</h2>
+<ol>
+  <li>If you turned on Launch at Login, turn it off in AudioRouter's settings menu.</li>
+  <li>Quit AudioRouter with the power button in its panel. Every app goes back to the Mac's default output.</li>
+  <li>Move AudioRouter from Applications to the Trash.</li>
+</ol>
+<p>To remove its preferences and cache too, run this in Terminal:</p>
+<pre tabindex="0"><code>defaults delete dev.raidr.audiorouter
+rm -rf ~/Library/Caches/dev.raidr.audiorouter ~/Library/HTTPStorages/dev.raidr.audiorouter</code></pre>
+<p>It installs no drivers or background services, so there's nothing else to remove.</p>
+</article>

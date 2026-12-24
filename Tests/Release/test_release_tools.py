@@ -1,4 +1,6 @@
 import json
+import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -192,6 +194,75 @@ class Script(unittest.TestCase):
                                cwd=ROOT, capture_output=True, text=True).stdout.split()
         self.assertEqual(shown[0], VERSION)
         self.assertEqual(len(shown), 3)
+
+
+class Site(unittest.TestCase):
+    """The pages must never offer one version while describing another."""
+
+    def setUp(self):
+        sys.path.insert(0, str(ROOT / "site-src"))
+        import build
+        self.build = build
+        self.item = r.parse_appcast(PUBLISHED)[0]
+        self.guard = json.loads((ROOT / "site/vercel.json").read_text())["buildCommand"]
+
+    def deploys(self, state, environment):
+        with tempfile.TemporaryDirectory() as folder:
+            Path(folder, "release.json").write_text(state)
+            return subprocess.run(["sh", "-c", self.guard], cwd=folder, capture_output=True,
+                                  env={"PATH": os.environ["PATH"], "VERCEL_ENV": environment}).returncode == 0
+
+    def test_draft_until_the_described_version_is_on_offer(self):
+        older = self.item | {"version": "0.2.9", "sha256": "0" * 64}
+        with mock.patch.object(self.build, "release", return_value=older):
+            files = self.build.build()
+        self.assertIn('class="draft"', files["index.html"])
+        self.assertIn("noindex", files["es/ayuda/index.html"])
+        self.assertTrue(self.deploys(files["release.json"], "preview"))
+        self.assertFalse(self.deploys(files["release.json"], "production"))
+
+    def test_publishing_it_updates_every_mention(self):
+        version = self.build.DESCRIBES
+        newer = self.item | {"version": version, "sha256": "ab" * 32, "url": r.asset_url(version)}
+        with mock.patch.object(self.build, "release", return_value=newer):
+            files = self.build.build()
+        self.assertTrue(self.deploys(files["release.json"], "production"))
+        for name, text in files.items():
+            self.assertNotIn('class="draft"', text, name)
+            self.assertNotIn("noindex", text, name)
+            self.assertNotIn(self.item["version"], text, name)
+        self.assertIn(r.asset_url(version), files["index.html"])
+
+    def test_readme_only_links_to_pages_that_are_online(self):
+        readme = (ROOT / "README.md").read_text()
+        older = self.item | {"version": "0.2.9"}
+        newer = self.item | {"version": self.build.DESCRIBES}
+        page = re.compile(r"\]\(https://audiorouter-app\.vercel\.app/(help|privacy|es/ayuda|es/privacidad)/[^)]*\)(?!-->)")
+        draft, ready = self.build.readme(readme, older), self.build.readme(readme, newer)
+        self.assertNotRegex(draft, page)
+        self.assertIn("0.2.9", draft)
+        self.assertRegex(ready, page)
+        self.assertNotIn("<!--[-->", ready)
+        self.assertNotIn("isn't out yet", ready)
+        self.assertEqual(self.build.readme(ready, older), draft)
+        self.assertEqual(self.build.readme(draft, older), draft)
+
+    def test_mismatches_with_the_real_file_are_found(self):
+        with tempfile.NamedTemporaryFile() as file:
+            file.write(b"x" * 2_000_000)
+            file.flush()
+            digest = r.sha256(file.name)
+            item = self.item | {"length": 2_000_000}
+            with mock.patch.object(self.build, "release", return_value=item | {"sha256": digest}):
+                files = self.build.build()
+            pages = {name: files[name] for name in ("index.html", "es/index.html")}
+            download = {"version": item["version"], "sha256": digest}
+            self.assertEqual(r.site_problems(pages, item, download, file.name), [])
+            self.assertTrue(r.site_problems(pages, item | {"length": 1}, download, file.name))
+            self.assertTrue(r.site_problems(pages, item, download | {"sha256": "0" * 64}, file.name))
+            self.assertTrue(r.site_problems(pages, item, download | {"version": "0.1.0"}, file.name))
+            newer = item | {"version": "9.0.0", "url": r.asset_url("9.0.0")}
+            self.assertTrue(r.site_problems(pages, newer, download | {"version": "9.0.0"}, file.name))
 
 
 class Links(unittest.TestCase):

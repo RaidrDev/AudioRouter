@@ -195,7 +195,8 @@ appcast() {
   curl -fsSL "$url" -o "$copy" || die "$url isn't public yet"
   cmp -s "$copy" "$DMG" || die "the public file is different from $DMG"
   python3 scripts/release_tools.py publish-appcast "$OUT"
-  echo; echo "Commit site/ and deploy it. Installed copies see the update from that moment."
+  python3 site-src/build.py
+  echo; echo "Commit site/ and README.md, and deploy the site. Installed copies see the update from that moment."
 }
 
 verify() {
@@ -214,6 +215,7 @@ verify() {
       fi
     done
   done < <(python3 scripts/release_tools.py list)
+  python3 scripts/release_tools.py check-site || failed=1
   python3 scripts/release_tools.py check-live || failed=1
   return $failed
 }

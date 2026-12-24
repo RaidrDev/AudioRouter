@@ -9,7 +9,9 @@ struct MenuContentView: View {
     @EnvironmentObject var launchAtLogin: LaunchAtLoginController
     @State private var isPanelVisible = false
 
-    init(services: AppServices) {
+    /// `isPanelVisible` is only for rendering the panel outside a window that's on screen.
+    init(services: AppServices, isPanelVisible: Bool = false) {
+        _isPanelVisible = State(initialValue: isPanelVisible)
         self.services = services
         processStore = services.processStore
         routing = services.routing
@@ -72,11 +74,9 @@ struct MenuContentView: View {
         }
         .frame(width: 460)
         #if SCREENSHOT_MODE
-        // Build with `OTHER_SWIFT_FLAGS='-DSCREENSHOT_MODE'` for a solid background
-        // instead of real vibrancy — screenshot tools don't composite the live blur
-        // reliably, so this swaps in a flat approximation just for taking clean
-        // marketing screenshots. Never used for real Debug/Release builds.
-        .background(Color(red: 0.075, green: 0.075, blue: 0.09))
+        // Only set by scripts/snapshots.sh. The real background shows what's behind the
+        // window, and there's nothing behind an off-screen render.
+        .background(ScreenshotBackground())
         #else
         .background(VisualEffectView())
         #endif

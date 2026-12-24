@@ -1,0 +1,29 @@
+<!-- title: AudioRouter privacy: what it reads, stores and sends -->
+<!-- description: AudioRouter doesn't save or send your audio, has no accounts and no analytics. Here's exactly what it reads, what it stores on your Mac and when it goes online. -->
+<article class="prose wrap">
+<h1>Privacy</h1>
+<p class="lede">AudioRouter doesn't collect anything about you. This page says exactly what it does.</p>
+
+<h2>Your audio</h2>
+<p>AudioRouter reads the sound of the apps you route, in memory, for the instant it takes to pass it to the device you chose. It never writes it to disk or sends it over the network. It doesn't touch apps you haven't changed, and it doesn't use any microphone.</p>
+
+<h2>What it stores on your Mac</h2>
+<ul>
+  <li>For each app you change: its identifier, the device you chose, and its volume and mute.</li>
+  <li>The updater's settings, such as the date of the last check.</li>
+</ul>
+<p>It stays in AudioRouter's preferences on your Mac. The <a href="{{help}}#uninstall">uninstall guide</a> explains how to delete it.</p>
+
+<h2>When it goes online</h2>
+<p>Only to look for updates and download them. That request includes the version you have, and, like any request, your IP address. It goes to this website, hosted by Vercel, and downloads can come from GitHub. Each of them handles its server logs under its own policy: <a href="https://vercel.com/legal/privacy-policy">Vercel</a>, <a href="https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement">GitHub</a>.</p>
+
+<h2>This website</h2>
+<p>No cookies, no analytics, no JavaScript, and nothing loaded from other sites.</p>
+
+<h2>How to check</h2>
+<p>All the <a href="{{repo}}">code is public</a>. One detail worth knowing: Apple offers no public way to ask for the audio recording permission or to know whether you granted it, so AudioRouter uses two private macOS functions just for that. The rest uses public ones.</p>
+
+<h2>Contact</h2>
+<p>Questions? <a href="{{repo}}/issues">Open an issue on GitHub</a>. Issues are public, so don't include personal information.</p>
+<p class="updated">Last updated: December 24, 2026.</p>
+</article>

@@ -32,10 +32,13 @@ Never change these. `release.sh` refuses to build if they do change:
    `build/release/<version>`. Install that disk image and try it.
 5. `./release.sh draft` uploads it as a **draft**. Review it on GitHub and publish it.
 6. `./release.sh appcast` downloads the public file, checks it's the one you built and adds it
-   to `site/appcast.xml`. Commit it. If it fails halfway, fix the cause and run it again.
+   to `site/appcast.xml`, and rebuilds the website and the README's notice with the new version.
+   Commit it. If it fails halfway, fix the cause and run it again.
 7. Deploy the site: `cd site && vercel --prod`, then
    `vercel alias set <deployment> audiorouter-app.vercel.app`. **This is what offers the update
-   to everyone.**
+   to everyone.** Vercel refuses a production deployment while the pages describe a version
+   newer than the one in the appcast (`DESCRIBES` in `site-src/build.py`). Until then every
+   page carries a draft notice.
 8. `./release.sh verify` downloads every published version and checks its size and signature,
    and that the feed and the home page people get are the ones in the repository, not a draft.
 

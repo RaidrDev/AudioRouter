@@ -27,14 +27,9 @@ struct Snapshot {
         let services = scenario.makeServices()
         services.start()
         services.panelVisibilityChanged(true)
-        let isDark = appearance.name == .darkAqua
-        // The live panel is translucent; this is what it looks like over a plain desktop.
-        let background = isDark ? Color(red: 0.13, green: 0.13, blue: 0.15) : Color(red: 0.95, green: 0.95, blue: 0.96)
-        let view = NSHostingView(rootView: MenuContentView(services: services)
+        let view = NSHostingView(rootView: MenuContentView(services: services, isPanelVisible: true)
             .environmentObject(UpdaterController())
-            .environmentObject(LaunchAtLoginController())
-            .environment(\.locale, .current)
-            .background(background))
+            .environmentObject(LaunchAtLoginController()))
         let window = NSWindow(contentRect: NSRect(x: -4000, y: -4000, width: 460, height: 600), styleMask: [.borderless], backing: .buffered, defer: false)
         window.appearance = appearance
         window.contentView = view
@@ -51,6 +46,15 @@ struct Snapshot {
         view.cacheDisplay(in: view.bounds, to: image)
         window.close()
         return image
+    }
+}
+
+/// Close to what the translucent panel looks like over a plain desktop.
+struct ScreenshotBackground: View {
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        colorScheme == .dark ? Color(red: 0.14, green: 0.14, blue: 0.16) : Color(red: 0.95, green: 0.95, blue: 0.96)
     }
 }
 

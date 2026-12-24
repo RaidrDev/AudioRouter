@@ -8,7 +8,9 @@ import hashlib
 import html
 import json
 import re
+import shutil
 import sys
+import tempfile
 import urllib.request
 import xml.etree.ElementTree as ET
 from email.utils import format_datetime
@@ -276,6 +278,9 @@ def command_publish_appcast(args):
     if not offered or (offered["signature"], offered["length"]) != (info["signature"], info["length"]):
         section = changelog_section(CHANGELOG.read_text(), info["version"])
         APPCAST.write_text(appcast_for(info, section))
+    (ROOT / "site/download.json").write_text(
+        json.dumps({"version": info["version"], "sha256": info["sha256"]}) + "\n"
+    )
     print(f"site/appcast.xml now offers {info['version']}")
 
 
@@ -325,6 +330,46 @@ def command_check_live(args):
     print(f"ok    {SITE_URL} and its feed match the repository")
 
 
+def site_problems(pages, item, download, dmg_path):
+    """Everything on the site that disagrees with the disk image people would get."""
+    actual = {"size": Path(dmg_path).stat().st_size, "sha256": sha256(dmg_path)}
+    problems = []
+    if download["version"] != item["version"]:
+        problems.append(f"download.json is for {download['version']}, the feed offers {item['version']}")
+    if item["length"] != actual["size"]:
+        problems.append(f"the feed says {item['length']} bytes, the file has {actual['size']}")
+    if download["sha256"] != actual["sha256"]:
+        problems.append("download.json has another file's SHA-256")
+    megabytes = f"{actual['size'] / 1e6:.1f}"
+    for name, text in pages.items():
+        expected = {
+            "download link": f'href="{item["url"]}"', "version": f"{item['version']}",
+            "SHA-256": actual["sha256"], "file name": f"~/Downloads/{dmg_name(item['version'])}\n",
+            "size": f"{megabytes} MB" if name == "index.html" else f"{megabytes.replace('.', ',')} MB",
+        }
+        problems += [f"{name}: wrong or missing {what}" for what, value in expected.items() if value not in text]
+        links = set(re.findall(r'href="([^"]+\.dmg)"', text))
+        if links != {item["url"]}:
+            problems.append(f"{name}: links to {sorted(links)}")
+    return problems
+
+
+def command_check_site(args):
+    """Downloads the version on offer and checks the site says the truth about it."""
+    site = ROOT / "site"
+    item = parse_appcast((site / "appcast.xml").read_text())[0]
+    with tempfile.NamedTemporaryFile(suffix=".dmg") as file:
+        with urllib.request.urlopen(item["url"], timeout=60) as response:
+            shutil.copyfileobj(response, file)
+        file.flush()
+        problems = site_problems(
+            {name: (site / name).read_text() for name in ("index.html", "es/index.html")},
+            item, json.loads((site / "download.json").read_text()), file.name)
+    if problems:
+        raise ReleaseError("; ".join(problems))
+    print(f"the site, the feed and the file agree on {item['version']}: {item['url']}")
+
+
 def command_list(args):
     """Published versions as tab-separated version, url, length and signature."""
     for item in parse_appcast(APPCAST.read_text()):
@@ -338,6 +383,7 @@ def main():
         command = commands.add_parser(name, help=function.__doc__)
         command.add_argument("folder")
         command.set_defaults(function=function)
+    commands.add_parser("check-site", help=command_check_site.__doc__).set_defaults(function=command_check_site)
     command = commands.add_parser("can-release", help=command_can_release.__doc__)
     command.add_argument("version")
     command.add_argument("build", type=int)

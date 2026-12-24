@@ -53,6 +53,20 @@ final class RoutingManager: ObservableObject {
     /// So the first attempts are close together, the second one is immediate, and the last delay
     /// repeats for as long as it takes.
     static let silenceRetryDelays: [TimeInterval] = [0, 0.1, 0.25, 0.5, 1, 2, 5]
+    /// On macOS 26, if the app or the audio server freezes for a tenth of a second, the tap can lose
+    /// its place: from then on it delivers silence, or bits of sound, until it's created again.
+    /// macOS doesn't say so, and with the route running it's just a few numbers to look at.
+    static let tapCheckInterval: TimeInterval = 1
+    /// This many cuts between two looks is a broken tap. One can happen to anyone.
+    static let brokenTapCuts: UInt32 = 3
+    /// In case the cut went unnoticed. Many apps keep playing silence during a pause, and making
+    /// the tap again once doesn't hurt them.
+    static let suspiciousSilence: TimeInterval = 10
+    /// Some apps really sound like that: a metronome, or anything chopped. Repairs that don't
+    /// bring the sound back are spaced out, and if it's chopped they end.
+    static let repairDelays: [TimeInterval] = [0, 5, 30]
+    /// Trouble this long after the last one is new.
+    static let repairMemory: TimeInterval = 60
     static let permissionPollInterval: TimeInterval = 2
     static let missedWakeTimeout: TimeInterval = 10
     /// How long to wait in silence for a device that has just gone. Bluetooth headsets drop out
@@ -98,6 +112,9 @@ final class RoutingManager: ObservableObject {
         /// device doesn't start until the tap gets a sound, and a short one can end before that.
         var responseCheck: (deadline: TimeInterval, callbacks: UInt32)?
         var hasResponded = false
+        /// The cuts there had been when the app last sounded right.
+        var knownCuts: UInt32 = 0
+        var lastSound: TimeInterval?
 
         var isWaitingForDevice: Bool { responseCheck != nil && !hasResponded }
     }
@@ -119,6 +136,14 @@ final class RoutingManager: ObservableObject {
         var attempts = 0
         var retryAt: TimeInterval = 0
         var message = ""
+    }
+
+    private struct Repairs {
+        /// How many in a row were no use.
+        var count = 0
+        var awaitsVerdict = false
+        var lastRepair: TimeInterval = 0
+        var lastTrouble: TimeInterval
     }
 
     private let store: AppPreferenceStore
@@ -144,9 +169,11 @@ final class RoutingManager: ObservableObject {
     private var routes: [String: ActiveRoute] = [:]
     private var failures: [String: Failure] = [:]
     private var silenceFailures: [String: SilenceFailure] = [:]
+    private var repairs: [String: Repairs] = [:]
     private var isAsleep = false
     private var isRequestingPermission = false
     private var nextCheck: ScheduledAction?
+    private var nextTapCheck: ScheduledAction?
 
     init(store: AppPreferenceStore = AppPreferenceStore(),
          permission: any PermissionProviding = SystemAudioCapturePermission(),
@@ -213,6 +240,7 @@ final class RoutingManager: ObservableObject {
 
     func systemWillSleep() {
         isAsleep = true
+        nextTapCheck = nil
         // Kept if there's one: a wake in the background can be followed by more sleep.
         connectedBeforeSleep = connectedBeforeSleep ?? connectedUIDs
         for active in routes.values { active.route.suspend() }
@@ -243,6 +271,7 @@ final class RoutingManager: ObservableObject {
     /// Hands every app's audio back to macOS. For quitting.
     func shutDown() {
         nextCheck = nil
+        nextTapCheck = nil
         for id in Array(routes.keys) { removeRoute(id) }
     }
 
@@ -388,6 +417,7 @@ final class RoutingManager: ObservableObject {
         for id in Array(routes.keys) where wanted[id] == nil { removeRoute(id) }
         failures = failures.filter { wanted[$0.key] != nil }
         silenceFailures = silenceFailures.filter { wanted[$0.key] != nil }
+        repairs = repairs.filter { wanted[$0.key] != nil }
 
         for (id, target) in wanted {
             guard target.signature.device != nil else {
@@ -421,6 +451,61 @@ final class RoutingManager: ObservableObject {
 
         if newStates != states { states = newStates }
         scheduleNextCheck()
+        scheduleTapCheck()
+    }
+
+    // MARK: Broken taps
+
+    /// Only while an app plays through a route. Rescheduling on every change would put it off.
+    private func scheduleTapCheck() {
+        guard routes.contains(where: { isAudible($0.key, $0.value) }) else { return nextTapCheck = nil }
+        guard nextTapCheck == nil else { return }
+        nextTapCheck = scheduler.schedule(after: Self.tapCheckInterval) { [weak self] in
+            self?.nextTapCheck = nil
+            self?.checkTaps()
+            self?.scheduleTapCheck()
+        }
+    }
+
+    private func isAudible(_ id: String, _ active: ActiveRoute) -> Bool {
+        active.route.isRunning && processes.contains { $0.id == id && $0.isRunningAudio }
+    }
+
+    private func checkTaps() {
+        var needsRepair = false
+        for (id, active) in routes where isAudible(id, active) {
+            let cuts = active.route.cutCount &- active.knownCuts
+            let isSilent = active.route.isSilent
+            if repairs[id]?.awaitsVerdict == true {
+                repairs[id]?.awaitsVerdict = false
+                if !isSilent, active.route.level > 0, active.route.cutCount == 0 { repairs[id]?.count = 0 }
+            }
+            let now = scheduler.now
+            let isLongSilence = active.lastSound.map { now - $0 >= Self.suspiciousSilence } ?? false
+            if active.route.level > 0 { routes[id]?.lastSound = now }
+            guard isSilent ? cuts > 0 || isLongSilence : cuts >= Self.brokenTapCuts else {
+                // Right after a cut it's too soon to tell. It counts until the sound is back.
+                if active.route.level > 0 { routes[id]?.knownCuts = active.route.cutCount }
+                continue
+            }
+
+            var history = repairs[id] ?? Repairs(lastTrouble: now)
+            if now - history.lastTrouble > Self.repairMemory { history.count = 0 }
+            history.lastTrouble = now
+            let isWorthIt = isSilent || history.count < Self.repairDelays.count
+            if isWorthIt, now >= history.lastRepair + Self.repairDelays[min(history.count, Self.repairDelays.count - 1)] {
+                history.count += 1
+                history.awaitsVerdict = true
+                history.lastRepair = now
+                routes[id]?.isStale = true
+                needsRepair = true
+                routingLog.notice("the tap for \(id, privacy: .private) lost its place, making it again (\(cuts, privacy: .public) cuts)")
+            } else if !isSilent {
+                routes[id]?.knownCuts = active.route.cutCount
+            }
+            repairs[id] = history
+        }
+        if needsRepair { reconcile() }
     }
 
     private func target(_ process: AudioProcess, _ device: OutputDevice?, gain: Float) -> Target {
@@ -559,6 +644,7 @@ final class RoutingManager: ObservableObject {
             }
         } else if active.route.isRunning {
             active.responseCheck = nil
+            active.lastSound = nil
             let quietSince = active.quietSince ?? now
             active.quietSince = quietSince
             if now - quietSince >= Self.idleGrace {

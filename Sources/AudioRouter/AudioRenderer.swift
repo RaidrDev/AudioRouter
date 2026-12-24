@@ -103,6 +103,12 @@ final class AudioRenderer: @unchecked Sendable {
     /// Times an output device went on without its route, all routes together: a cut in the
     /// sound. Suspending a route counts too.
     static let skips = AtomicCell(UInt32(0))
+    /// Times the app's sound stopped dead. When a tap loses its place the sound falls 40 dB in a
+    /// third of a millisecond, much faster than anything fades out.
+    let cuts = AtomicCell(UInt32(0))
+    /// How long the app has been silent, in samples.
+    private let silence = AtomicCell(Float(0))
+    var isSilent: Bool { silence.float >= silenceLimit }
 
     private let layout: TapLayout
     private let mix: [ChannelMix]
@@ -113,6 +119,7 @@ final class AudioRenderer: @unchecked Sendable {
     private let stereoPair: StereoPair
     private let maxGainStep: Float
     private let limiterRelease: Float
+    private let silenceLimit: Float
 
     // Only touched by the audio thread. Starts at zero so a new route fades in: an app can be in
     // the middle of a song when the route takes over.
@@ -121,6 +128,17 @@ final class AudioRenderer: @unchecked Sendable {
     private var nextOutputTime: Float64?
     private let skips = AudioRenderer.skips // Reached here, the audio thread never initializes it.
     private var limiter: Float = 1
+    private var zeros: UInt32 = 0
+    /// How loud it was just now, forgotten in about a millisecond, and in general, in 40.
+    private var tail: Float = 0
+    private var loudness: Float = 0
+
+    /// 120 dB below full scale. What macOS leaves behind when it resamples silence isn't always zero.
+    private static let inaudible: Float = 1e-6
+    /// Below this, a sound that stops was already too quiet to matter.
+    private static let audibleCut: Float = 0.0005
+    /// A wave can touch zero for a sample or two.
+    private static let shortestCut: UInt32 = 8
 
     /// Without a mix, the tap is taken as already stereo (or mono).
     init(layout: TapLayout, mix: [ChannelMix]? = nil, stereoPair: StereoPair, sampleRate: Double, gain: Float) {
@@ -134,6 +152,7 @@ final class AudioRenderer: @unchecked Sendable {
         self.gain = AtomicCell(gain)
         maxGainStep = 1 / (rate * 0.015)
         limiterRelease = 1 - exp(-1 / (rate * 0.1))
+        silenceLimit = rate / 2
     }
 
     deinit { sources.deallocate() }
@@ -200,6 +219,17 @@ final class AudioRenderer: @unchecked Sendable {
             }
             let samplePeak = max(abs(l), abs(r))
             peak = max(peak, samplePeak)
+            if samplePeak > Self.inaudible {
+                zeros = 0
+                tail = max(samplePeak, tail * 0.98)
+                loudness = max(samplePeak, loudness * 0.9995)
+            } else {
+                if zeros < .max { zeros += 1 }
+                if zeros == Self.shortestCut {
+                    if tail > max(Self.audibleCut, loudness * 0.05) { cuts.increment() }
+                    tail = 0
+                }
+            }
 
             // The tap takes a few buffers to deliver. The fade-in waits for it, or it would be
             // over before the sound starts.
@@ -243,6 +273,7 @@ final class AudioRenderer: @unchecked Sendable {
         }
 
         level.float = peak
+        silence.float = Float(zeros)
     }
 
     /// Points `sources` at the channels to mix and returns how many frames they have. Reads only

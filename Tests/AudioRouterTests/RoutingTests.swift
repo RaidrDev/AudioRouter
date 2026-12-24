@@ -797,6 +797,93 @@ final class RoutingTests: XCTestCase {
         XCTAssertLessThan(routes.count, 20, "it doesn't keep trying outputs that don't work")
     }
 
+    // MARK: Taps that lose their place
+
+    private func playOnHeadphones() {
+        save(AppPreference(deviceUID: "headphones", volume: 0.3))
+        processes.add(100, pid: 1, app: "music", playing: true)
+        launch()
+        scheduler.advance(by: 20)
+        XCTAssertEqual(routes.count, 1)
+    }
+
+    func testTapThatGoesSilentAfterACutIsMadeAgain() {
+        playOnHeadphones()
+        for repairs in 1...10 {
+            live[0].cutCount += 1
+            live[0].isSilent = true
+            live[0].level = 0
+            scheduler.advance(by: 2)
+            XCTAssertEqual(routes.count, 1 + repairs)
+            XCTAssertEqual(live.map(\.device), [.headphones])
+            XCTAssertEqual(live[0].gain, 0.3)
+            XCTAssertTrue(live[0].isRunning)
+            XCTAssertEqual(routing.states["music"], .active(deviceUID: "headphones"))
+        }
+    }
+
+    func testTapThatDeliversBitsOfSoundIsMadeAgain() {
+        playOnHeadphones()
+        live[0].cutCount += 12
+        scheduler.advance(by: 1.01)
+        XCTAssertEqual(routes.count, 2)
+        scheduler.advance(by: 600)
+        XCTAssertEqual(routes.count, 2, "now it sounds right")
+    }
+
+    func testAppThatReallySoundsChoppedIsLeftAlone() {
+        playOnHeadphones()
+        for _ in 0..<600 {
+            live[0].cutCount += 5
+            scheduler.advance(by: 1)
+        }
+        XCTAssertEqual(routes.count, 1 + RoutingManager.repairDelays.count)
+    }
+
+    /// Nobody noticed a cut, but it's better to be sure, once.
+    func testLongSilenceIsCheckedOnce() {
+        playOnHeadphones()
+        configureRoute = { ($0.isSilent, $0.level) = (true, 0) }
+        live[0].isSilent = true
+        live[0].level = 0
+        scheduler.advance(by: 9)
+        XCTAssertEqual(routes.count, 1)
+        scheduler.advance(by: 3)
+        XCTAssertEqual(routes.count, 2)
+        scheduler.advance(by: 600)
+        XCTAssertEqual(routes.count, 2)
+        XCTAssertEqual(routing.states["music"], .active(deviceUID: "headphones"))
+    }
+
+    /// Every beep ends dead, and there's silence until the next one.
+    func testAppThatBeepsIsMostlyLeftAlone() {
+        playOnHeadphones()
+        for _ in 0..<200 {
+            live[0].cutCount += 1
+            live[0].isSilent = true
+            live[0].level = 0
+            configureRoute = { ($0.isSilent, $0.level) = (true, 0) }
+            scheduler.advance(by: 3)
+        }
+        XCTAssertLessThan(routes.count, 25, "in ten minutes")
+    }
+
+    func testPausesAndLooseCutsDoNotTouchTheRoute() {
+        playOnHeadphones()
+        // A cut every now and then, and the sound comes back.
+        for _ in 0..<60 {
+            live[0].cutCount += 1
+            scheduler.advance(by: 10)
+        }
+        XCTAssertEqual(routes.count, 1)
+        // It stops dead because the app stops playing.
+        live[0].cutCount += 1
+        setPlaying(false)
+        scheduler.advance(by: 600)
+        XCTAssertEqual(routes.count, 1)
+        XCTAssertEqual(scheduler.pendingCount, 1, "only the safety refresh, nothing to look at while it's paused")
+    }
+
     // MARK: When silencing fails too
 
     /// How long macOS plays the app at full volume while time goes by, to the hundredth.

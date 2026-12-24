@@ -1,4 +1,5 @@
 import AppKit
+import AVFoundation
 import CoreAudio
 
 /// Routes a real app with real process taps between two loopback devices and listens to what
@@ -34,6 +35,7 @@ struct RouteCheck {
         else { return Report.fail("loopback devices not found") }
         let permission = AudioCapturePermission.currentStatus()
         Report.check(permission == .authorized, "audio capture permission is readable and granted (\(permission))")
+        Report.note("microphone permission, for listening to the loopback devices: \(AVCaptureDevice.authorizationStatus(for: .audio).rawValue) (3 is granted)")
 
         try await route(from: sixteen, to: two)
         try await route(from: two, to: sixteen)
@@ -46,14 +48,15 @@ struct RouteCheck {
         Report.section("\(original.name) → \(target.name)")
         try SystemAudioObject.setDefaultOutputDevice(original.objectID)
         let player = try await launchPlayer()
-        defer { player.terminate() }
+        Report.note("player launched")
         let atOriginal = try Recorder(original), atTarget = try Recorder(target)
+        Report.note("listening")
 
         var heard = await atOriginal.listen()
         Report.check(heard.left.isTone(1000), "before routing it plays on the original device (\(heard))")
 
         let process = try await playerProcess()
-        let route = try ProcessRouter(process: process, outputDevice: target, gain: 1)
+        let route = try ProcessRouter(process: process, outputDevice: target, source: original.format.channelCount > 2 ? original : nil, gain: 1)
         defer { route.stop() }
         try await Task.sleep(for: .milliseconds(300))
         heard = await atOriginal.listen()
@@ -88,6 +91,14 @@ struct RouteCheck {
         try await Task.sleep(for: .milliseconds(500))
         heard = await atOriginal.listen()
         Report.check(heard.left.isTone(1000), "removing the route gives the app back to macOS (\(heard))")
+
+        let silence = try ProcessRouter(process: process, outputDevice: nil, gain: 0)
+        defer { silence.stop() }
+        try await Task.sleep(for: .milliseconds(500))
+        let silencedOriginal = await atOriginal.listen(), silencedTarget = await atTarget.listen()
+        Report.check(silencedOriginal.isSilent && silencedTarget.isSilent, "without a device, the route only silences the app")
+        silence.stop()
+        try await quit(player)
     }
 
     // MARK: The whole app, without its panel
@@ -95,7 +106,8 @@ struct RouteCheck {
     @MainActor static func wholeApp(defaultDevice: OutputDevice, target: OutputDevice) async throws {
         Report.section("Whole app, panel never opened")
         try SystemAudioObject.setDefaultOutputDevice(defaultDevice.objectID)
-        let defaults = UserDefaults(suiteName: "dev.raidr.audiorouter.routecheck")!
+        // Not this app's own bundle ID: macOS refuses to open that one as a suite.
+        let defaults = UserDefaults(suiteName: "dev.raidr.audiorouter.routecheck.preferences")!
         AppPreferenceStore(defaults: defaults).save([playerID: AppPreference(deviceUID: target.uid, deviceName: target.name, volume: 0.5)])
         let services = AppServices(routing: RoutingManager(store: AppPreferenceStore(defaults: defaults)))
         services.start()
@@ -109,7 +121,7 @@ struct RouteCheck {
         let heard = await atTarget.listen()
         Report.check(abs(heard.left.peak - 0.125) < 0.02, "with its saved volume (\(heard.left.peak))")
 
-        player.terminate()
+        try await quit(player)
         try await Task.sleep(for: .seconds(1))
         player = try await launchPlayer()
         delay = await atTarget.waitForSound(timeout: 5)
@@ -128,7 +140,7 @@ struct RouteCheck {
         delay = await atTarget.waitForSound(timeout: 5)
         Report.check(delay.map { $0 < 2 } ?? false, "it resumes on its device (\(delay.map { "\($0) s" } ?? "never"))")
         Report.check(atDefault.peakSinceReset == 0, "without a sound on the default output (\(atDefault.peakSinceReset))")
-        player.terminate()
+        try await quit(player)
     }
 
     static func assertions() -> String {
@@ -145,6 +157,16 @@ struct RouteCheck {
         let configuration = NSWorkspace.OpenConfiguration()
         configuration.activates = false
         return try await NSWorkspace.shared.openApplication(at: url, configuration: configuration)
+    }
+
+    /// Waits for it to be gone. macOS refuses to open an app that is still quitting.
+    @MainActor static func quit(_ player: NSRunningApplication) async throws {
+        let pid = player.processIdentifier
+        player.terminate()
+        for _ in 0..<50 where !player.isTerminated { try await Task.sleep(for: .milliseconds(100)) }
+        if !player.isTerminated { player.forceTerminate() }
+        while pid > 0, kill(pid, 0) == 0 { try await Task.sleep(for: .milliseconds(100)) }
+        Report.note("player quit: \(player.isTerminated)")
     }
 
     @MainActor static func playerProcess() async throws -> AudioProcess {

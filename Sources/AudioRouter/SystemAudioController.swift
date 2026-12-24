@@ -17,7 +17,7 @@ protocol OutputDeviceSource: AnyObject {
     func setMuted(_ muted: Bool, of device: OutputDevice)
     /// Devices plugged in or out, and changes of the default one.
     func observeDevices(_ handler: @escaping @MainActor () -> Void) -> AnyObject?
-    /// A device's streams or sample rate.
+    /// A device's streams, microphones included, or sample rate.
     func observeFormat(of device: OutputDevice, _ handler: @escaping @MainActor () -> Void) -> AnyObject?
     /// A device's volume or mute, e.g. from the keyboard.
     func observeVolume(of device: OutputDevice, _ handler: @escaping @MainActor () -> Void) -> AnyObject?
@@ -175,6 +175,7 @@ final class CoreAudioDeviceSource: OutputDeviceSource {
     func observeFormat(of device: OutputDevice, _ handler: @escaping @MainActor () -> Void) -> AnyObject? {
         [
             PropertyListener(device.objectID, kAudioDevicePropertyStreamConfiguration, scope: kAudioDevicePropertyScopeOutput, handler: handler),
+            PropertyListener(device.objectID, kAudioDevicePropertyStreamConfiguration, scope: kAudioDevicePropertyScopeInput, handler: handler),
             PropertyListener(device.objectID, kAudioDevicePropertyNominalSampleRate, handler: handler),
             PropertyListener(device.objectID, kAudioDevicePropertyPreferredChannelsForStereo, scope: kAudioDevicePropertyScopeOutput, handler: handler),
         ].compactMap { $0 } as NSArray

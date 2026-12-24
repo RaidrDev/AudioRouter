@@ -26,12 +26,17 @@ final class AppPreferenceStore {
     init(defaults: UserDefaults = .standard) { self.defaults = defaults }
 
     func load() -> [String: AppPreference] {
-        if let data = defaults.data(forKey: Self.key),
-           let saved = try? JSONDecoder().decode([String: AppPreference].self, from: data) {
-            return saved
-        }
+        let saved = defaults.data(forKey: Self.key).flatMap { try? JSONDecoder().decode([String: AppPreference].self, from: $0) } ?? [:]
         let legacy = defaults.dictionary(forKey: Self.legacyKey) as? [String: String] ?? [:]
-        return legacy.mapValues { AppPreference(deviceUID: $0) }
+        // Both are always saved together. If they disagree, an older version changed the routes since.
+        var preferences = saved
+        for id in Set(saved.keys).union(legacy.keys) where legacy[id] != saved[id]?.deviceUID {
+            var preference = saved[id] ?? AppPreference()
+            preference.deviceUID = legacy[id]
+            preference.deviceName = nil
+            preferences[id] = preference.isDefault ? nil : preference
+        }
+        return preferences
     }
 
     func save(_ preferences: [String: AppPreference]) {

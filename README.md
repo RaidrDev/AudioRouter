@@ -4,9 +4,13 @@ A macOS menu bar app that sends each app's audio to a different output: your
 browser on the speakers and your music on the headphones, at the same time.
 Free and open source.
 
+<!-- version on offer, written by site-src/build.py -->
+> **This describes version 0.3.0, which isn't out yet.** The download is still 0.2.1: the [changelog](CHANGELOG.md) says what each one has. The help and privacy pages will be online with the new version.
+<!-- end -->
+
 ![The AudioRouter panel: output devices at the top, and below them each app with the device it plays on](docs/screenshot.png)
 
-**[Download](https://audiorouter-app.vercel.app)** · [Descargar en español](https://audiorouter-app.vercel.app/es/) · [Help](https://audiorouter-app.vercel.app/help/) · [Privacy](https://audiorouter-app.vercel.app/privacy/) · [What's new](CHANGELOG.md)
+**[Download](https://audiorouter-app.vercel.app)** · [Descargar en español](https://audiorouter-app.vercel.app/es/) · <!--[-->Help<!--](https://audiorouter-app.vercel.app/help/)--> · <!--[-->Privacy<!--](https://audiorouter-app.vercel.app/privacy/)--> · [What's new](CHANGELOG.md)
 
 Requires macOS 14.4 or later, on Apple Silicon or Intel.
 
@@ -34,7 +38,7 @@ equalizer. Apps it routes play in stereo.
 If you said no, turn it on in System Settings → Privacy & Security → Screen &
 System Audio Recording → System Audio Recording Only. To uninstall, quit it from
 the panel and move it to the Trash; the
-[help page](https://audiorouter-app.vercel.app/help/#uninstall) covers the rest.
+<!--[-->help page<!--](https://audiorouter-app.vercel.app/help/#uninstall)--> covers the rest.
 
 ## How it works
 

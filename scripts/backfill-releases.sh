@@ -36,7 +36,7 @@ done < <(python3 scripts/release_tools.py list | awk -F'\t' '$1 ~ /^0\.[12]\./')
 
 for version in 0.1.1 0.2.0 0.2.1; do
   commit="$(git rev-parse "$(commit_for "$version")")"
-  git show "$commit:project.yml" | grep -q "MARKETING_VERSION: \"$version\"" || { echo "$commit isn't $version" >&2; exit 1; }
+  [[ "$(git show "$commit:project.yml")" == *"MARKETING_VERSION: \"$version\""* ]] || { echo "$commit isn't $version" >&2; exit 1; }
   python3 - "$version" "$OUT" <<'PY'
 import sys
 sys.path.insert(0, "scripts")

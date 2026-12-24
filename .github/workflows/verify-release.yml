@@ -16,4 +16,11 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: main
-      - run: ./release.sh verify
+      - name: The release that was just published
+        if: github.event_name == 'release'
+        run: ./release.sh verify-release "$TAG"
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+      - name: The feed, the home page and every version on offer
+        if: "!cancelled()"
+        run: ./release.sh verify

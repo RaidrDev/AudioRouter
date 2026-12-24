@@ -5,7 +5,8 @@
     python3 site-src/build.py --check   fail if site/ doesn't match site-src/
 
 The version on offer, its size and its download address come from site/appcast.xml, and its
-SHA-256 from site/download.json, so the site can't disagree with the updater.
+SHA-256 from site/download.json, so the site can't disagree with the updater. The README's
+notice about the version on offer, and its links to pages that aren't online yet, too.
 """
 import json
 import re
@@ -15,6 +16,7 @@ from pathlib import Path
 
 SOURCE = Path(__file__).resolve().parent
 SITE = SOURCE.parent / "site"
+README = SOURCE.parent / "README.md"
 sys.path.insert(0, str(SOURCE.parent / "scripts"))
 import release_tools  # noqa: E402
 
@@ -82,6 +84,22 @@ def draft_notice(strings, offer):
         return ""
     text = strings["draft"].replace("DESCRIBED", DESCRIBES).replace("OFFERED", offer["version"])
     return f'<p class="draft" role="note">{text}</p>\n'
+
+
+def readme(text, offer):
+    """The README, telling apart what it describes from what can be downloaded today. Links to
+    pages that will be online with that version are kept in comments until then."""
+    notice = "" if is_ready(offer) else (
+        f"> **This describes version {DESCRIBES}, which isn't out yet.** The download is still "
+        f"{offer['version']}: the [changelog](CHANGELOG.md) says what each one has. The help and "
+        "privacy pages will be online with the new version.\n")
+    text = re.sub(r"(<!-- version on offer, written by site-src/build.py -->\n).*?(<!-- end -->)",
+                  lambda m: m.group(1) + notice + m.group(2), text, flags=re.S)
+    text = re.sub(r"<!--\[-->(.*?)<!--(\]\([^)]*\))-->", r"[\1\2", text, flags=re.S)
+    if is_ready(offer):
+        return text
+    pages = "|".join(path for name, paths in PAGES.items() if name != "index" for path in paths.values())
+    return re.sub(rf"\[([^\[\]]*)(\]\({re.escape(BASE)}(?:{pages})[^)]*\))", r"<!--[-->\1<!--\2-->", text)
 
 
 def structured_data(strings, offer, lang):
@@ -163,12 +181,17 @@ def build():
 
 def main():
     files = build()
+    current = README.read_text()
+    updated = readme(current, release())
     if "--check" in sys.argv:
+        if updated != current:
+            sys.exit("out of date, run python3 site-src/build.py: README.md")
         stale = [name for name, text in files.items()
                  if not (SITE / name).exists() or (SITE / name).read_text() != text]
         if stale:
             sys.exit(f"out of date, run python3 site-src/build.py: {', '.join(stale)}")
         return
+    README.write_text(updated)
     for name, text in files.items():
         (SITE / name).parent.mkdir(parents=True, exist_ok=True)
         (SITE / name).write_text(text)

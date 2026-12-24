@@ -2,14 +2,15 @@ import assert from 'node:assert/strict';
 
 export async function testHome(open, base) {
   for (const lang of ['en', 'es']) {
-    for (const width of [320, 834, 1440]) {
+    for (const width of [320, 520, 600, 834, 950, 1440]) {
       const url = new URL(lang === 'es' ? '/es/' : '/', base);
       const { page, evaluate, close } = await open(url.href, {
-        width, height: width === 320 ? 640 : 900, mobile: width === 320,
+        width, height: width === 320 ? 640 : 900, mobile: width <= 600,
       });
       const press = async (key, code, windowsVirtualKeyCode) => {
         for (const type of ['keyDown', 'keyUp']) {
-          await page('Input.dispatchKeyEvent', { type, key, code, windowsVirtualKeyCode });
+          await page('Input.dispatchKeyEvent', { type, key, code, windowsVirtualKeyCode,
+            text: type === 'keyDown' && key === 'Enter' ? '\r' : '' });
         }
       };
       const tab = () => press('Tab', 'Tab', 9);
@@ -32,8 +33,35 @@ export async function testHome(open, base) {
       assert.equal(hero.actions, 1);
       if (width >= 834) assert(hero.nav);
 
-      for (let i = 0; i < 12 && !await evaluate('document.activeElement.matches(".hero a")'); i++) await tab();
-      assert(await evaluate('document.activeElement.matches(".hero a:focus-visible")'));
+      // Check the edges as well as the center. A decorative layer once intercepted
+      // only the bottom of the Mac download link on narrow screens.
+      const blocked = await evaluate(`(() => {
+        const misses = [];
+        for (const link of document.querySelectorAll('.site-header a, .hero a')) {
+          const box = link.getBoundingClientRect();
+          if (!box.width || !box.height) continue;
+          for (const x of [.1, .5, .9]) for (const y of [.05, .5, .95]) {
+            const hit = document.elementFromPoint(box.left + x * box.width, box.top + y * box.height);
+            if (!link.contains(hit)) misses.push([link.textContent.trim(), x, y, hit?.className]);
+          }
+        }
+        return misses;
+      })()`);
+      assert.deepEqual(blocked, [], `Blocked links at ${lang} ${width}px`);
+
+      const focused = selector => evaluate(`(() => {
+        const el = document.activeElement;
+        const style = getComputedStyle(el);
+        return el.matches('${selector}:focus-visible') && style.outlineStyle !== 'none'
+          && parseFloat(style.outlineWidth) >= 2 && style.outlineColor !== 'rgba(0, 0, 0, 0)';
+      })()`);
+      await tab();
+      assert(await focused('.skip-link'));
+      await press('Enter', 'Enter', 13);
+      assert(await evaluate(`document.activeElement.id === 'main' && location.hash === '#main'
+        && getComputedStyle(document.activeElement).outlineStyle === 'none'`));
+      await tab();
+      assert(await focused('.hero a'));
       for (let count = 1; count <= 3; count++) {
         await tab();
         assert(await evaluate('!!document.activeElement.querySelector(":scope > h3")'));
@@ -41,6 +69,7 @@ export async function testHome(open, base) {
         assert.equal(await evaluate('document.querySelectorAll(".tour details[open]").length'), count);
       }
       await tab();
+      assert(await focused('.guides a'));
       assert(await evaluate(`document.activeElement.matches('.guides a:focus-visible') &&
         getComputedStyle(document.activeElement).outlineColor === 'rgb(255, 255, 255)'`));
       await close();

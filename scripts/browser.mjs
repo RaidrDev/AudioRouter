@@ -156,7 +156,12 @@ async function audit(base, folder) {
     // Timings are only meaningful one at a time.
     for (let i = 0; i < 3; i++) await check(`home-slow-mobile-${i + 1}`, base + '/', { ...modes.mobile, slow: true });
     await check('home-reduced-motion', base + '/', { ...modes.desktop, media: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
-    await testHome(open, base);
+    try {
+      await testHome(open, base);
+    } catch (error) {
+      problems++;
+      console.error('FAIL homepage interaction', error);
+    }
   });
   for (const link of links) {
     // Files on the main branch may not be merged yet, so look for them here.

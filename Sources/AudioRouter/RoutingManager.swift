@@ -49,6 +49,10 @@ final class RoutingManager: ObservableObject {
     /// How often to check that a device that did respond is still asking for audio.
     static let stallCheckInterval: TimeInterval = 10
     static let retryDelays: [TimeInterval] = [1, 2, 5, 15, 30]
+    /// While an app that has to be quiet can't be silenced, macOS may be playing it at full volume.
+    /// So the first attempts are close together, the second one is immediate, and the last delay
+    /// repeats for as long as it takes.
+    static let silenceRetryDelays: [TimeInterval] = [0, 0.1, 0.25, 0.5, 1, 2, 5]
     static let permissionPollInterval: TimeInterval = 2
     static let missedWakeTimeout: TimeInterval = 10
     /// How long to wait in silence for a device that has just gone. Bluetooth headsets drop out
@@ -104,8 +108,17 @@ final class RoutingManager: ObservableObject {
         /// nil once it has given up.
         var retryAt: TimeInterval?
         let message: String
-        /// What was tried in its place and didn't work either.
+        /// Devices that were tried in its place and didn't work either. Never the silence, which is
+        /// all there is between an app that was turned down and full volume.
         var uselessSubstitutes: [Signature] = []
+    }
+
+    /// An app that has to be quiet and couldn't be silenced yet. Unlike a device, this never gives up.
+    private struct SilenceFailure {
+        let signature: Signature
+        var attempts = 0
+        var retryAt: TimeInterval = 0
+        var message = ""
     }
 
     private let store: AppPreferenceStore
@@ -130,6 +143,7 @@ final class RoutingManager: ObservableObject {
     private var volumesBeforeDrag: [String: (volume: Float, lastChange: TimeInterval)] = [:]
     private var routes: [String: ActiveRoute] = [:]
     private var failures: [String: Failure] = [:]
+    private var silenceFailures: [String: SilenceFailure] = [:]
     private var isAsleep = false
     private var isRequestingPermission = false
     private var nextCheck: ScheduledAction?
@@ -221,6 +235,7 @@ final class RoutingManager: ObservableObject {
         isAsleep = false
         for id in Array(routes.keys) { routes[id]?.isStale = true }
         failures = [:]
+        silenceFailures = [:]
         noteConnections(grace: Self.wakeGrace)
         reconcile()
     }
@@ -238,7 +253,7 @@ final class RoutingManager: ObservableObject {
     /// nil follows the system's default output. Either way the app keeps its volume.
     func setDevice(_ device: OutputDevice?, for id: String) {
         // A choice made by hand deserves a fresh attempt, right now.
-        failures[id] = nil
+        forgetFailures(id)
         if let device { settledAt[device.uid] = nil }
         var preference = preference(for: id)
         preference.deviceUID = device?.uid
@@ -263,7 +278,7 @@ final class RoutingManager: ObservableObject {
 
     /// Forgets everything about an app and hands it back to macOS.
     func forget(_ id: String) {
-        failures[id] = nil
+        forgetFailures(id)
         preferences[id] = nil
         store.save(preferences)
         reconcile()
@@ -271,8 +286,13 @@ final class RoutingManager: ObservableObject {
 
     /// Tries a route that gave up again.
     func retry(_ id: String) {
-        failures[id] = nil
+        forgetFailures(id)
         reconcile()
+    }
+
+    private func forgetFailures(_ id: String) {
+        failures[id] = nil
+        silenceFailures[id] = nil
     }
 
     func setVolume(_ volume: Float, for id: String) {
@@ -367,8 +387,16 @@ final class RoutingManager: ObservableObject {
 
         for id in Array(routes.keys) where wanted[id] == nil { removeRoute(id) }
         failures = failures.filter { wanted[$0.key] != nil }
+        silenceFailures = silenceFailures.filter { wanted[$0.key] != nil }
 
         for (id, target) in wanted {
+            guard target.signature.device != nil else {
+                failures[id] = nil
+                silence(id: id, target)
+                // With the route it had holding the app back, there's nothing to report.
+                if routes[id] == nil, let failure = silenceFailures[id] { newStates[id] = .failed(message: failure.message) }
+                continue
+            }
             if let failure = failures[id], failure.signature != target.signature { failures[id] = nil }
 
             if failures[id].map({ $0.retryAt.map { scheduler.now >= $0 } ?? false }) ?? true {
@@ -383,7 +411,7 @@ final class RoutingManager: ObservableObject {
             }
 
             // Once a retry gets a route going, its failure only counts until the device answers.
-            let isWorking = routes[id].map { $0.signature == target.signature && !$0.isWaitingForDevice } ?? false
+            let isWorking = routes[id].map { $0.signature == target.signature && !$0.isStale && !$0.isWaitingForDevice } ?? false
             if let failure = failures[id], !isWorking {
                 newStates[id] = .failed(message: failure.message)
             } else if newStates[id] == nil, let device = target.signature.device, preferences[id] != nil {
@@ -459,12 +487,42 @@ final class RoutingManager: ObservableObject {
 
     private func substituteRoute(id: String, for target: Target) {
         for substitute in substitutes(id: id, for: target) where failures[id]?.uselessSubstitutes.contains(substitute.signature) != true {
+            // Always the last one: letting go of the app is not an option after it.
+            guard substitute.signature.device != nil else { return silence(id: id, substitute) }
             do { return try maintainRoute(id: id, substitute) } catch {
                 failures[id]?.uselessSubstitutes.append(substitute.signature)
                 routingLog.error("substitute for \(id, privacy: .private) failed: \(error, privacy: .public)")
             }
         }
         removeRoute(id)
+    }
+
+    /// Keeps an app quiet, trying again until it works.
+    private func silence(id: String, _ target: Target) {
+        var failure = silenceFailures[id] ?? SilenceFailure(signature: target.signature)
+        // More processes of the app may be playing now, so what failed before says nothing.
+        if failure.signature != target.signature { failure = SilenceFailure(signature: target.signature) }
+
+        while scheduler.now >= failure.retryAt {
+            do {
+                try maintainRoute(id: id, target)
+                return silenceFailures[id] = nil
+            } catch {
+                failure.message = error.localizedDescription
+                failure.retryAt = scheduler.now + Self.silenceRetryDelays[min(failure.attempts, Self.silenceRetryDelays.count - 1)]
+                failure.attempts += 1
+                silenceFailures[id] = failure
+                routingLog.error("silencing \(id, privacy: .private) failed (attempt \(failure.attempts, privacy: .public)): \(error, privacy: .public)")
+            }
+        }
+        // A route silences the app even without playing it anywhere. If there was one, whatever its
+        // device, it's worth keeping until it can be replaced, but not to be used again.
+        guard var held = routes[id] else { return }
+        held.route.suspend()
+        held.isStale = true
+        held.responseCheck = nil
+        held.quietSince = nil
+        routes[id] = held
     }
 
     private func maintainRoute(id: String, _ target: Target) throws {
@@ -534,7 +592,8 @@ final class RoutingManager: ObservableObject {
     }
 
     private func scheduleNextCheck() {
-        var deadlines: [TimeInterval] = failures.values.compactMap(\.retryAt).filter { $0 > scheduler.now }
+        let retries = failures.values.compactMap(\.retryAt) + silenceFailures.values.map(\.retryAt)
+        var deadlines = retries.filter { $0 > scheduler.now }
         for active in routes.values {
             if let quietSince = active.quietSince { deadlines.append(quietSince + Self.idleGrace) }
             if let check = active.responseCheck { deadlines.append(check.deadline) }

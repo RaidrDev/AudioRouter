@@ -7,6 +7,10 @@ struct OutputFormat: Hashable {
     var inputStreamCount = 0
     var sampleRate: Double = 48_000
     var stereoPair = StereoPair.standard
+    /// What each output channel is for (`kAudioChannelLabel_…`). Empty if the device doesn't say.
+    var channelLabels: [AudioChannelLabel] = []
+
+    var channelCount: Int { streamChannelCounts.reduce(0, +) }
 }
 
 struct OutputDevice: Identifiable, Hashable {
@@ -58,7 +62,8 @@ struct OutputDevice: Identifiable, Hashable {
                     streamChannelCounts: streams,
                     inputStreamCount: deviceID.streamChannelCounts(scope: kAudioDevicePropertyScopeInput).count,
                     sampleRate: (try? deviceID.read(kAudioDevicePropertyNominalSampleRate, as: Float64(0), context: "sampleRate")) ?? 48_000,
-                    stereoPair: deviceID.preferredStereoPair()
+                    stereoPair: deviceID.preferredStereoPair(),
+                    channelLabels: streams.reduce(0, +) > 2 ? deviceID.outputChannelLabels() : []
                 )
             )
         }

@@ -72,13 +72,90 @@ final class AudioRendererTests: XCTestCase {
     }
 
     func testTapLayoutPutsTheTapAfterTheDeviceInputs() throws {
-        XCTAssertEqual(try ProcessRouter.tapLayout(tapFormat: tapFormat(), aggregateInputStreams: [2]), stereoTap)
-        XCTAssertEqual(try ProcessRouter.tapLayout(tapFormat: tapFormat(), aggregateInputStreams: [1, 4, 2]),
-                       TapLayout(firstBuffer: 2, bufferCount: 1, channelCount: 2))
-        XCTAssertEqual(try ProcessRouter.tapLayout(tapFormat: tapFormat(interleaved: false), aggregateInputStreams: [1, 1, 1]),
+        XCTAssertEqual(try layout(device: [], aggregate: [2]), stereoTap)
+        XCTAssertEqual(try layout(device: [1, 4], aggregate: [1, 4, 2]), TapLayout(firstBuffer: 2, bufferCount: 1, channelCount: 2))
+        XCTAssertEqual(try layout([tapFormat(interleaved: false)], device: [1], aggregate: [1, 1, 1]),
                        TapLayout(firstBuffer: 1, bufferCount: 2, channelCount: 2))
-        XCTAssertThrowsError(try ProcessRouter.tapLayout(tapFormat: tapFormat(), aggregateInputStreams: []))
-        XCTAssertThrowsError(try ProcessRouter.tapLayout(tapFormat: tapFormat(), aggregateInputStreams: [2, 1]))
+        XCTAssertEqual(try layout([tapFormat(channels: 8), tapFormat()], device: [2], aggregate: [2, 8, 2]),
+                       TapLayout(firstBuffer: 1, bufferCount: 2, channelCount: 10))
+    }
+
+    /// The dangerous one is the first: a stereo microphone looks exactly like the tap.
+    func testMicrophoneIsNeverTakenForAMissingTap() {
+        XCTAssertThrowsError(try layout(device: [2], aggregate: [2]))
+        XCTAssertThrowsError(try layout(device: [2, 2], aggregate: [2, 2]))
+        XCTAssertThrowsError(try layout(device: [], aggregate: [2, 2]), "an input that wasn't there a moment ago")
+        XCTAssertThrowsError(try layout(device: [], aggregate: []))
+        XCTAssertThrowsError(try layout(device: [2], aggregate: [2, 1]))
+        XCTAssertThrowsError(try layout([], device: [2], aggregate: [2]))
+    }
+
+    private func layout(_ taps: [AudioStreamBasicDescription]? = nil, device: [Int], aggregate: [Int]) throws -> TapLayout {
+        try ProcessRouter.tapLayout(tapFormats: taps ?? [tapFormat()], deviceInputStreams: device, aggregateInputStreams: aggregate)
+    }
+
+    // MARK: Apps playing on a multichannel device
+
+    func testStereoAppOnAMultichannelDeviceKeepsItsLevel() {
+        for channels in [6, 8, 16] {
+            let heard = downmixed(streams: [channels]) { [0.25, -0.5][safe: $0] ?? 0 }
+            XCTAssertEqual(heard.left, 0.25, accuracy: 1e-6, "\(channels) channels")
+            XCTAssertEqual(heard.right, -0.5, accuracy: 1e-6, "\(channels) channels")
+        }
+        // The device wants stereo on channels 3 and 4.
+        let moved = downmixed(streams: [2, 2], pair: StereoPair(left: 2, right: 3)) { [0, 0, 0.25, -0.5][$0] }
+        XCTAssertEqual(moved.left, 0.25, accuracy: 1e-6)
+        XCTAssertEqual(moved.right, -0.5, accuracy: 1e-6)
+    }
+
+    func testSurroundIsMixedIntoStereo() {
+        let labels = [kAudioChannelLabel_Left, kAudioChannelLabel_Right, kAudioChannelLabel_Center,
+                      kAudioChannelLabel_LFEScreen, kAudioChannelLabel_LeftSurround, kAudioChannelLabel_RightSurround]
+        let expected: [(Float, Float)] = [(0.2, 0), (0, 0.2), (0.1414, 0.1414), (0, 0), (0.1414, 0), (0, 0.1414)]
+        for (channel, level) in expected.enumerated() {
+            let heard = downmixed(streams: [6], labels: labels) { $0 == channel ? 0.2 : 0 }
+            XCTAssertEqual(heard.left, level.0, accuracy: 1e-3, "channel \(channel)")
+            XCTAssertEqual(heard.right, level.1, accuracy: 1e-3, "channel \(channel)")
+        }
+    }
+
+    func testAddingLoudChannelsNeverExceedsFullScale() {
+        let heard = downmixed(streams: [8]) { _ in 0.9 }
+        XCTAssertLessThanOrEqual(heard.left, 1)
+        XCTAssertGreaterThan(heard.left, 0.95)
+    }
+
+    func testChannelLayoutsAreRead() {
+        XCTAssertEqual(ChannelLayoutReader.labels([]), [])
+        var layout = AudioChannelLayout()
+        layout.mChannelLayoutTag = kAudioChannelLayoutTag_UseChannelDescriptions
+        layout.mNumberChannelDescriptions = 1
+        layout.mChannelDescriptions.mChannelLabel = kAudioChannelLabel_Center
+        XCTAssertEqual(ChannelLayoutReader.labels(withUnsafeBytes(of: layout) { Array($0) }), [kAudioChannelLabel_Center])
+        layout.mNumberChannelDescriptions = 9 // More than there are.
+        XCTAssertEqual(ChannelLayoutReader.labels(withUnsafeBytes(of: layout) { Array($0) }), [])
+    }
+
+    /// The last stereo frame heard when an app plays a constant on each channel of a device that
+    /// has these streams, with a microphone in front.
+    private func downmixed(streams: [Int], pair: StereoPair = .standard, labels: [AudioChannelLabel] = [],
+                           _ value: (Int) -> Float) -> (left: Float, right: Float) {
+        let channels = streams.reduce(0, +)
+        let renderer = AudioRenderer(
+            layout: TapLayout(firstBuffer: 1, bufferCount: streams.count, channelCount: channels),
+            mix: ChannelMix.downmix(channelCount: channels, pair: pair, labels: labels),
+            stereoPair: .standard, sampleRate: sampleRate, gain: 1)
+        let input = allocate([2] + streams), output = allocate([2])
+        defer { free(input); free(output) }
+        var first = -2
+        for buffer in input {
+            let data = buffer.mData!.assumingMemoryBound(to: Float.self), count = Int(buffer.mNumberChannels)
+            for sample in 0..<(count * framesPerBuffer) { data[sample] = first < 0 ? 0.111 : value(first + sample % count) }
+            first += count
+        }
+        for _ in 0..<8 { renderer.render(input: input, output: output) }
+        let heard = output[0].mData!.assumingMemoryBound(to: Float.self)
+        return (heard[2 * framesPerBuffer - 2], heard[2 * framesPerBuffer - 1])
     }
 
     // MARK: Volume
@@ -174,11 +251,11 @@ final class AudioRendererTests: XCTestCase {
 
     // MARK: Helpers
 
-    private func tapFormat(interleaved: Bool = true) -> AudioStreamBasicDescription {
+    private func tapFormat(channels: UInt32 = 2, interleaved: Bool = true) -> AudioStreamBasicDescription {
         AudioStreamBasicDescription(
             mSampleRate: sampleRate, mFormatID: kAudioFormatLinearPCM,
             mFormatFlags: kAudioFormatFlagIsFloat | (interleaved ? 0 : kAudioFormatFlagIsNonInterleaved),
-            mBytesPerPacket: 8, mFramesPerPacket: 1, mBytesPerFrame: 8, mChannelsPerFrame: 2, mBitsPerChannel: 32, mReserved: 0)
+            mBytesPerPacket: 4 * channels, mFramesPerPacket: 1, mBytesPerFrame: 4 * channels, mChannelsPerFrame: channels, mBitsPerChannel: 32, mReserved: 0)
     }
 
     private func makeRenderer(layout: TapLayout? = nil, pair: StereoPair = .standard, gain: Float) -> AudioRenderer {
@@ -265,4 +342,8 @@ final class AudioRendererTests: XCTestCase {
         let tone = 2 * (re * re + im * im) / Double(samples.count)
         return sqrt(max(0, total - tone) / total)
     }
+}
+
+private extension Array {
+    subscript(safe index: Int) -> Element? { indices.contains(index) ? self[index] : nil }
 }

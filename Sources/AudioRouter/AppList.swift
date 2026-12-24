@@ -8,11 +8,12 @@ struct AppEntry: Identifiable, Hashable {
     let bundleURL: URL?
     let isPlaying: Bool
 
-    /// Apps that are playing, then the ones with settings, running or not.
+    /// Apps that are playing, then the ones with settings, running or not. Those in `keeping`
+    /// stay for as long as they run, so a row never goes away while someone is using it.
     @MainActor
-    static func list(processes: [AudioProcess], preferences: [String: AppPreference],
+    static func list(processes: [AudioProcess], preferences: [String: AppPreference], keeping: Set<String> = [],
                      locate: @MainActor (String) -> URL? = AppCatalog.url(for:)) -> [AppEntry] {
-        let running = processes.filter { $0.kind == .app && ($0.isRunningAudio || preferences[$0.id] != nil) }
+        let running = processes.filter { $0.kind == .app && ($0.isRunningAudio || preferences[$0.id] != nil || keeping.contains($0.id)) }
             .map { AppEntry(id: $0.id, name: $0.name, bundleURL: $0.bundleURL, isPlaying: $0.isRunningAudio) }
         let runningIDs = Set(processes.map(\.id))
         let absent = preferences.compactMap { id, preference -> AppEntry? in

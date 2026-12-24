@@ -5,9 +5,10 @@
 #   ./release.sh build      build, sign and notarize into build/release/<version>
 #   ./release.sh draft      upload that build to a DRAFT GitHub release (nobody else sees it)
 #   ./release.sh appcast    once the release is public, update site/appcast.xml
-#   ./release.sh verify     check that every published version still downloads and is genuine
+#   ./release.sh verify     check that the site is up to date and every published version is genuine
+#   ./release.sh verify-release v1.2.3    check one release on GitHub, before or after offering it
 set -euo pipefail
-cd "$(dirname "$0")"
+cd "$(dirname "${BASH_SOURCE[0]}")"
 
 REPO="RaidrDev/AudioRouter"
 TEAM_ID="WV8SAHT65Z"
@@ -23,7 +24,15 @@ PUBLIC_KEY="b5+Z8aFCAPGpBz7muONPSWiNnLH1Uz6uPc9QXHWvhSk="
 die() { echo "error: $*" >&2; exit 1; }
 step() { echo "==> $*"; }
 plist() { /usr/libexec/PlistBuddy -c "Print :$1" "$2/Contents/Info.plist"; }
-project_setting() { sed -nE "s/^ *$1: \"?([^\"]+)\"?$/\1/p" project.yml | head -1; }
+project_setting() { awk -v key="$1:" '$1 == key { gsub(/"/, "", $2); print $2; exit }' project.yml; }
+
+# These keep the output before looking into it. With `codesign | grep -q`, grep leaves as soon as
+# it finds the text, codesign dies of a broken pipe and pipefail turns a good app into an error.
+is_signed_by_us() { local info; info="$(codesign -dv "$1" 2>&1)" && [[ "$info" == *"TeamIdentifier=$TEAM_ID"* ]]; }
+has_entitlements() {
+  local list; list="$(codesign -d --entitlements - --xml "$1" 2>/dev/null)" && [[ "$list" == *com.apple.security.device.audio-input* ]]
+}
+sparkle_version() { /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$1/Contents/Frameworks/Sparkle.framework/Resources/Info.plist"; }
 
 VERSION="$(project_setting MARKETING_VERSION)"
 OUT="build/release/$VERSION"
@@ -43,7 +52,16 @@ check_app() { # app
   local archs; archs="$(lipo -archs "$app/Contents/MacOS/AudioRouter")"
   [[ "$archs" == *arm64* && "$archs" == *x86_64* ]] || die "not a universal app: $archs"
   codesign --verify --deep --strict "$app" || die "the signature is broken"
-  codesign -d --entitlements - --xml "$app" 2>/dev/null | grep -q 'com.apple.security.device.audio-input' || die "entitlements are missing"
+  has_entitlements "$app" || die "entitlements are missing"
+}
+
+# Only for what is built here: published versions were built with what there was at the time.
+check_matches_project() { # app
+  local built wanted
+  built="$(sparkle_version "$1")" wanted="$(project_setting exactVersion)"
+  [[ "$built" == "$wanted" ]] || die "built with Sparkle $built, project.yml says $wanted"
+  built="$(plist LSMinimumSystemVersion "$1")" wanted="$(project_setting MACOSX_DEPLOYMENT_TARGET)"
+  [[ "$built" == "$wanted" ]] || die "the app requires macOS $built, project.yml says $wanted"
 }
 
 check_dmg() { # dmg
@@ -68,7 +86,7 @@ make_dmg() { # app
 
 write_build_info() { # dry run (true/false), signature, app
   local sparkle
-  sparkle="$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$3/Contents/Frameworks/Sparkle.framework/Resources/Info.plist")"
+  sparkle="$(sparkle_version "$3")"
   python3 - "$OUT/build-info.json" "$1" "$VERSION" "$(plist CFBundleVersion "$3")" "$(plist LSMinimumSystemVersion "$3")" \
     "$2" "$(git rev-parse HEAD)" "$(xcodebuild -version | tr '\n' ' ')" "$(sw_vers -productVersion)" "$sparkle" <<'PY'
 import json, sys
@@ -96,6 +114,7 @@ dry_run() {
   local app="$OUT/AudioRouter.xcarchive/Products/Applications/AudioRouter.app"
   codesign --force --deep --sign - "$app" 2>/dev/null
   codesign --force --options runtime --entitlements Sources/AudioRouter/AudioRouter.entitlements --sign - "$app" 2>/dev/null
+  check_matches_project "$app"
   step "Packaging and checking the disk image"
   make_dmg "$app"
   check_dmg "$DMG"
@@ -115,16 +134,18 @@ dry_run() {
 
 build() {
   require_clean_checkout
+  # Checked first: finding out after ten minutes of notarization is no fun, and even less with
+  # the previous build already deleted.
+  python3 scripts/release_tools.py can-release "$VERSION" "$(project_setting CURRENT_PROJECT_VERSION)"
   rm -rf "$OUT" && mkdir -p "$OUT"
-  # Checked first: finding out after ten minutes of notarization is no fun.
-  python3 -c "import sys; sys.path.insert(0, 'scripts'); import release_tools as r; r.changelog_section(open('CHANGELOG.md').read(), '$VERSION')"
   step "Building and signing $VERSION"
   archive
   xcodebuild -exportArchive -archivePath "$OUT/AudioRouter.xcarchive" -exportPath "$OUT/export" \
     -exportOptionsPlist ExportOptions.plist >> "$OUT/build.log" 2>&1 || die "export failed; see $OUT/build.log"
   local app="$OUT/export/AudioRouter.app"
   check_app "$app"
-  codesign -dv "$app" 2>&1 | grep -q "TeamIdentifier=$TEAM_ID" || die "not signed by team $TEAM_ID"
+  check_matches_project "$app"
+  is_signed_by_us "$app" || die "not signed by team $TEAM_ID"
 
   step "Notarizing the app"
   ditto -c -k --keepParent "$app" "$OUT/app.zip"
@@ -142,7 +163,7 @@ build() {
 
   step "Signing the update"
   local tool signature
-  tool="$(find build/dd-release/SourcePackages/artifacts -path '*bin/sign_update' | head -1)"
+  tool="$(find build/dd-release/SourcePackages/artifacts -path '*bin/sign_update' -print -quit)"
   [[ -x "$tool" ]] || die "sign_update not found in the Sparkle package"
   signature="$("$tool" --ed-key-file "$SPARKLE_KEY_FILE" -p "$DMG")"
   swift scripts/eddsa.swift verify "$PUBLIC_KEY" "$signature" "$DMG" || die "installed copies would reject this update"
@@ -175,7 +196,7 @@ appcast() {
   cmp -s "$copy" "$DMG" || die "the public file is different from $DMG"
   python3 scripts/release_tools.py publish-appcast "$OUT"
   python3 site-src/build.py
-  echo; echo "Commit site/ and deploy it. Installed copies see the update from that moment."
+  echo; echo "Commit site/ and README.md, and deploy the site. Installed copies see the update from that moment."
 }
 
 verify() {
@@ -195,8 +216,32 @@ verify() {
     done
   done < <(python3 scripts/release_tools.py list)
   python3 scripts/release_tools.py check-site || failed=1
+  python3 scripts/release_tools.py check-live || failed=1
   return $failed
 }
+
+# Doesn't need the feed, so it also works for a release that isn't on offer yet.
+verify_release() { # tag
+  [[ "$1" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "not a release tag: $1"
+  VERSION="${1#v}"
+  local name="AudioRouter-$VERSION.dmg" folder
+  folder="$(mktemp -d)"
+  curl -fsSL "https://github.com/$REPO/releases/download/$1/$name" -o "$folder/$name" || die "$1 has no $name"
+  curl -fsSL "https://github.com/$REPO/releases/download/$1/$name.sha256" -o "$folder/$name.sha256" || die "$1 has no checksum"
+  check_public_dmg "$folder/$name"
+  echo "ok    $1 is genuine"
+}
+
+check_public_dmg() { # dmg, with its .sha256 next to it
+  (cd "$(dirname "$1")" && shasum -a 256 -c "$(basename "$1").sha256") || die "the file and its checksum don't match"
+  codesign --verify --strict "$1" || die "the disk image was changed after signing it"
+  is_signed_by_us "$1" || die "the disk image isn't signed by team $TEAM_ID"
+  xcrun stapler validate -q "$1" || die "the disk image isn't notarized"
+  check_dmg "$1"
+}
+
+# So that tests can use the functions above.
+[[ "${BASH_SOURCE[0]}" == "$0" ]] || return 0
 
 case "${1:-}" in
   dry-run) dry_run ;;
@@ -204,5 +249,6 @@ case "${1:-}" in
   draft) draft ;;
   appcast) appcast ;;
   verify) verify ;;
-  *) sed -n '2,9p' "$0"; exit 1 ;;
+  verify-release) verify_release "${2:-}" ;;
+  *) sed -n '2,10p' "$0"; exit 1 ;;
 esac

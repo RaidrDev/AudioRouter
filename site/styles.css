@@ -19,6 +19,7 @@
   --ink-soft: #545a74;
   --blue: #2350d6;
   --night: #0a0d2b;       /* the desktop picture's darkest corner */
+  --veil: rgba(10, 13, 43, 0.55); /* over the picture, wherever its bright edges pass behind text */
   --on-night: #e3e8fd;
   --bar: rgba(16, 19, 58, 0.7);
   --edge: rgba(17, 20, 43, 0.12);
@@ -83,6 +84,7 @@ p { margin: 0; text-wrap: pretty; }
 
 .hero, .download, .tile.wide { background: var(--night) url('/assets/desktop.webp') center / cover; color: white; }
 :is(.hero, .download, .tile.wide) :focus-visible { outline-color: white; }
+:is(.download, .tile.wide) { background-image: linear-gradient(var(--veil), var(--veil)), url('/assets/desktop.webp'); }
 .hero { background-position: 50% 0; overflow: clip; }
 .hero .wrap { display: grid; grid-template-columns: minmax(0, 1fr) 520px; gap: 56px; min-height: min(860px, 92vh); padding-top: 52px; padding-bottom: 72px; }
 .pitch { align-self: center; padding: 48px 0; }
@@ -130,7 +132,7 @@ p { margin: 0; text-wrap: pretty; }
 .tile p { margin-top: 10px; color: var(--ink-soft); }
 .tile > p { margin-bottom: 36px; }
 .tile .shot { width: 100%; margin-top: auto; border-radius: 12px 12px 0 0; }
-.tile.wide { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 56px; align-items: center; padding: 56px; background-position: 0 70%; background-size: 1700px auto; }
+.tile.wide { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 56px; align-items: center; padding: 56px; background-position: 0 0, 0 70%; background-size: auto, 1700px auto; }
 .tile.wide p { margin-top: 16px; color: #dde3fb; }
 .tile.wide strong { color: white; }
 .tile.wide .shot { margin: 0; border-radius: 12px; box-shadow: var(--shadow-night); }
@@ -162,8 +164,7 @@ p { margin: 0; text-wrap: pretty; }
 
 /* ---------- download ---------- */
 
-/* The desktop's calm corner: no bright edge crosses the small text. */
-.download { padding: 104px 0; background-position: 0 0; background-size: max(100%, 2400px) auto; text-align: center; }
+.download { padding: 104px 0; background-size: auto, max(100%, 2400px) auto; background-position: 0 0; text-align: center; }
 .download img { margin: 0 auto 28px; filter: drop-shadow(0 14px 28px rgba(5, 7, 28, 0.5)); }
 .download .btn { margin-top: 32px; }
 .download .facts { max-width: 34em; margin: 22px auto 0; color: white; }

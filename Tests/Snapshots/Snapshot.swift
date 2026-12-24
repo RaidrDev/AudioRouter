@@ -156,7 +156,7 @@ struct Scenario {
         devices.defaultUID = "speakers"
         devices.volumes = ["speakers": 0.5, "headphones": 0.4]
         devices.mutes = ["speakers": false, "headphones": false]
-        let defaults = UserDefaults.temporary("snapshot-\(Self.isSpanish ? "es" : "en")") // Both run at once.
+        let defaults = MemoryDefaults()
         AppPreferenceStore(defaults: defaults).save(preferences)
         AppPreferenceStore(defaults: defaults).saveFallback(fallback)
         let scheduler = ManualScheduler()
@@ -165,7 +165,7 @@ struct Scenario {
             systemAudio: SystemAudioController(source: devices, alert: alert, scheduler: scheduler),
             routing: RoutingManager(store: AppPreferenceStore(defaults: defaults), permission: FakePermission(permission), scheduler: scheduler) { [failsToRoute] in
                 if failsToRoute { throw CoreAudioError.noResponse }
-                let route = FakeRoute(process: $0, device: $1, gain: $2)
+                let route = FakeRoute(process: $0, device: $1, source: $2, gain: $3)
                 route.level = 0.3
                 return route
             })

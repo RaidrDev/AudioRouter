@@ -30,20 +30,27 @@ final class ManualScheduler: Scheduling {
 @MainActor
 final class FakeRoute: AppRoute {
     let process: AudioProcess
-    /// nil for a route that only silences the app.
+    /// nil when the route only silences the app.
     let device: OutputDevice?
+    let source: OutputDevice?
     var gain: Float
     var level: Float = 0
     private(set) var isRunning = false
     private(set) var isStopped = false
     private(set) var starts = 0
-    var callbackCount: UInt32 = 0
+    private var callbacks: UInt32 = 0
+    /// A device that works has always asked for more audio since the last look.
+    var callbackCount: UInt32 {
+        if isRunning, responds { callbacks += 1 }
+        return callbacks
+    }
     var responds = true
     var startError: (any Error)?
 
-    init(process: AudioProcess, device: OutputDevice?, gain: Float) {
+    init(process: AudioProcess, device: OutputDevice?, source: OutputDevice? = nil, gain: Float) {
         self.process = process
         self.device = device
+        self.source = source
         self.gain = gain
     }
 
@@ -51,7 +58,6 @@ final class FakeRoute: AppRoute {
         if let startError { throw startError }
         isRunning = true
         starts += 1
-        if responds { callbackCount += 1 }
     }
     func suspend() { isRunning = false }
     var onStop: () -> Void = {}
@@ -90,7 +96,7 @@ final class ObserverList {
 
 @MainActor
 final class FakeProcessSource: AudioProcessSource {
-    struct Entry { var pid: pid_t; var identity: ProcessIdentity; var playing: Bool }
+    struct Entry { var pid: pid_t; var identity: ProcessIdentity; var playing: Bool; var outputs: [AudioObjectID] = [] }
     var entries: [AudioObjectID: Entry] = [:]
     let list = ObserverList(), activity = ObserverList(), applications = ObserverList()
     var enumerations = 0
@@ -104,6 +110,7 @@ final class FakeProcessSource: AudioProcessSource {
     func pid(of objectID: AudioObjectID) -> pid_t? { entries[objectID]?.pid }
     func identity(of objectID: AudioObjectID, pid: pid_t) -> ProcessIdentity { identityLookups += 1; return entries[objectID]!.identity }
     func isPlaying(_ objectID: AudioObjectID) -> Bool { entries[objectID]?.playing ?? false }
+    func outputDevices(of objectID: AudioObjectID) -> [AudioObjectID] { entries[objectID].map { $0.playing ? $0.outputs : [] } ?? [] }
     func observeProcessList(_ handler: @escaping @MainActor () -> Void) -> AnyObject? { list.add(handler) }
     func observeActivity(of objectID: AudioObjectID, _ handler: @escaping @MainActor () -> Void) -> AnyObject? { activity.add(handler) }
     func observeApplications(_ handler: @escaping @MainActor () -> Void) -> AnyObject? { applications.add(handler) }
@@ -142,13 +149,15 @@ extension OutputDevice {
     static let speakers = OutputDevice(objectID: 10, uid: "speakers", name: "Speakers", transportType: 0)
     static let headphones = OutputDevice(objectID: 20, uid: "headphones", name: "Headphones", transportType: 0)
     static let monitor = OutputDevice(objectID: 30, uid: "monitor", name: "Monitor", transportType: 0)
+    static let receiver = OutputDevice(objectID: 40, uid: "receiver", name: "HDMI receiver", transportType: 0, format: OutputFormat(streamChannelCounts: [8]))
 }
 
-extension UserDefaults {
-    /// Empty and in memory only as far as other tests and the real app are concerned.
-    static func temporary(_ name: String = UUID().uuidString) -> UserDefaults {
-        let defaults = UserDefaults(suiteName: "dev.raidr.audiorouter.tests.\(name)")!
-        defaults.removePersistentDomain(forName: "dev.raidr.audiorouter.tests.\(name)")
-        return defaults
-    }
+/// Preferences that never touch the disk.
+final class MemoryDefaults: UserDefaults {
+    private var values: [String: Any] = [:]
+    override func object(forKey key: String) -> Any? { values[key] }
+    override func data(forKey key: String) -> Data? { values[key] as? Data }
+    override func dictionary(forKey key: String) -> [String: Any]? { values[key] as? [String: Any] }
+    override func set(_ value: Any?, forKey key: String) { values[key] = value }
+    override func removeObject(forKey key: String) { values[key] = nil }
 }

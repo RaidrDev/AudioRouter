@@ -243,3 +243,8 @@ footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; g
   .guides a { grid-template-columns: minmax(0, 1fr); }
   .guides b { font-size: 21px; }
 }
+
+/* One line for the download button on the narrowest phones, with room for a longer version number. */
+@media (max-width: 360px) {
+  .btn { gap: 8px; padding: 15px 16px; font-size: 16px; }
+}

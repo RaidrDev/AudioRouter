@@ -24,6 +24,9 @@ Never change these. `release.sh` refuses to build if they do change:
 ## Steps
 
 1. In `project.yml`, raise `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION`. Both must grow.
+   `build` refuses a version or build number that ever reached people, even if it was withdrawn:
+   it looks at the release tags and at the history of the feed, so it needs the network and a
+   full clone.
 2. In `CHANGELOG.md`, describe the version under `## [x.y.z] - date`. That text becomes the
    GitHub notes and what the updater shows. `build` refuses to start without a date.
 3. `./release.sh dry-run` builds, packages and checks everything without your keys and without
@@ -63,7 +66,9 @@ feed instead: the home page would keep offering the broken disk image. Then reve
 step 6 in `main`, so the repository says the same as the site and `./release.sh verify` passes.
 
 Leave the release on GitHub, because someone may be downloading it. Copies that already updated
-don't go back: they need a new version with a higher build number.
+don't go back: they need a new version with a build number higher than the one that was withdrawn.
+After withdrawing 0.3.0 (5), the fix is 0.3.1 (6). `build` and `appcast` refuse 0.3.1 (5): the
+feed would accept it, but the copies that already have build 5 would never see it.
 
 ## Repeatable builds
 

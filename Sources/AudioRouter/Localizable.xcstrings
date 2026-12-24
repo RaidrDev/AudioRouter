@@ -514,6 +514,16 @@
         }
       }
     },
+    "Waiting for sound from %@…" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esperando sonido de %@…"
+          }
+        }
+      }
+    },
     "When a Device Is Disconnected" : {
       "localizations" : {
         "es" : {

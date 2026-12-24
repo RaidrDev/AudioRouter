@@ -13,6 +13,11 @@ protocol AppRoute: AnyObject {
     var isRunning: Bool { get }
     /// Callbacks received so far. Stays put if the device stops asking for audio.
     var callbackCount: UInt32 { get }
+    /// Times the app's sound has stopped dead so far, and whether it has been silent for a while.
+    var cutCount: UInt32 { get }
+    var isSilent: Bool { get }
+    /// Whether anything audible has come through it yet.
+    var hasSounded: Bool { get }
     func start() throws
     /// Stops the device but keeps the app silenced, so the Mac can sleep during a pause and
     /// nothing slips out of the default output when playback resumes.
@@ -48,14 +53,18 @@ final class ProcessRouter: AppRoute {
 
     var level: Float { isRunning ? renderer?.level.float ?? 0 : 0 }
     var callbackCount: UInt32 { renderer?.callbacks.count ?? 0 }
+    var cutCount: UInt32 { renderer?.cuts.count ?? 0 }
+    var isSilent: Bool { renderer?.isSilent ?? true }
+    var hasSounded: Bool { renderer?.hasSounded ?? false }
 
     /// Creates the tap, which silences the app everywhere else, without starting the device.
     /// Without an output device, silencing is all it does.
     ///
     /// `source` is the device the app itself plays on, when it has more than two channels.
-    init(process: AudioProcess, outputDevice: OutputDevice?, source: OutputDevice? = nil, gain: Float) throws {
+    /// Unless it `startsAtOnce`, the device waits for the app's first sound.
+    init(process: AudioProcess, outputDevice: OutputDevice?, source: OutputDevice? = nil, gain: Float, startsAtOnce: Bool = false) throws {
         do {
-            try create(process: process, outputDevice: outputDevice, source: source, gain: gain)
+            try create(process: process, outputDevice: outputDevice, source: source, gain: gain, startsAtOnce: startsAtOnce)
         } catch {
             stop()
             throw error
@@ -80,13 +89,13 @@ final class ProcessRouter: AppRoute {
             kAudioTapPropertyFormat, as: AudioStreamBasicDescription(), context: "tapFormat"))
     }
 
-    private func createAggregate(for process: AudioProcess, output: OutputDevice?, taps: [Tap]) throws {
+    private func createAggregate(for process: AudioProcess, output: OutputDevice?, taps: [Tap], startsAtOnce: Bool) throws {
         var composition: [String: Any] = [
             kAudioAggregateDeviceNameKey: OutputDevice.aggregatePrefix + process.id,
             kAudioAggregateDeviceUIDKey: UUID().uuidString,
             kAudioAggregateDeviceIsPrivateKey: true,
             kAudioAggregateDeviceIsStackedKey: false,
-            kAudioAggregateDeviceTapAutoStartKey: true,
+            kAudioAggregateDeviceTapAutoStartKey: !startsAtOnce,
             kAudioAggregateDeviceTapListKey: taps.map {
                 [kAudioSubTapDriftCompensationKey: true, kAudioSubTapUIDKey: $0.uuid.uuidString] as [String: Any]
             },
@@ -98,12 +107,12 @@ final class ProcessRouter: AppRoute {
         try check(AudioHardwareCreateAggregateDevice(composition as CFDictionary, &aggregateID), "AudioHardwareCreateAggregateDevice")
     }
 
-    private func create(process: AudioProcess, outputDevice: OutputDevice?, source: OutputDevice?, gain: Float) throws {
+    private func create(process: AudioProcess, outputDevice: OutputDevice?, source: OutputDevice?, gain: Float, startsAtOnce: Bool) throws {
         // This one silences the app wherever it plays, now or later.
         let everywhere = try createTap(CATapDescription(stereoMixdownOfProcesses: process.objectIDs), for: process)
         // A tap does nothing until a device includes it, not even silencing. The device doesn't
         // have to run, or to have any output.
-        guard let outputDevice else { return try createAggregate(for: process, output: nil, taps: [everywhere]) }
+        guard let outputDevice else { return try createAggregate(for: process, output: nil, taps: [everywhere], startsAtOnce: startsAtOnce) }
         AudioRenderer.warmUp
 
         // But its stereo mix comes out too quiet when the app plays on a device with more than
@@ -125,7 +134,7 @@ final class ProcessRouter: AppRoute {
             }
         }
 
-        try createAggregate(for: process, output: outputDevice, taps: taps)
+        try createAggregate(for: process, output: outputDevice, taps: taps, startsAtOnce: startsAtOnce)
 
         let inputStreams = aggregateID.streamChannelCounts(scope: kAudioDevicePropertyScopeInput)
         let layout = try Self.tapLayout(

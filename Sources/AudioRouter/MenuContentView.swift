@@ -471,6 +471,8 @@ private struct AppRow: View {
             return String(localized: "Waiting for permission to record system audio.")
         case .failed(let message):
             return String(localized: "Couldn't route \(app.name). \(message)")
+        case .waitingForSound:
+            return String(localized: "Waiting for sound from \(app.name)…")
         case .active, nil:
             return nil
         }

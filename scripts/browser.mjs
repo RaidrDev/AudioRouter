@@ -106,9 +106,35 @@ const inspect = `(() => {
     const r = e.getBoundingClientRect();
     if (r.height && r.height < 24 && !e.closest('p') && !e.closest('.skip-link')) small.push([e.textContent.trim().slice(0, 30), Math.round(r.height)]);
   }
+  // Whatever sticks out of the page is cut, not scrolled to, so the page's width says nothing.
+  const cut = new Map();
+  const measure = (e, rects, name) => {
+    let left = 0, right = innerWidth;
+    for (let box = e; box; box = box.parentElement) {
+      const { overflowX } = getComputedStyle(box);
+      if (overflowX === 'auto' || overflowX === 'scroll') return;
+      if (box !== e && box !== document.body && (overflowX === 'hidden' || overflowX === 'clip')) {
+        const r = box.getBoundingClientRect();
+        left = Math.max(left, r.left); right = Math.min(right, r.right);
+      }
+    }
+    for (const r of rects) {
+      const by = Math.max(r.right - right, left - r.left);
+      if (r.width && by > 0.5) cut.set(name.trim().slice(0, 40), Math.max(Math.round(by) || 1, cut.get(name.trim().slice(0, 40)) || 0));
+    }
+  };
+  const texts = document.createTreeWalker(document.body, 4);
+  for (let node; node = texts.nextNode();) {
+    const e = node.parentElement;
+    if (!node.textContent.trim() || !e.getClientRects().length || e.closest('script,style,.skip-link')) continue;
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    measure(e, range.getClientRects(), node.textContent);
+  }
+  for (const e of document.querySelectorAll('a,button,summary')) if (!e.closest('.skip-link')) measure(e, e.getClientRects(), e.textContent);
   const levels = [...document.querySelectorAll('h1,h2,h3,h4')].map((h) => +h.tagName[1]);
   return {
-    lcp: window.__lcp, cls: +(window.__cls || 0).toFixed(4), overflow: document.documentElement.scrollWidth - innerWidth, contrast, small,
+    lcp: window.__lcp, cls: +(window.__cls || 0).toFixed(4), overflow: document.documentElement.scrollWidth - innerWidth, contrast, small, cut: [...cut],
     h1: levels.filter((l) => l === 1).length, skippedHeading: levels.some((l, i) => i && l > levels[i - 1] + 1),
     imagesWithoutAlt: [...document.images].filter((i) => !i.hasAttribute('alt')).length, brokenImages: [...document.images].filter((i) => i.loading !== 'lazy' && !i.naturalWidth).length,
     main: !!document.querySelector('main'), animations: document.getAnimations().length, fonts: [...document.fonts].filter((f) => f.status === 'loaded').length,
@@ -137,6 +163,7 @@ async function audit(base, folder) {
       if (cls > 0.1) issues.push(`CLS ${cls}`);
       if (lcp > 2500) issues.push(`LCP ${lcp}`);
       if (rest.overflow > 0) issues.push(`overflows by ${rest.overflow}px`);
+      if (rest.cut.length) issues.push(`cut off, in px ${JSON.stringify(rest.cut)}`);
       if (rest.contrast.length) issues.push(`contrast ${JSON.stringify(rest.contrast)}`);
       if (rest.small.length) issues.push(`small targets ${JSON.stringify(rest.small)}`);
       if (rest.h1 !== 1 || rest.skippedHeading || !rest.main || rest.imagesWithoutAlt || rest.brokenImages) issues.push(`structure ${JSON.stringify(rest)}`);

@@ -34,7 +34,7 @@ final class FakeRoute: AppRoute {
     let device: OutputDevice?
     let source: OutputDevice?
     var gain: Float
-    var level: Float = 0
+    var level: Float = 0.5
     private(set) var isRunning = false
     private(set) var isStopped = false
     private(set) var starts = 0
@@ -45,6 +45,9 @@ final class FakeRoute: AppRoute {
         return callbacks
     }
     var responds = true
+    var cutCount: UInt32 = 0
+    var isSilent = false
+    var hasSounded: Bool { level > 0 || cutCount > 0 }
     var startError: (any Error)?
 
     init(process: AudioProcess, device: OutputDevice?, source: OutputDevice? = nil, gain: Float) {

@@ -15,6 +15,8 @@ final class RoutingTests: XCTestCase {
     private var creationError: (any Error)?
     private var onRouteStopped: () -> Void = {}
     private var brokenDevices: Set<String> = []
+    /// How many of the next routes that only silence the app can't be created.
+    private var silenceFailures = 0
     private var services: AppServices!
 
     private var routing: RoutingManager { services.routing }
@@ -31,9 +33,13 @@ final class RoutingTests: XCTestCase {
         services = AppServices(
             processStore: AudioProcessStore(source: processes, scheduler: scheduler),
             systemAudio: SystemAudioController(source: devices, alert: alert, scheduler: scheduler),
-            routing: RoutingManager(store: AppPreferenceStore(defaults: defaults), permission: permission, scheduler: scheduler) { [unowned self] process, device, source, gain in
+            routing: RoutingManager(store: AppPreferenceStore(defaults: defaults), permission: permission, scheduler: scheduler, repairsTaps: true) { [unowned self] process, device, source, gain, _ in
                 if let creationError { throw creationError }
                 if let device, brokenDevices.contains(device.uid) { throw CoreAudioError.unsupportedFormat("test") }
+                if device == nil, silenceFailures > 0 {
+                    silenceFailures -= 1
+                    throw CoreAudioError.osStatus("silence", -50)
+                }
                 let route = FakeRoute(process: process, device: device, source: source, gain: gain)
                 configureRoute(route)
                 route.onStop = { [unowned self] in onRouteStopped() }
@@ -789,6 +795,196 @@ final class RoutingTests: XCTestCase {
         advanceExpectingSilenceOrRoute(by: 300)
         XCTAssertEqual(live.map(\.device), [nil])
         XCTAssertLessThan(routes.count, 20, "it doesn't keep trying outputs that don't work")
+    }
+
+    // MARK: Taps that lose their place
+
+    private func playOnHeadphones() {
+        save(AppPreference(deviceUID: "headphones", volume: 0.3))
+        processes.add(100, pid: 1, app: "music", playing: true)
+        launch()
+        scheduler.advance(by: 20)
+        XCTAssertEqual(routes.count, 1)
+    }
+
+    func testTapThatGoesSilentAfterACutIsMadeAgain() {
+        playOnHeadphones()
+        for repairs in 1...10 {
+            live[0].cutCount += 1
+            live[0].isSilent = true
+            live[0].level = 0
+            scheduler.advance(by: 2)
+            XCTAssertEqual(routes.count, 1 + repairs)
+            XCTAssertEqual(live.map(\.device), [.headphones])
+            XCTAssertEqual(live[0].gain, 0.3)
+            XCTAssertTrue(live[0].isRunning)
+            XCTAssertEqual(routing.states["music"], .active(deviceUID: "headphones"))
+        }
+    }
+
+    func testTapThatDeliversBitsOfSoundIsMadeAgain() {
+        playOnHeadphones()
+        live[0].cutCount += 12
+        scheduler.advance(by: 1.01)
+        XCTAssertEqual(routes.count, 2)
+        scheduler.advance(by: 600)
+        XCTAssertEqual(routes.count, 2, "now it sounds right")
+    }
+
+    func testAppThatReallySoundsChoppedIsLeftAlone() {
+        playOnHeadphones()
+        for _ in 0..<600 {
+            live[0].cutCount += 5
+            scheduler.advance(by: 1)
+        }
+        XCTAssertEqual(routes.count, 1 + RoutingManager.repairDelays.count)
+    }
+
+    /// Nobody noticed a cut, but it's better to be sure. And the new tap may be no better.
+    func testLongSilenceIsCheckedNowAndThen() {
+        playOnHeadphones()
+        configureRoute = { ($0.isSilent, $0.level) = (true, 0) }
+        live[0].isSilent = true
+        live[0].level = 0
+        scheduler.advance(by: 9)
+        XCTAssertEqual(routes.count, 1)
+        scheduler.advance(by: 3)
+        XCTAssertEqual(routes.count, 2)
+        XCTAssertEqual(routing.states["music"], .waitingForSound)
+        scheduler.advance(by: 600)
+        XCTAssertEqual(routes.count, 3 + 19, "after 5 s, and every 30")
+        XCTAssertEqual(live.map(\.device), [.headphones])
+        XCTAssertEqual(routing.states["music"], .waitingForSound)
+        live[0].isSilent = false
+        live[0].level = 0.5
+        scheduler.advance(by: 1)
+        XCTAssertEqual(routing.states["music"], .active(deviceUID: "headphones"))
+    }
+
+    /// Every beep ends dead, and there's silence until the next one.
+    func testAppThatBeepsIsMostlyLeftAlone() {
+        playOnHeadphones()
+        for _ in 0..<200 {
+            live[0].cutCount += 1
+            live[0].isSilent = true
+            live[0].level = 0
+            configureRoute = { ($0.isSilent, $0.level) = (true, 0) }
+            scheduler.advance(by: 3)
+        }
+        XCTAssertLessThan(routes.count, 25, "in ten minutes")
+    }
+
+    func testPausesAndLooseCutsDoNotTouchTheRoute() {
+        playOnHeadphones()
+        // A cut every now and then, and the sound comes back.
+        for _ in 0..<60 {
+            live[0].cutCount += 1
+            scheduler.advance(by: 10)
+        }
+        XCTAssertEqual(routes.count, 1)
+        // It stops dead because the app stops playing.
+        live[0].cutCount += 1
+        setPlaying(false)
+        scheduler.advance(by: 600)
+        XCTAssertEqual(routes.count, 1)
+        XCTAssertEqual(scheduler.pendingCount, 1, "only the safety refresh, nothing to look at while it's paused")
+    }
+
+    // MARK: When silencing fails too
+
+    /// How long macOS plays the app at full volume while time goes by, to the hundredth.
+    private func leak(over interval: TimeInterval) -> TimeInterval {
+        var steps = live.isEmpty ? 1 : 0
+        for _ in 0..<Int((interval * 100).rounded()) {
+            scheduler.advance(by: 0.01)
+            if live.isEmpty { steps += 1 }
+        }
+        return Double(steps) / 100
+    }
+
+    /// With nothing silencing the app yet, only a new attempt can. Each case starts an app that
+    /// has to be quiet, with its device broken and that many failed attempts at silencing it.
+    func testSilencingIsTriedAgainUntilItWorks() {
+        let quiet: [(name: String, preference: AppPreference, fallback: FallbackOutput)] = [
+            ("muted", AppPreference(deviceUID: "headphones", isMuted: true), .systemDefault),
+            ("turned down", AppPreference(deviceUID: "headphones", volume: 0.1), .systemDefault),
+            ("at 100%, silent fallback", AppPreference(deviceUID: "headphones"), .silence),
+            ("missing device, silent fallback", AppPreference(deviceUID: "gone"), .silence),
+        ]
+        for (name, preference, fallback) in quiet {
+            for (failures, expected) in [(0, 0), (1, 0), (2, 0.1), (3, 0.35), (6, 3.85), (40, 173.85)] {
+                routes = []
+                brokenDevices = ["headphones", "speakers"]
+                silenceFailures = failures
+                save(preference)
+                AppPreferenceStore(defaults: defaults).saveFallback(fallback)
+                processes.entries = [:]
+                processes.add(100, pid: 1, app: "music", playing: true)
+                launch()
+                let leak = leak(over: 600)
+                XCTAssertEqual(leak, expected, accuracy: 0.02, "\(name), \(failures) failures")
+                XCTAssertEqual(live.map(\.device), [nil], "\(name), \(failures) failures")
+                print("full volume for \(leak) s: \(name), \(failures) failed attempts at silencing it")
+                routing.shutDown()
+            }
+        }
+    }
+
+    /// The route there was keeps the app quiet, even if its device doesn't work any more.
+    func testNothingIsHeardIfSilencingFailsLater() {
+        for preference in [AppPreference(deviceUID: "headphones", isMuted: true), AppPreference(deviceUID: "headphones", volume: 0.1)] {
+            routes = []
+            brokenDevices = []
+            configureRoute = { _ in }
+            save(preference)
+            processes.entries = [:]
+            processes.add(100, pid: 1, app: "music", playing: true)
+            launch()
+            scheduler.advance(by: 60)
+
+            silenceFailures = .max
+            brokenDevices = ["speakers"]
+            configureRoute = { $0.responds = false }
+            live.forEach { $0.responds = false }
+            XCTAssertEqual(leak(over: 600), 0)
+            XCTAssertTrue(live.allSatisfy { !$0.isRunning }, "nor from the broken device, should it wake up")
+            XCTAssertLessThan(scheduler.pendingCount, 5)
+
+            silenceFailures = 0
+            XCTAssertEqual(leak(over: 10), 0)
+            XCTAssertEqual(live.map(\.device), [nil])
+            routing.shutDown()
+        }
+    }
+
+    func testUnpluggingWithoutBeingAbleToSilenceIsNotHeard() {
+        save(AppPreference(deviceUID: "headphones"))
+        AppPreferenceStore(defaults: defaults).saveFallback(.silence)
+        processes.add(100, pid: 1, app: "music", playing: true)
+        launch()
+        scheduler.advance(by: 5)
+        silenceFailures = .max
+        changeDevices([.speakers])
+        XCTAssertEqual(leak(over: 600), 0)
+
+        silenceFailures = 0
+        scheduler.advance(by: 5)
+        XCTAssertEqual(live.map(\.device), [nil])
+        changeDevices([.speakers, .headphones])
+        scheduler.advance(by: 5)
+        XCTAssertEqual(live.map(\.device), [.headphones])
+        XCTAssertEqual(routing.states["music"], .active(deviceUID: "headphones"))
+    }
+
+    func testFailingToSilenceDoesNotKeepTheMacBusy() {
+        silenceFailures = .max
+        brokenDevices = ["headphones"]
+        save(AppPreference(deviceUID: "headphones", isMuted: true))
+        processes.add(100, pid: 1, app: "music", playing: true)
+        launch()
+        let before = silenceFailures
+        scheduler.advance(by: 600)
+        XCTAssertLessThan(before - silenceFailures, 130, "one attempt every five seconds")
     }
 
     func testShortSoundsAreNotTakenForABrokenDevice() {

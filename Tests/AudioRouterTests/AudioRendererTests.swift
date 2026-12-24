@@ -185,6 +185,29 @@ final class AudioRendererTests: XCTestCase {
         XCTAssertEqual(AudioRenderer.skips.count, before + 1)
     }
 
+    /// What a tap does when it loses its place, against what music and pauses do.
+    func testSoundThatStopsDeadIsCounted() {
+        let song: (Int) -> Float = { Float(sin(Double($0) * 0.05)) * 0.3 }
+        func cuts(buffers: Int = 60, _ sample: @escaping (Int) -> Float) -> (count: UInt32, isSilent: Bool) {
+            let renderer = makeRenderer(gain: 1)
+            _ = run(renderer, inputStreams: [2], streams: [2], left: sample, right: sample, microphone: nil, buffers: buffers)
+            return (renderer.cuts.count, renderer.isSilent)
+        }
+        XCTAssertTrue(cuts(song) == (0, false))
+        XCTAssertTrue(cuts { _ in 0 } == (0, true), "silent from the start")
+        XCTAssertTrue(cuts { $0 < 5000 ? song($0) : 0 } == (1, true), "it never comes back")
+        XCTAssertTrue(cuts { $0 < 5000 ? song($0) : 1e-9 } == (1, true), "it never comes back, but leaves a trace")
+        // Measured on macOS 26: 40 dB in 16 samples, and some 50 more until there's nothing left.
+        XCTAssertTrue(cuts { $0 < 5000 ? song($0) : song($0) * pow(10, -Float($0 - 5000) / 8) } == (1, true), "the way a tap does it")
+        XCTAssertTrue(cuts { ($0 < 5000 ? song($0) : song($0) * pow(10, -Float($0 - 5000) / 8)) / 30 } == (1, true), "with quiet music too")
+        XCTAssertTrue(cuts { song($0) * max(0, 1 - max(0, Float($0) - 5000) / 960) } == (0, true), "a fade of 20 ms, like many players when pausing")
+        XCTAssertTrue(cuts { $0 < 5000 ? 0 : song($0) } == (0, false), "starting isn't a cut")
+        XCTAssertTrue(cuts { (5000..<5480).contains($0) ? 0 : song($0) } == (1, false), "it comes back")
+        XCTAssertTrue(cuts { $0 % 1000 < 24 ? song($0) : 0 }.count > 20, "only bits of it are left")
+        XCTAssertTrue(cuts { song($0) * max(0, 1 - Float($0) / 5000) } == (0, true), "fading out")
+        XCTAssertTrue(cuts { $0 % 100 < 4 ? 0 : song($0) } == (0, false), "touching zero")
+    }
+
     func testVolumeChangesRampInsteadOfJumping() {
         let renderer = makeRenderer(gain: 1)
         _ = run(renderer, inputStreams: [2], streams: [2], left: { _ in 1 }, right: { _ in 1 }, microphone: nil, buffers: 4)

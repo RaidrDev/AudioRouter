@@ -8,6 +8,9 @@ private let routingLog = Logger(subsystem: "dev.raidr.audiorouter", category: "R
 enum RouteState: Equatable {
     /// Playing through AudioRouter on the chosen device.
     case active(deviceUID: String)
+    /// The route is there, but nothing has come through it since its tap was made again. Either
+    /// the app is quiet, or the tap is still broken: macOS doesn't tell one from the other.
+    case waitingForSound
     /// The chosen device has just gone. The app stays silent for a moment in case it's back.
     case reconnecting(name: String?)
     /// The chosen device isn't connected and the app plays somewhere else until it is.
@@ -32,8 +35,9 @@ enum RouteState: Equatable {
 @MainActor
 final class RoutingManager: ObservableObject {
     /// The app, the device it should play on, the device it plays on by itself if that one has
-    /// more than two channels, and the volume. Without a device, the route only silences the app.
-    typealias RouteFactory = @MainActor (AudioProcess, OutputDevice?, OutputDevice?, Float) throws -> any AppRoute
+    /// more than two channels, the volume, and whether the device starts without waiting for a
+    /// sound. Without a device, the route only silences the app.
+    typealias RouteFactory = @MainActor (AudioProcess, OutputDevice?, OutputDevice?, Float, Bool) throws -> any AppRoute
 
     @Published private(set) var preferences: [String: AppPreference]
     /// Where apps play while their own device isn't connected.
@@ -49,6 +53,28 @@ final class RoutingManager: ObservableObject {
     /// How often to check that a device that did respond is still asking for audio.
     static let stallCheckInterval: TimeInterval = 10
     static let retryDelays: [TimeInterval] = [1, 2, 5, 15, 30]
+    /// While an app that has to be quiet can't be silenced, macOS may be playing it at full volume.
+    /// So the first attempts are close together, the second one is immediate, and the last delay
+    /// repeats for as long as it takes.
+    static let silenceRetryDelays: [TimeInterval] = [0, 0.1, 0.25, 0.5, 1, 2, 5]
+    /// Before macOS 26 taps recover by themselves, and making them again would only be a risk.
+    nonisolated static let tapsLoseTheirPlace = ProcessInfo.processInfo.isOperatingSystemAtLeast(
+        OperatingSystemVersion(majorVersion: 26, minorVersion: 0, patchVersion: 0))
+    /// On macOS 26, if the app or the audio server freezes for a tenth of a second, the tap can lose
+    /// its place: from then on it delivers silence, or bits of sound, until it's created again.
+    /// macOS doesn't say so, and with the route running it's just a few numbers to look at.
+    static let tapCheckInterval: TimeInterval = 1
+    /// This many cuts between two looks is a broken tap. One can happen to anyone.
+    static let brokenTapCuts: UInt32 = 3
+    /// In case the cut went unnoticed. Many apps keep playing silence during a pause, and making
+    /// the tap again once doesn't hurt them.
+    static let suspiciousSilence: TimeInterval = 10
+    /// Some apps really sound like that: a metronome, or anything chopped. Repairs that don't
+    /// bring the sound back are spaced out. If it's chopped they end, and if nothing is heard the
+    /// last delay repeats: the new tap may have lost its place too, if the app was still frozen.
+    static let repairDelays: [TimeInterval] = [0, 5, 30]
+    /// Trouble this long after the last one is new.
+    static let repairMemory: TimeInterval = 60
     static let permissionPollInterval: TimeInterval = 2
     static let missedWakeTimeout: TimeInterval = 10
     /// How long to wait in silence for a device that has just gone. Bluetooth headsets drop out
@@ -94,6 +120,14 @@ final class RoutingManager: ObservableObject {
         /// device doesn't start until the tap gets a sound, and a short one can end before that.
         var responseCheck: (deadline: TimeInterval, callbacks: UInt32)?
         var hasResponded = false
+        /// The cuts there had been when the app last sounded right.
+        var knownCuts: UInt32 = 0
+        var lastSound: TimeInterval?
+        /// Made because the tap of the one before lost its place, and nothing has come through it
+        /// yet.
+        var isRepair = false
+        /// There should be sound and there isn't, not even after making the tap again.
+        var isMute = false
 
         var isWaitingForDevice: Bool { responseCheck != nil && !hasResponded }
     }
@@ -104,13 +138,30 @@ final class RoutingManager: ObservableObject {
         /// nil once it has given up.
         var retryAt: TimeInterval?
         let message: String
-        /// What was tried in its place and didn't work either.
+        /// Devices that were tried in its place and didn't work either. Never the silence, which is
+        /// all there is between an app that was turned down and full volume.
         var uselessSubstitutes: [Signature] = []
+    }
+
+    /// An app that has to be quiet and couldn't be silenced yet. Unlike a device, this never gives up.
+    private struct SilenceFailure {
+        let signature: Signature
+        var attempts = 0
+        var retryAt: TimeInterval = 0
+        var message = ""
+    }
+
+    private struct Repairs {
+        /// How many in a row were no use.
+        var count = 0
+        var lastRepair: TimeInterval = 0
+        var lastTrouble: TimeInterval
     }
 
     private let store: AppPreferenceStore
     private let permissionProvider: any PermissionProviding
     private let scheduler: any Scheduling
+    private let repairsTaps: Bool
     private let makeRoute: RouteFactory
 
     private var processes: [AudioProcess] = []
@@ -130,17 +181,22 @@ final class RoutingManager: ObservableObject {
     private var volumesBeforeDrag: [String: (volume: Float, lastChange: TimeInterval)] = [:]
     private var routes: [String: ActiveRoute] = [:]
     private var failures: [String: Failure] = [:]
+    private var silenceFailures: [String: SilenceFailure] = [:]
+    private var repairs: [String: Repairs] = [:]
     private var isAsleep = false
     private var isRequestingPermission = false
     private var nextCheck: ScheduledAction?
+    private var nextTapCheck: ScheduledAction?
 
     init(store: AppPreferenceStore = AppPreferenceStore(),
          permission: any PermissionProviding = SystemAudioCapturePermission(),
          scheduler: any Scheduling = SystemScheduler(),
-         makeRoute: @escaping RouteFactory = { try ProcessRouter(process: $0, outputDevice: $1, source: $2, gain: $3) }) {
+         repairsTaps: Bool = RoutingManager.tapsLoseTheirPlace,
+         makeRoute: @escaping RouteFactory = { try ProcessRouter(process: $0, outputDevice: $1, source: $2, gain: $3, startsAtOnce: $4) }) {
         self.store = store
         permissionProvider = permission
         self.scheduler = scheduler
+        self.repairsTaps = repairsTaps
         self.makeRoute = makeRoute
         preferences = store.load()
         fallback = store.loadFallback()
@@ -199,6 +255,7 @@ final class RoutingManager: ObservableObject {
 
     func systemWillSleep() {
         isAsleep = true
+        nextTapCheck = nil
         // Kept if there's one: a wake in the background can be followed by more sleep.
         connectedBeforeSleep = connectedBeforeSleep ?? connectedUIDs
         for active in routes.values { active.route.suspend() }
@@ -219,8 +276,13 @@ final class RoutingManager: ObservableObject {
     /// Audio objects can be stale after sleep, so every route is built again.
     private func resume() {
         isAsleep = false
-        for id in Array(routes.keys) { routes[id]?.isStale = true }
+        for id in Array(routes.keys) {
+            routes[id]?.isStale = true
+            routes[id]?.isRepair = false // The devices may not be working any more.
+        }
         failures = [:]
+        silenceFailures = [:]
+        repairs = [:]
         noteConnections(grace: Self.wakeGrace)
         reconcile()
     }
@@ -228,6 +290,7 @@ final class RoutingManager: ObservableObject {
     /// Hands every app's audio back to macOS. For quitting.
     func shutDown() {
         nextCheck = nil
+        nextTapCheck = nil
         for id in Array(routes.keys) { removeRoute(id) }
     }
 
@@ -238,7 +301,7 @@ final class RoutingManager: ObservableObject {
     /// nil follows the system's default output. Either way the app keeps its volume.
     func setDevice(_ device: OutputDevice?, for id: String) {
         // A choice made by hand deserves a fresh attempt, right now.
-        failures[id] = nil
+        forgetFailures(id)
         if let device { settledAt[device.uid] = nil }
         var preference = preference(for: id)
         preference.deviceUID = device?.uid
@@ -263,7 +326,7 @@ final class RoutingManager: ObservableObject {
 
     /// Forgets everything about an app and hands it back to macOS.
     func forget(_ id: String) {
-        failures[id] = nil
+        forgetFailures(id)
         preferences[id] = nil
         store.save(preferences)
         reconcile()
@@ -271,8 +334,14 @@ final class RoutingManager: ObservableObject {
 
     /// Tries a route that gave up again.
     func retry(_ id: String) {
-        failures[id] = nil
+        forgetFailures(id)
         reconcile()
+    }
+
+    private func forgetFailures(_ id: String) {
+        failures[id] = nil
+        silenceFailures[id] = nil
+        repairs[id] = nil
     }
 
     func setVolume(_ volume: Float, for id: String) {
@@ -367,8 +436,17 @@ final class RoutingManager: ObservableObject {
 
         for id in Array(routes.keys) where wanted[id] == nil { removeRoute(id) }
         failures = failures.filter { wanted[$0.key] != nil }
+        silenceFailures = silenceFailures.filter { wanted[$0.key] != nil }
+        repairs = repairs.filter { wanted[$0.key] != nil }
 
         for (id, target) in wanted {
+            guard target.signature.device != nil else {
+                failures[id] = nil
+                silence(id: id, target)
+                // With the route it had holding the app back, there's nothing to report.
+                if routes[id] == nil, let failure = silenceFailures[id] { newStates[id] = .failed(message: failure.message) }
+                continue
+            }
             if let failure = failures[id], failure.signature != target.signature { failures[id] = nil }
 
             if failures[id].map({ $0.retryAt.map { scheduler.now >= $0 } ?? false }) ?? true {
@@ -383,16 +461,85 @@ final class RoutingManager: ObservableObject {
             }
 
             // Once a retry gets a route going, its failure only counts until the device answers.
-            let isWorking = routes[id].map { $0.signature == target.signature && !$0.isWaitingForDevice } ?? false
+            let isWorking = routes[id].map { $0.signature == target.signature && !$0.isStale && !$0.isWaitingForDevice } ?? false
+            let isMute = target.process.isRunningAudio && routes[id]?.isMute == true
             if let failure = failures[id], !isWorking {
                 newStates[id] = .failed(message: failure.message)
             } else if newStates[id] == nil, let device = target.signature.device, preferences[id] != nil {
-                newStates[id] = .active(deviceUID: device.uid)
+                newStates[id] = isMute ? .waitingForSound : .active(deviceUID: device.uid)
             }
         }
 
         if newStates != states { states = newStates }
         scheduleNextCheck()
+        scheduleTapCheck()
+    }
+
+    // MARK: Broken taps
+
+    /// Only while an app plays through a route. Rescheduling on every change would put it off.
+    private func scheduleTapCheck() {
+        guard repairsTaps, routes.contains(where: { isAudible($0.key, $0.value) }) else { return nextTapCheck = nil }
+        guard nextTapCheck == nil else { return }
+        nextTapCheck = scheduler.schedule(after: Self.tapCheckInterval) { [weak self] in
+            self?.nextTapCheck = nil
+            self?.checkTaps()
+            self?.scheduleTapCheck()
+        }
+    }
+
+    private func isAudible(_ id: String, _ active: ActiveRoute) -> Bool {
+        active.route.isRunning && processes.contains { $0.id == id && $0.isRunningAudio }
+    }
+
+    private func checkTaps() {
+        var needsReconciling = false
+        for (id, active) in routes where isAudible(id, active) {
+            let route = active.route, now = scheduler.now
+            let cuts = route.cutCount &- active.knownCuts
+            let isSounding = route.level > AudioRenderer.inaudible
+            if isSounding { routes[id]?.lastSound = now }
+
+            // The app may still be frozen, or the new tap may have lost its place as well.
+            let isUnheard = active.isRepair && !route.hasSounded
+            if active.isRepair, !isUnheard {
+                routes[id]?.isRepair = false
+                if route.cutCount == 0 { repairs[id]?.count = 0 } // It was worth it.
+            }
+            let isSilent = isUnheard || route.isSilent
+            let isLongSilence = isUnheard || active.lastSound.map { now - $0 >= Self.suspiciousSilence } ?? false
+            var isMute = false
+            defer {
+                if isMute != active.isMute {
+                    routes[id]?.isMute = isMute
+                    needsReconciling = true // To say so, or to stop saying it.
+                }
+            }
+            guard isSilent ? cuts > 0 || isLongSilence : cuts >= Self.brokenTapCuts else {
+                // Right after a cut it's too soon to tell. It counts until the sound is back.
+                if isSounding { routes[id]?.knownCuts = route.cutCount }
+                continue
+            }
+
+            var history = repairs[id] ?? Repairs(lastTrouble: now)
+            if now - history.lastTrouble > Self.repairMemory { history.count = 0 }
+            history.lastTrouble = now
+            let isWorthIt = isSilent || history.count < Self.repairDelays.count
+            let isDue = now >= history.lastRepair + Self.repairDelays[min(history.count, Self.repairDelays.count - 1)]
+            isMute = isSilent && (isUnheard || !isDue)
+            if isWorthIt, isDue {
+                history.count += 1
+                history.lastRepair = now
+                routes[id]?.isStale = true
+                routes[id]?.isRepair = true
+                needsReconciling = true
+                routingLog.notice("the tap for \(id, privacy: .private) lost its place, making it again (\(cuts, privacy: .public) cuts, attempt \(history.count, privacy: .public))")
+            } else if !isSilent {
+                routes[id]?.knownCuts = route.cutCount
+            }
+            repairs[id] = history
+        }
+        if needsReconciling { reconcile() }
     }
 
     private func target(_ process: AudioProcess, _ device: OutputDevice?, gain: Float) -> Target {
@@ -459,12 +606,49 @@ final class RoutingManager: ObservableObject {
 
     private func substituteRoute(id: String, for target: Target) {
         for substitute in substitutes(id: id, for: target) where failures[id]?.uselessSubstitutes.contains(substitute.signature) != true {
+            // Always the last one: letting go of the app is not an option after it.
+            guard substitute.signature.device != nil else { return silence(id: id, substitute) }
             do { return try maintainRoute(id: id, substitute) } catch {
                 failures[id]?.uselessSubstitutes.append(substitute.signature)
                 routingLog.error("substitute for \(id, privacy: .private) failed: \(error, privacy: .public)")
             }
         }
+        // Only letting go of the app is left. If this was a repair, the route there is keeps it off
+        // the default output, so do that only when there are no more attempts.
+        if routes[id]?.isRepair == true, failures[id]?.retryAt != nil { return hold(id) }
         removeRoute(id)
+    }
+
+    /// Keeps an app quiet, trying again until it works.
+    private func silence(id: String, _ target: Target) {
+        var failure = silenceFailures[id] ?? SilenceFailure(signature: target.signature)
+        // More processes of the app may be playing now, so what failed before says nothing.
+        if failure.signature != target.signature { failure = SilenceFailure(signature: target.signature) }
+
+        while scheduler.now >= failure.retryAt {
+            do {
+                try maintainRoute(id: id, target)
+                return silenceFailures[id] = nil
+            } catch {
+                failure.message = error.localizedDescription
+                failure.retryAt = scheduler.now + Self.silenceRetryDelays[min(failure.attempts, Self.silenceRetryDelays.count - 1)]
+                failure.attempts += 1
+                silenceFailures[id] = failure
+                routingLog.error("silencing \(id, privacy: .private) failed (attempt \(failure.attempts, privacy: .public)): \(error, privacy: .public)")
+            }
+        }
+        hold(id)
+    }
+
+    /// A route silences the app even without playing it anywhere. If there is one, whatever its
+    /// device, it's worth keeping until it can be replaced, but not to be used again.
+    private func hold(_ id: String) {
+        guard var held = routes[id] else { return }
+        held.route.suspend()
+        held.isStale = true
+        held.responseCheck = nil
+        held.quietSince = nil
+        routes[id] = held
     }
 
     private func maintainRoute(id: String, _ target: Target) throws {
@@ -472,11 +656,19 @@ final class RoutingManager: ObservableObject {
         if routes[id].map({ $0.signature != target.signature || $0.isStale }) ?? true {
             // The old route keeps the app silenced until the new one takes over, so nothing
             // slips out of the default output in between.
-            let old = routes[id]?.route
-            old?.suspend()
-            let new = try makeRoute(target.process, target.signature.device, target.signature.source, target.gain)
-            routes[id] = ActiveRoute(route: new, signature: target.signature)
-            old?.stop()
+            let old = routes[id]
+            old?.route.suspend()
+            // Usually the device waits for the app's first sound. After a repair there may be none
+            // for a long time, with the app frozen or quiet, and a device that doesn't work would
+            // look the same. Started at once, it has to answer in time whatever the app does.
+            let new = try makeRoute(target.process, target.signature.device, target.signature.source, target.gain, repairs[id] != nil)
+            var active = ActiveRoute(route: new, signature: target.signature)
+            if let old, old.signature.device == target.signature.device {
+                active.isRepair = old.isRepair
+                active.isMute = old.isMute
+            }
+            routes[id] = active
+            old?.route.stop()
         }
         guard var active = routes[id] else { return }
         defer { routes[id] = active }
@@ -501,6 +693,7 @@ final class RoutingManager: ObservableObject {
             }
         } else if active.route.isRunning {
             active.responseCheck = nil
+            active.lastSound = nil
             let quietSince = active.quietSince ?? now
             active.quietSince = quietSince
             if now - quietSince >= Self.idleGrace {
@@ -534,7 +727,8 @@ final class RoutingManager: ObservableObject {
     }
 
     private func scheduleNextCheck() {
-        var deadlines: [TimeInterval] = failures.values.compactMap(\.retryAt).filter { $0 > scheduler.now }
+        let retries = failures.values.compactMap(\.retryAt) + silenceFailures.values.map(\.retryAt)
+        var deadlines = retries.filter { $0 > scheduler.now }
         for active in routes.values {
             if let quietSince = active.quietSince { deadlines.append(quietSince + Self.idleGrace) }
             if let check = active.responseCheck { deadlines.append(check.deadline) }

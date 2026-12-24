@@ -33,7 +33,11 @@ Versions follow [Semantic Versioning](https://semver.org). Dates are year-month-
 - Apps no longer sound much quieter than they should when the Mac's default output has more
   than two channels, like an HDMI receiver.
 - If a device stops working, a muted app stays muted and a turned down app stays turned down,
-  instead of playing at full volume on the default output.
+  instead of playing at full volume on the default output. If macOS fails to silence it at
+  first, AudioRouter keeps trying.
+- On macOS 26, an app no longer stays silent after it freezes for a moment. AudioRouter notices
+  and brings the sound back in a second or two, or in up to half a minute after a long freeze.
+  Meanwhile the panel says that it's waiting for sound.
 - Short sounds are no longer mistaken for a device that doesn't respond.
 - Unmuting an app after dragging its volume to zero goes back to the volume it had.
 

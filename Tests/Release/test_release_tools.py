@@ -98,6 +98,33 @@ class Publishing(unittest.TestCase):
             patch = mock.patch.object(r, name, value)
             patch.start()
             self.addCleanup(patch.stop)
+        # A repository of its own, with an origin, and none of this computer's Git settings.
+        environment = {"GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_SYSTEM": os.devnull}
+        environment |= {f"GIT_{who}_{what}": "test@example.com" for who in ("AUTHOR", "COMMITTER") for what in ("NAME", "EMAIL")}
+        patch = mock.patch.dict(os.environ, environment)
+        patch.start()
+        self.addCleanup(patch.stop)
+        self.origin = Path(folder.name, "origin.git")
+        self.git("init", "--quiet", "--initial-branch=main")
+        self.git("init", "--quiet", "--bare", "--initial-branch=main", str(self.origin))
+        self.git("remote", "add", "origin", str(self.origin))
+        self.push("0.2.1", 4)
+
+    def git(self, *arguments, root=None):
+        subprocess.run(["git", "-C", str(root or self.root), *arguments], check=True, capture_output=True)
+
+    def push(self, version, build, tag=False):
+        """Merges the site as it is now, with the project at that version."""
+        (self.root / "project.yml").write_text(f'      base:\n        MARKETING_VERSION: "{version}"\n        CURRENT_PROJECT_VERSION: "{build}"\n')
+        self.git("add", "project.yml", "site")
+        self.git("commit", "--quiet", "--allow-empty", "-m", version)
+        if tag:
+            self.git("tag", f"v{version}")
+            self.git("push", "--quiet", "origin", f"v{version}")
+        self.git("push", "--quiet", "origin", "main")
+
+    def check(self, version, build):
+        r.command_can_release(type("Args", (), {"version": version, "build": build}))
 
     def built(self, version, build, dry_run, content=b"disk image"):
         folder = self.root / f"{version}-{dry_run}-{len(content)}"
@@ -145,12 +172,70 @@ class Publishing(unittest.TestCase):
         self.assertEqual(r.APPCAST.read_text(), once)
 
     def test_problems_are_found_before_building(self):
-        def check(version, build):
-            r.command_can_release(type("Args", (), {"version": version, "build": build}))
-        check("0.3.0", 5)
+        self.check("0.3.0", 5)
         for version, build, problem in (("0.3.0", 4, "higher"), ("0.4.0", 7, "date"), ("0.5.0", 8, "no notes"), ("0.3", 5, "not a release")):
             with self.assertRaisesRegex(r.ReleaseError, problem):
-                check(version, build)
+                self.check(version, build)
+
+    def withdraw(self, version, build, tag):
+        """Offers a version and goes back, as docs/RELEASING.md says."""
+        args = self.built(version, build, dry_run=False)
+        self.push(version, build, tag=tag)
+        r.command_publish_appcast(args)
+        self.push(version, build)
+        self.git("revert", "--no-edit", "HEAD")
+        self.git("push", "--quiet", "origin", "main")
+        self.assertEqual(r.APPCAST.read_text(), PUBLISHED)
+        return args
+
+    def test_a_withdrawn_build_is_never_used_again(self):
+        for tag in (True, False):
+            with self.subTest(tag=tag):
+                self.setUp()
+                self.withdraw("0.3.0", 5, tag=tag)
+                with self.assertRaisesRegex(r.ReleaseError, "build 5 must be higher than 5.*as 0.3.0"):
+                    self.check("0.3.1", 5)
+                with self.assertRaisesRegex(r.ReleaseError, "0.3.0 already reached people"):
+                    self.check("0.3.0", 6)
+                self.check("0.3.1", 6)
+                # Not even if it was built by hand, skipping the check above.
+                fix = self.built("0.3.1", 5, dry_run=False, content=b"the fix")
+                with self.assertRaisesRegex(r.ReleaseError, "as 0.3.0"):
+                    r.command_publish_appcast(fix)
+                self.assertEqual(r.APPCAST.read_text(), PUBLISHED)
+                r.command_publish_appcast(self.built("0.3.1", 6, dry_run=False, content=b"the fix"))
+                self.assertEqual(self.offered()[:2], ["0.3.1", "0.2.1"])
+
+    def test_a_release_that_was_never_offered_counts_too(self):
+        self.push("0.3.0", 5, tag=True)
+        # Published from another computer: this one hasn't heard of it.
+        self.git("tag", "--delete", "v0.3.0")
+        with self.assertRaisesRegex(r.ReleaseError, "tag v0.3.0"):
+            self.check("0.3.1", 5)
+        self.check("0.3.1", 6)
+
+    def test_a_withdrawn_version_can_be_offered_again_if_nothing_changed(self):
+        args = self.withdraw("0.3.0", 5, tag=True)
+        r.command_publish_appcast(args)
+        self.assertEqual(self.offered()[0], "0.3.0")
+        r.APPCAST.write_text(PUBLISHED)
+        with self.assertRaisesRegex(r.ReleaseError, "different file"):
+            r.command_publish_appcast(self.built("0.3.0", 5, dry_run=False, content=b"built again"))
+
+    def test_nothing_is_released_without_knowing_what_was_before(self):
+        copy = self.root / "shallow"
+        self.push("0.2.1", 4)
+        self.git("clone", "--quiet", "--depth=1", self.origin.as_uri(), str(copy))
+        with mock.patch.object(r, "ROOT", copy), self.assertRaisesRegex(r.ReleaseError, "no history"):
+            self.check("0.3.0", 5)
+        self.git("remote", "set-url", "origin", str(self.root / "nowhere"))
+        with self.assertRaisesRegex(r.ReleaseError, "git fetch failed"):
+            self.check("0.3.0", 5)
+        self.git("remote", "set-url", "origin", str(self.origin))
+        with mock.patch.object(r, "ROOT", self.root / "0.3.0-False"), self.assertRaisesRegex(r.ReleaseError, "no history"):
+            (self.root / "0.3.0-False").mkdir()
+            self.check("0.3.0", 5)
+        self.built("0.3.0", 5, dry_run=True)  # Practising doesn't need the network.
 
     def test_the_published_site_is_compared_with_the_repository(self):
         page = '<a href="https://audiorouter-app.vercel.app/AudioRouter-0.2.1.dmg">'

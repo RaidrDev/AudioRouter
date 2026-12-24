@@ -41,6 +41,7 @@ PLIST
 
 echo "==> Building"
 make_app TonePlayer dev.raidr.audiorouter.toneplayer Tests/Integration/TonePlayer.swift
+make_app TonePlayer2 dev.raidr.audiorouter.toneplayer2 Tests/Integration/TonePlayer.swift
 make_app RouteCheck dev.raidr.audiorouter.routecheck Tests/Integration/RouteCheck.swift \
   $(ls Sources/AudioRouter/*.swift | grep -vE '/(AudioRouterApp|UpdaterController|MenuContentView|LevelMeter|PanelSupport)\.swift')
 
@@ -54,11 +55,12 @@ grant() { # service, bundle id
 grant kTCCServiceAudioCapture dev.raidr.audiorouter.routecheck
 grant kTCCServiceMicrophone dev.raidr.audiorouter.routecheck
 grant kTCCServiceMicrophone dev.raidr.audiorouter.toneplayer
+grant kTCCServiceMicrophone dev.raidr.audiorouter.toneplayer2
 
 echo "==> Running"
 REPORT="$OUT/report.md"
 open -n -W --env AR_DISPOSABLE_MACHINE=1 --env AR_REPORT="$REPORT" "$OUT/RouteCheck.app" &
-for _ in $(seq 1 240); do
+for _ in $(seq 1 780); do
   grep -q '^RESULT' "$REPORT" 2>/dev/null && break
   sleep 1
   kill -0 $! 2>/dev/null || break # It quit, or crashed.
@@ -80,8 +82,9 @@ PY
     sample "$name" 1 -mayDie 2>/dev/null | sed -n '/Call graph/,/Total number/p' | head -80 || true
   done
   screencapture -x "$OUT/stuck.png" || true
-  log show --last 4m --style compact --predicate 'process == "tccd" AND eventMessage CONTAINS "audiorouter"' 2>/dev/null | tail -30 | cut -c1-300 || true
+  log show --last 13m --style compact --predicate 'process == "tccd" AND eventMessage CONTAINS "audiorouter"' 2>/dev/null | tail -30 | cut -c1-300 || true
 fi
 cat "$REPORT"
 [[ -n "${GITHUB_STEP_SUMMARY:-}" ]] && cat "$REPORT" >> "$GITHUB_STEP_SUMMARY"
+sed -n "s/^- NOTICE /::notice title=Real audio on macOS $(sw_vers -productVersion)::/p" "$REPORT"
 grep -q '^RESULT: PASS' "$REPORT"

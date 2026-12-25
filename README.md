@@ -9,7 +9,7 @@ Free and open source.
 
 <img src="docs/readme/audiorouter-panel.png" width="646" alt="The AudioRouter 0.3.0 menu bar panel: output devices with their volume, the Sound Effects slider, and Music and Safari each with its own output and volume">
 
-**[Download](https://audiorouter-app.vercel.app)** · [Descargar en español](https://audiorouter-app.vercel.app/es/) · [Help](https://audiorouter-app.vercel.app/help/) · [Privacy](https://audiorouter-app.vercel.app/privacy/) · [What's new](CHANGELOG.md)
+**[Download](https://audiorouter.raidrdev.com)** · [Descargar en español](https://audiorouter.raidrdev.com/es/) · [Help](https://audiorouter.raidrdev.com/help/) · [Privacy](https://audiorouter.raidrdev.com/privacy/) · [What's new](CHANGELOG.md)
 
 Requires macOS 14.4 or later, on Apple Silicon or Intel.
 
@@ -34,10 +34,10 @@ equalizer. Apps it routes play in stereo.
 
 ## Two things to try first
 
-- [Spotify on the headphones, Chrome on the speakers](https://audiorouter-app.vercel.app/help/#two-outputs)
-  ([en español](https://audiorouter-app.vercel.app/es/ayuda/#dos-salidas))
-- [Turn down or mute one app](https://audiorouter-app.vercel.app/help/#one-app-volume)
-  ([en español](https://audiorouter-app.vercel.app/es/ayuda/#volumen-de-una-app))
+- [Spotify on the headphones, Chrome on the speakers](https://audiorouter.raidrdev.com/help/#two-outputs)
+  ([en español](https://audiorouter.raidrdev.com/es/ayuda/#dos-salidas))
+- [Turn down or mute one app](https://audiorouter.raidrdev.com/help/#one-app-volume)
+  ([en español](https://audiorouter.raidrdev.com/es/ayuda/#volumen-de-una-app))
 
 ## Install
 
@@ -50,7 +50,7 @@ equalizer. Apps it routes play in stereo.
 If you said no, turn it on in System Settings → Privacy & Security → Screen &
 System Audio Recording → System Audio Recording Only. To uninstall, quit it from
 its settings menu and move it to the Trash; the
-[help page](https://audiorouter-app.vercel.app/help/#uninstall) covers the rest.
+[help page](https://audiorouter.raidrdev.com/help/#uninstall) covers the rest.
 
 ## How it works
 

@@ -22,7 +22,7 @@ ROOT = Path(__file__).resolve().parent.parent
 APPCAST = ROOT / "site/appcast.xml"
 CHANGELOG = ROOT / "CHANGELOG.md"
 REPO_URL = "https://github.com/RaidrDev/AudioRouter"
-SITE_URL = "https://audiorouter-app.vercel.app"
+SITE_URL = "https://audiorouter.raidrdev.com"
 SPARKLE = "http://www.andymatuschak.org/xml-namespaces/sparkle"
 VERSION = re.compile(r"\d+\.\d+\.\d+")
 

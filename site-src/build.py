@@ -21,6 +21,8 @@ sys.path.insert(0, str(SOURCE.parent / "scripts"))
 import release_tools  # noqa: E402
 
 BASE = release_tools.SITE_URL
+LEGACY_SITE = "https://audiorouter-app.vercel.app"
+LEGACY_RELEASE_TAGS = {"0.1.0": "v0.1.1"}
 # The oldest version that does what the pages say. Raise it when the copy mentions something
 # new. While the updater still offers an older one, every page says it's a draft and
 # site/vercel.json refuses to deploy it to production.
@@ -117,6 +119,10 @@ def structured_data(strings, offer, lang):
         "softwareVersion": offer["version"],
         "downloadUrl": offer["url"],
         "license": "https://opensource.org/license/mit",
+        "isAccessibleForFree": True,
+        "softwareHelp": BASE + PAGES["help"][lang],
+        "screenshot": f"{BASE}/assets/panel-{lang}.webp",
+        "releaseNotes": f"{release_tools.REPO_URL}/blob/main/CHANGELOG.md",
         "sameAs": release_tools.REPO_URL,
         "author": {"@type": "Organization", "name": "RaidrDev", "url": "https://github.com/RaidrDev"},
         "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"},
@@ -194,7 +200,21 @@ def build():
     state = {"describes": DESCRIBES, "offers": offer["version"], "ready": is_ready(offer)}
     files["release.json"] = json.dumps(state) + "\n"
     files["robots.txt"] = f"User-agent: *\nAllow: /\n\nSitemap: {BASE}/sitemap.xml\n"
+    files["_redirects"] = legacy_download_redirects()
     return files
+
+
+def legacy_download_redirects():
+    """Keeps the old download addresses working after the domain move to Cloudflare Pages."""
+    lines = []
+    for item in release_tools.parse_appcast((SITE / "appcast.xml").read_text()):
+        if not item["url"].startswith(LEGACY_SITE + "/"):
+            continue
+        path = "/" + item["url"][len(LEGACY_SITE) + 1:]
+        tag = LEGACY_RELEASE_TAGS.get(item["version"], "v" + item["version"])
+        target = f"{release_tools.REPO_URL}/releases/download/{tag}/{path.rsplit('/', 1)[-1]}"
+        lines.append(f"{path} {target} 301")
+    return "\n".join(lines) + ("\n" if lines else "")
 
 
 def main():

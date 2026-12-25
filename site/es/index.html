@@ -3,30 +3,35 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>AudioRouter de RaidrDev: cada app del Mac por una salida de audio</title>
-<meta name="description" content="Chrome por los altavoces y Spotify por los auriculares, a la vez. AudioRouter, de RaidrDev, es una app gratuita y de código abierto para la barra de menús, con macOS 14.4 o posterior.">
+<title>AudioRouter: volumen por app y enrutado de audio gratis en macOS</title>
+<meta name="description" content="Envía cada app del Mac a una salida de audio distinta y ajusta su volumen por separado. AudioRouter es gratis y de código abierto, sin drivers virtuales: usa los process taps nativos de Core Audio en macOS 14.4 o posterior.">
 <meta name="theme-color" content="#fafafe">
 <meta name="color-scheme" content="light">
-<link rel="canonical" href="https://audiorouter-app.vercel.app/es/">
-<link rel="alternate" hreflang="en" href="https://audiorouter-app.vercel.app/">
-<link rel="alternate" hreflang="es" href="https://audiorouter-app.vercel.app/es/">
-<link rel="alternate" hreflang="x-default" href="https://audiorouter-app.vercel.app/">
+<link rel="canonical" href="https://audiorouter.raidrdev.com/es/">
+<link rel="alternate" hreflang="en" href="https://audiorouter.raidrdev.com/">
+<link rel="alternate" hreflang="es" href="https://audiorouter.raidrdev.com/es/">
+<link rel="alternate" hreflang="x-default" href="https://audiorouter.raidrdev.com/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="AudioRouter">
 <meta property="og:locale" content="es_ES">
-<meta property="og:url" content="https://audiorouter-app.vercel.app/es/">
-<meta property="og:title" content="AudioRouter de RaidrDev: cada app del Mac por una salida de audio">
-<meta property="og:description" content="Chrome por los altavoces y Spotify por los auriculares, a la vez. AudioRouter, de RaidrDev, es una app gratuita y de código abierto para la barra de menús, con macOS 14.4 o posterior.">
-<meta property="og:image" content="https://audiorouter-app.vercel.app/assets/social-es.png">
+<meta property="og:url" content="https://audiorouter.raidrdev.com/es/">
+<meta property="og:title" content="AudioRouter: volumen por app y enrutado de audio gratis en macOS">
+<meta property="og:description" content="Envía cada app del Mac a una salida de audio distinta y ajusta su volumen por separado. AudioRouter es gratis y de código abierto, sin drivers virtuales: usa los process taps nativos de Core Audio en macOS 14.4 o posterior.">
+<meta property="og:image" content="https://audiorouter.raidrdev.com/assets/social-es.png">
+<meta property="og:image:type" content="image/png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="AudioRouter para Mac con el panel de dispositivos y aplicaciones.">
 <meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="AudioRouter: volumen por app y enrutado de audio gratis en macOS">
+<meta name="twitter:description" content="Envía cada app del Mac a una salida de audio distinta y ajusta su volumen por separado. AudioRouter es gratis y de código abierto, sin drivers virtuales: usa los process taps nativos de Core Audio en macOS 14.4 o posterior.">
+<meta name="twitter:image" content="https://audiorouter.raidrdev.com/assets/social-es.png">
+<meta name="twitter:image:alt" content="AudioRouter para Mac con el panel de dispositivos y aplicaciones.">
 <link rel="icon" href="/assets/favicon-64.png" type="image/png">
 <link rel="apple-touch-icon" href="/assets/icon-256.png">
 <link rel="preload" href="/assets/fonts/hanken-grotesk.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/styles.css">
-<script type="application/ld+json">{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "AudioRouter", "description": "Chrome por los altavoces y Spotify por los auriculares, a la vez. AudioRouter, de RaidrDev, es una app gratuita y de código abierto para la barra de menús, con macOS 14.4 o posterior.", "url": "https://audiorouter-app.vercel.app/es/", "inLanguage": "es", "image": "https://audiorouter-app.vercel.app/assets/icon-1024.png", "applicationCategory": "UtilitiesApplication", "operatingSystem": "macOS 14.4 or later", "softwareVersion": "0.3.0", "downloadUrl": "https://github.com/RaidrDev/AudioRouter/releases/download/v0.3.0/AudioRouter-0.3.0.dmg", "license": "https://opensource.org/license/mit", "sameAs": "https://github.com/RaidrDev/AudioRouter", "author": {"@type": "Organization", "name": "RaidrDev", "url": "https://github.com/RaidrDev"}, "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}}</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "AudioRouter", "description": "Envía cada app del Mac a una salida de audio distinta y ajusta su volumen por separado. AudioRouter es gratis y de código abierto, sin drivers virtuales: usa los process taps nativos de Core Audio en macOS 14.4 o posterior.", "url": "https://audiorouter.raidrdev.com/es/", "inLanguage": "es", "image": "https://audiorouter.raidrdev.com/assets/icon-1024.png", "applicationCategory": "UtilitiesApplication", "operatingSystem": "macOS 14.4 or later", "softwareVersion": "0.3.0", "downloadUrl": "https://github.com/RaidrDev/AudioRouter/releases/download/v0.3.0/AudioRouter-0.3.0.dmg", "license": "https://opensource.org/license/mit", "isAccessibleForFree": true, "softwareHelp": "https://audiorouter.raidrdev.com/es/ayuda/", "screenshot": "https://audiorouter.raidrdev.com/assets/panel-es.webp", "releaseNotes": "https://github.com/RaidrDev/AudioRouter/blob/main/CHANGELOG.md", "sameAs": "https://github.com/RaidrDev/AudioRouter", "author": {"@type": "Organization", "name": "RaidrDev", "url": "https://github.com/RaidrDev"}, "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}}</script>
 </head>
 <body>
 <a class="skip-link" href="#main">Saltar al contenido</a>

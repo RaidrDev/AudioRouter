@@ -1,7 +1,6 @@
 {
   "buildCommand": "if [ \"$VERCEL_ENV\" = production ] && ! grep -q '\"ready\": true' release.json; then echo 'The site describes a version that is not on offer yet. See docs/RELEASING.md.'; cat release.json; exit 1; fi",
   "outputDirectory": ".",
-  "trailingSlash": true,
   "headers": [
     {
       "source": "/(.*)",
@@ -39,27 +38,11 @@
       ]
     }
   ],
-  "rewrites": [
-    {
-      "source": "/AudioRouter-0.1.0.dmg",
-      "destination": "https://github.com/RaidrDev/AudioRouter/releases/download/v0.1.1/AudioRouter-0.1.0.dmg"
-    },
-    {
-      "source": "/AudioRouter-:version(\\d+\\.\\d+\\.\\d+).dmg",
-      "destination": "https://github.com/RaidrDev/AudioRouter/releases/download/v:version/AudioRouter-:version.dmg"
-    }
-  ],
   "redirects": [
     {
-      "source": "/:path*",
-      "has": [
-        {
-          "type": "host",
-          "value": "audiorouter-app.vercel.app"
-        }
-      ],
-      "destination": "https://audiorouter.raidrdev.com/:path*",
-      "permanent": true
+      "source": "/(.*)",
+      "destination": "https://audiorouter.raidrdev.com/$1",
+      "statusCode": 301
     }
   ]
 }

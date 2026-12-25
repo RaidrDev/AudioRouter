@@ -197,7 +197,7 @@ async function audit(base, folder) {
       if (!fs.existsSync(file)) { problems++; console.log(`FAIL link ${link}`); }
       continue;
     }
-    const [url, hash] = (link.endsWith('.dmg') ? link : link.replace('https://audiorouter-app.vercel.app', base)).split('#');
+    const [url, hash] = (link.endsWith('.dmg') ? link : link.replace('https://audiorouter.raidrdev.com', base)).split('#');
     const response = await fetch(url, { method: hash ? 'GET' : 'HEAD' });
     const found = !hash || (await response.text()).includes(`id="${hash}"`);
     if (response.ok && found) continue;

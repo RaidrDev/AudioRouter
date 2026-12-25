@@ -313,6 +313,8 @@ class Site(unittest.TestCase):
             files = self.build.build()
         self.assertTrue(self.deploys(files["release.json"], "production"))
         for name, text in files.items():
+            if name == "_redirects":
+                continue  # Keeps the old download addresses of every published version.
             self.assertNotIn('class="draft"', text, name)
             self.assertNotIn("noindex", text, name)
             self.assertNotIn(self.item["version"], text, name)
@@ -322,7 +324,7 @@ class Site(unittest.TestCase):
         readme = (ROOT / "README.md").read_text()
         older = self.item | {"version": "0.2.9"}
         newer = self.item | {"version": self.build.DESCRIBES}
-        page = re.compile(r"\]\(https://audiorouter-app\.vercel\.app/(help|privacy|es/ayuda|es/privacidad)/[^)]*\)(?!-->)")
+        page = re.compile(r"\]\(https://audiorouter\.raidrdev\.com/(help|privacy|es/ayuda|es/privacidad)/[^)]*\)(?!-->)")
         draft, ready = self.build.readme(readme, older), self.build.readme(readme, newer)
         self.assertNotRegex(draft, page)
         self.assertIn("0.2.9", draft)

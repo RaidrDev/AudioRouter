@@ -1,33 +1,33 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
   <url>
-    <loc>https://audiorouter-app.vercel.app/</loc>
-    <xhtml:link rel="alternate" hreflang="en" href="https://audiorouter-app.vercel.app/"/>
-    <xhtml:link rel="alternate" hreflang="es" href="https://audiorouter-app.vercel.app/es/"/>
+    <loc>https://audiorouter.raidrdev.com/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://audiorouter.raidrdev.com/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://audiorouter.raidrdev.com/es/"/>
   </url>
   <url>
-    <loc>https://audiorouter-app.vercel.app/es/</loc>
-    <xhtml:link rel="alternate" hreflang="en" href="https://audiorouter-app.vercel.app/"/>
-    <xhtml:link rel="alternate" hreflang="es" href="https://audiorouter-app.vercel.app/es/"/>
+    <loc>https://audiorouter.raidrdev.com/es/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://audiorouter.raidrdev.com/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://audiorouter.raidrdev.com/es/"/>
   </url>
   <url>
-    <loc>https://audiorouter-app.vercel.app/help/</loc>
-    <xhtml:link rel="alternate" hreflang="en" href="https://audiorouter-app.vercel.app/help/"/>
-    <xhtml:link rel="alternate" hreflang="es" href="https://audiorouter-app.vercel.app/es/ayuda/"/>
+    <loc>https://audiorouter.raidrdev.com/help/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://audiorouter.raidrdev.com/help/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://audiorouter.raidrdev.com/es/ayuda/"/>
   </url>
   <url>
-    <loc>https://audiorouter-app.vercel.app/es/ayuda/</loc>
-    <xhtml:link rel="alternate" hreflang="en" href="https://audiorouter-app.vercel.app/help/"/>
-    <xhtml:link rel="alternate" hreflang="es" href="https://audiorouter-app.vercel.app/es/ayuda/"/>
+    <loc>https://audiorouter.raidrdev.com/es/ayuda/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://audiorouter.raidrdev.com/help/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://audiorouter.raidrdev.com/es/ayuda/"/>
   </url>
   <url>
-    <loc>https://audiorouter-app.vercel.app/privacy/</loc>
-    <xhtml:link rel="alternate" hreflang="en" href="https://audiorouter-app.vercel.app/privacy/"/>
-    <xhtml:link rel="alternate" hreflang="es" href="https://audiorouter-app.vercel.app/es/privacidad/"/>
+    <loc>https://audiorouter.raidrdev.com/privacy/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://audiorouter.raidrdev.com/privacy/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://audiorouter.raidrdev.com/es/privacidad/"/>
   </url>
   <url>
-    <loc>https://audiorouter-app.vercel.app/es/privacidad/</loc>
-    <xhtml:link rel="alternate" hreflang="en" href="https://audiorouter-app.vercel.app/privacy/"/>
-    <xhtml:link rel="alternate" hreflang="es" href="https://audiorouter-app.vercel.app/es/privacidad/"/>
+    <loc>https://audiorouter.raidrdev.com/es/privacidad/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://audiorouter.raidrdev.com/privacy/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://audiorouter.raidrdev.com/es/privacidad/"/>
   </url>
 </urlset>

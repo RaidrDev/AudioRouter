@@ -13,9 +13,34 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Tells the heavy macOS jobs whether anything outside the website changed.
+  # Pushes to main always run everything; pull requests that only touch the
+  # website, README, CHANGELOG or docs skip the slow macOS jobs.
+  changes:
+    name: Changed files
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.filter.outputs.code }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            code:
+              - '**'
+              - '!site/**'
+              - '!site-src/**'
+              - '!README.md'
+              - '!CHANGELOG.md'
+              - '!docs/**'
+
   # One job for everything quick: macOS runners are scarce and slow to be assigned.
   app:
     name: Tests and release build
+    needs: changes
+    if: github.event_name == 'push' || needs.changes.outputs.code == 'true'
     runs-on: macos-26
     timeout-minutes: 25
     env:
@@ -52,6 +77,8 @@ jobs:
 
   release:
     name: Release dry run
+    needs: changes
+    if: github.event_name == 'push' || needs.changes.outputs.code == 'true'
     runs-on: macos-26
     timeout-minutes: 20
     steps:
@@ -93,6 +120,8 @@ jobs:
   # Real process taps between loopback devices, in GitHub's throwaway VM.
   integration:
     name: Real routing on ${{ matrix.os }}
+    needs: changes
+    if: github.event_name == 'push' || needs.changes.outputs.code == 'true'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     strategy:

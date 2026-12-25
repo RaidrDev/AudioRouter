@@ -11,8 +11,9 @@ Never change these. `release.sh` refuses to build if they do change:
 - Update feed `https://audiorouter-app.vercel.app/appcast.xml`.
 - Sparkle public key in `Info.plist`.
 - Every published download address, including the first ones at
-  `https://audiorouter-app.vercel.app/AudioRouter-<version>.dmg`. If a deployment doesn't
-  include the file, `site/vercel.json` sends the request to the same file on GitHub.
+  `https://audiorouter-app.vercel.app/AudioRouter-<version>.dmg`. The old Vercel domain
+  redirects permanently to `https://audiorouter.raidrdev.com`, where Cloudflare Pages serves
+  the files and `site/_redirects` sends old downloads to GitHub.
 
 ## Requirements
 

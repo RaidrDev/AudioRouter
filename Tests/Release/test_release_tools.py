@@ -353,10 +353,17 @@ class Site(unittest.TestCase):
 
 
 class Links(unittest.TestCase):
-    def test_old_download_addresses_fall_back_to_github(self):
-        rewrites = json.loads((ROOT / "site/vercel.json").read_text())["rewrites"]
-        self.assertEqual(rewrites[0]["source"], "/AudioRouter-0.1.0.dmg")
-        self.assertIn("v:version/AudioRouter-:version.dmg", rewrites[1]["destination"])
+    def test_the_old_domain_redirects_permanently_to_cloudflare(self):
+        config = json.loads((ROOT / "site/vercel.json").read_text())
+        self.assertEqual(config["redirects"], [
+            {
+                "source": "/(.*)",
+                "destination": "https://audiorouter.raidrdev.com/$1",
+                "statusCode": 301,
+            }
+        ])
+        self.assertNotIn("rewrites", config)
+        self.assertNotIn("trailingSlash", config)
 
 
 if __name__ == "__main__":

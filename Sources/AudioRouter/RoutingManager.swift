@@ -113,7 +113,7 @@ final class RoutingManager: ObservableObject {
     private struct ActiveRoute {
         let route: any AppRoute
         let signature: Signature
-        /// Built before the Mac slept, so its audio objects can't be trusted.
+        /// Its audio objects can no longer be trusted, e.g. after sleep.
         var isStale = false
         var quietSince: TimeInterval?
         /// By when the device has to have asked for more audio. Only while the app plays: the
@@ -489,7 +489,7 @@ final class RoutingManager: ObservableObject {
     }
 
     private func isAudible(_ id: String, _ active: ActiveRoute) -> Bool {
-        active.route.isRunning && processes.contains { $0.id == id && $0.isRunningAudio }
+        !active.isStale && active.route.isRunning && processes.contains { $0.id == id && $0.isRunningAudio }
     }
 
     private func checkTaps() {
@@ -653,11 +653,23 @@ final class RoutingManager: ObservableObject {
 
     private func maintainRoute(id: String, _ target: Target) throws {
         let now = scheduler.now
-        if routes[id].map({ $0.signature != target.signature || $0.isStale }) ?? true {
+        var replace = routes[id].map { $0.signature != target.signature || $0.isStale } ?? true
+        if let active = routes[id] {
+            let idle = !target.process.isRunningAudio && active.quietSince.map { now - $0 >= Self.idleGrace } == true
+            if replace || idle {
+                active.route.suspend()
+                routes[id]?.quietSince = nil
+                // A failed stop leaves the IOProc in an unknown state, even if making its replacement fails.
+                if active.route.isRunning {
+                    routes[id]?.isStale = true
+                    replace = true
+                }
+            }
+        }
+        if replace {
             // The old route keeps the app silenced until the new one takes over, so nothing
             // slips out of the default output in between.
             let old = routes[id]
-            old?.route.suspend()
             // Usually the device waits for the app's first sound. After a repair there may be none
             // for a long time, with the app frozen or quiet, and a device that doesn't work would
             // look the same. Started at once, it has to answer in time whatever the app does.
@@ -694,12 +706,7 @@ final class RoutingManager: ObservableObject {
         } else if active.route.isRunning {
             active.responseCheck = nil
             active.lastSound = nil
-            let quietSince = active.quietSince ?? now
-            active.quietSince = quietSince
-            if now - quietSince >= Self.idleGrace {
-                active.route.suspend()
-                active.quietSince = nil
-            }
+            active.quietSince = active.quietSince ?? now
         }
     }
 

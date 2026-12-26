@@ -35,7 +35,9 @@ final class FakeRoute: AppRoute {
     let source: OutputDevice?
     var gain: Float
     var level: Float = 0.5
-    private(set) var isRunning = false
+    private var io = ProcessRouter.DeviceIO()
+    var stopStatus: OSStatus = noErr
+    var isRunning: Bool { !isStopped && io.isRunning }
     private(set) var isStopped = false
     private(set) var starts = 0
     private var callbacks: UInt32 = 0
@@ -59,12 +61,11 @@ final class FakeRoute: AppRoute {
 
     func start() throws {
         if let startError { throw startError }
-        isRunning = true
-        starts += 1
+        try io.start { starts += 1; return noErr }
     }
-    func suspend() { isRunning = false }
+    func suspend() { io.suspend { stopStatus } }
     var onStop: () -> Void = {}
-    func stop() { isRunning = false; isStopped = true; onStop() }
+    func stop() { isStopped = true; onStop() }
 }
 
 @MainActor

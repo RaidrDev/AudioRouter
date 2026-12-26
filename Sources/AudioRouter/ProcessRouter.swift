@@ -44,7 +44,33 @@ final class ProcessRouter: AppRoute {
     private var aggregateID = AudioObjectID.unknown
     private var ioProcID: AudioDeviceIOProcID?
     private var renderer: AudioRenderer?
-    private(set) var isRunning = false
+    struct DeviceIO {
+        private(set) var isRunning = false
+        // A later stop may succeed during teardown, but this IOProc is no longer safe to start.
+        private var stopError: CoreAudioError?
+
+        mutating func start(_ startDevice: () -> OSStatus) throws {
+            if let stopError { throw stopError }
+            guard !isRunning else { return }
+            let status = startDevice()
+            guard status == noErr else { throw CoreAudioError.osStatus("AudioDeviceStart", status) }
+            isRunning = true
+        }
+
+        mutating func suspend(_ stopDevice: () -> OSStatus) {
+            guard isRunning else { return }
+            let status = stopDevice()
+            guard status == noErr else {
+                stopError = .osStatus("AudioDeviceStop", status)
+                routerLog.error("AudioDeviceStop failed (OSStatus \(status, privacy: .public))")
+                return
+            }
+            isRunning = false
+        }
+    }
+
+    private var io = DeviceIO()
+    var isRunning: Bool { ioProcID != nil && io.isRunning }
 
     var gain: Float {
         get { renderer?.gain.float ?? 0 }
@@ -225,15 +251,13 @@ final class ProcessRouter: AppRoute {
     }
 
     func start() throws {
-        guard !isRunning, let ioProcID else { return }
-        try check(AudioDeviceStart(aggregateID, ioProcID), "AudioDeviceStart")
-        isRunning = true
+        guard let ioProcID else { return }
+        try io.start { AudioDeviceStart(aggregateID, ioProcID) }
     }
 
     func suspend() {
-        guard isRunning, let ioProcID else { return }
-        AudioDeviceStop(aggregateID, ioProcID)
-        isRunning = false
+        guard let ioProcID else { return }
+        io.suspend { AudioDeviceStop(aggregateID, ioProcID) }
     }
 
     func stop() {

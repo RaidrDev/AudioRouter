@@ -664,6 +664,41 @@ final class RoutingTests: XCTestCase {
         XCTAssertEqual(routes.count, 1)
     }
 
+    func testFailedStopPreventsRestartEvenAfterCleanupRetries() throws {
+        var io = ProcessRouter.DeviceIO()
+        try io.start { noErr }
+        io.suspend { -50 }
+        XCTAssertTrue(io.isRunning, "the device hasn't confirmed it stopped")
+        io.suspend { noErr }
+        XCTAssertFalse(io.isRunning)
+        XCTAssertThrowsError(try io.start { XCTFail("must not restart this IOProc"); return noErr }) { error in
+            guard case CoreAudioError.osStatus("AudioDeviceStop", -50) = error else {
+                return XCTFail("unexpected error: \(error)")
+            }
+        }
+    }
+
+    func testFailedIdleStopReplacesRouteWithoutReleasingTheApp() {
+        save(AppPreference(deviceUID: "headphones"))
+        processes.add(100, pid: 1, app: "music", playing: true)
+        launch()
+        let old = live[0]
+        old.stopStatus = -50
+        old.onStop = { [unowned self] in XCTAssertEqual(live.count, 1) }
+
+        setPlaying(false)
+        scheduler.advance(by: RoutingManager.idleGrace + 1)
+        XCTAssertTrue(old.isStopped)
+        XCTAssertEqual(live.count, 1)
+        XCTAssertFalse(live[0].isRunning)
+
+        setPlaying(true)
+        XCTAssertEqual(routes.count, 2)
+        XCTAssertEqual(old.starts, 1)
+        XCTAssertTrue(live[0].isRunning)
+        XCTAssertEqual(live[0].device?.uid, "headphones")
+    }
+
     func testShortPausesDoNotAddUp() {
         save(AppPreference(deviceUID: "headphones"))
         processes.add(100, pid: 1, app: "music", playing: true)
@@ -841,6 +876,26 @@ final class RoutingTests: XCTestCase {
         launch()
         scheduler.advance(by: 20)
         XCTAssertEqual(routes.count, 1)
+    }
+
+    func testHeldRouteDoesNotDelayRepairOfTheNextTap() {
+        playOnHeadphones()
+        let held = live[0]
+        held.stopStatus = -50
+        silenceFailures = .max
+        changeDevices([.speakers])
+        XCTAssertTrue(held.isRunning, "the failed stop left the old route running")
+        held.cutCount = RoutingManager.brokenTapCuts
+        scheduler.advance(by: RoutingManager.tapCheckInterval)
+        XCTAssertTrue(live.first === held)
+
+        changeDevices([.speakers, .headphones])
+        XCTAssertTrue(held.isStopped)
+        let replacement = live[0]
+        replacement.cutCount = RoutingManager.brokenTapCuts
+        scheduler.advance(by: RoutingManager.tapCheckInterval)
+        XCTAssertTrue(replacement.isStopped, "cuts on the held route must not consume the first repair")
+        XCTAssertEqual(live.map(\.device), [.headphones])
     }
 
     func testTapThatGoesSilentAfterACutIsMadeAgain() {

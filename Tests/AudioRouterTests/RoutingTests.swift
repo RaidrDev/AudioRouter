@@ -878,6 +878,26 @@ final class RoutingTests: XCTestCase {
         XCTAssertEqual(routes.count, 1)
     }
 
+    func testHeldRouteDoesNotDelayRepairOfTheNextTap() {
+        playOnHeadphones()
+        let held = live[0]
+        held.stopStatus = -50
+        silenceFailures = .max
+        changeDevices([.speakers])
+        XCTAssertTrue(held.isRunning, "the failed stop left the old route running")
+        held.cutCount = RoutingManager.brokenTapCuts
+        scheduler.advance(by: RoutingManager.tapCheckInterval)
+        XCTAssertTrue(live.first === held)
+
+        changeDevices([.speakers, .headphones])
+        XCTAssertTrue(held.isStopped)
+        let replacement = live[0]
+        replacement.cutCount = RoutingManager.brokenTapCuts
+        scheduler.advance(by: RoutingManager.tapCheckInterval)
+        XCTAssertTrue(replacement.isStopped, "cuts on the held route must not consume the first repair")
+        XCTAssertEqual(live.map(\.device), [.headphones])
+    }
+
     func testTapThatGoesSilentAfterACutIsMadeAgain() {
         playOnHeadphones()
         for repairs in 1...10 {

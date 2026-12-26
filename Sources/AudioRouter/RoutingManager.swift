@@ -489,7 +489,7 @@ final class RoutingManager: ObservableObject {
     }
 
     private func isAudible(_ id: String, _ active: ActiveRoute) -> Bool {
-        active.route.isRunning && processes.contains { $0.id == id && $0.isRunningAudio }
+        !active.isStale && active.route.isRunning && processes.contains { $0.id == id && $0.isRunningAudio }
     }
 
     private func checkTaps() {

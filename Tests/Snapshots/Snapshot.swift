@@ -149,7 +149,7 @@ struct Scenario {
             let name = url.map { FileManager.default.displayName(atPath: $0.path).replacingOccurrences(of: ".app", with: "") } ?? app.bundleID
             processes.entries[AudioObjectID(100 + index)] = .init(
                 pid: pid_t(100 + index),
-                identity: ProcessIdentity(key: app.bundleID, name: name, bundleID: app.bundleID, bundleURL: url, kind: .app),
+                identity: ProcessIdentity(key: app.bundleID, name: name, bundleURL: url, kind: .app),
                 playing: app.playing)
         }
         devices.list = self.devices

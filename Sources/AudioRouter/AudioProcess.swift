@@ -15,7 +15,6 @@ struct AudioProcess: Identifiable, Hashable {
     let objectIDs: [AudioObjectID]
     let pids: [pid_t]
     let name: String
-    let bundleID: String?
     let bundleURL: URL?
     let isRunningAudio: Bool
     let kind: Kind
@@ -28,7 +27,6 @@ struct AudioProcess: Identifiable, Hashable {
 struct ProcessIdentity: Hashable {
     var key: String
     var name: String
-    var bundleID: String?
     var bundleURL: URL?
     var kind: AudioProcess.Kind
 }
@@ -117,7 +115,6 @@ final class AudioProcessStore: ObservableObject {
                 objectIDs: members.map(\.objectID).sorted(),
                 pids: members.map(\.known.pid).sorted(),
                 name: identity.name,
-                bundleID: identity.bundleID,
                 bundleURL: identity.bundleURL,
                 isRunningAudio: members.contains { source.isPlaying($0.objectID) },
                 kind: identity.kind,
@@ -187,7 +184,6 @@ final class CoreAudioProcessSource: AudioProcessSource {
             return ProcessIdentity(
                 key: bundle?.bundleIdentifier ?? appURL.path,
                 name: (bundle?.infoDictionary?["CFBundleName"] as? String) ?? appURL.deletingPathExtension().lastPathComponent,
-                bundleID: bundle?.bundleIdentifier,
                 bundleURL: appURL,
                 kind: .app
             )
@@ -204,14 +200,13 @@ final class CoreAudioProcessSource: AudioProcessSource {
         }) {
             return identity(of: owner, fallbackName: rawName, pid: pid)
         }
-        return ProcessIdentity(key: "pid:\(pid)", name: rawName, bundleID: rawBundleID, bundleURL: nil, kind: .system)
+        return ProcessIdentity(key: "pid:\(pid)", name: rawName, bundleURL: nil, kind: .system)
     }
 
     private func identity(of app: NSRunningApplication, fallbackName: String, pid: pid_t) -> ProcessIdentity {
         ProcessIdentity(
             key: app.bundleIdentifier ?? app.bundleURL?.path ?? "pid:\(pid)",
             name: app.localizedName ?? fallbackName,
-            bundleID: app.bundleIdentifier,
             bundleURL: app.bundleURL,
             kind: .app
         )

@@ -106,7 +106,7 @@ final class FakeProcessSource: AudioProcessSource {
     var identityLookups = 0
 
     func add(_ objectID: AudioObjectID, pid: pid_t, app: String, playing: Bool) {
-        entries[objectID] = Entry(pid: pid, identity: ProcessIdentity(key: app, name: app, bundleID: app, bundleURL: nil, kind: .app), playing: playing)
+        entries[objectID] = Entry(pid: pid, identity: ProcessIdentity(key: app, name: app, bundleURL: nil, kind: .app), playing: playing)
     }
 
     func objectIDs() -> [AudioObjectID]? { enumerations += 1; return entries.keys.sorted() }

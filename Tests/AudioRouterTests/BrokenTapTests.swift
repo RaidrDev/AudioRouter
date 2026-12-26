@@ -135,7 +135,7 @@ final class BrokenTapTests: XCTestCase {
     }
 
     private func setPlaying(_ playing: Bool, processes: [AudioObjectID] = [100]) {
-        routing.update(processes: [AudioProcess(id: "music", objectIDs: processes, pids: [1], name: "music", bundleID: "music", bundleURL: nil, isRunningAudio: playing, kind: .app)])
+        routing.update(processes: [AudioProcess(id: "music", objectIDs: processes, pids: [1], name: "music", bundleURL: nil, isRunningAudio: playing, kind: .app)])
     }
 
     private struct Heard {

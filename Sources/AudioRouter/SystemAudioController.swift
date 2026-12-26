@@ -85,28 +85,36 @@ final class SystemAudioController: ObservableObject {
     func setPanelVisible(_ visible: Bool) {
         guard visible != isPanelVisible else { return }
         isPanelVisible = visible
+        guard visible else {
+            volumeListeners.removeAll()
+            return
+        }
+        _ = updateOutputs()
         updateVolumeListeners()
-        guard visible else { return }
-        refreshDevices()
         refreshVolumes()
         if let value = alert.read(), value != alertVolume { alertVolume = value }
     }
 
     func refreshDevices() {
+        guard updateOutputs(), isPanelVisible else { return }
+        updateVolumeListeners()
+        refreshVolumes()
+    }
+
+    /// Returns whether the device list changed, including the formats.
+    private func updateOutputs() -> Bool {
         let current = Outputs(devices: source.devices(), defaultUID: source.defaultDeviceUID())
-        guard current != outputs else { return }
+        guard current != outputs else { return false }
         let devicesChanged = current.devices != devices
         outputs = current
-        guard devicesChanged else { return }
+        guard devicesChanged else { return false }
         formatListeners = listeners(formatListeners) { [weak self] device in
             self?.source.observeFormat(of: device) { self?.refreshDevicesSoon.trigger() }
         }
-        updateVolumeListeners()
-        if isPanelVisible { refreshVolumes() }
+        return true
     }
 
     private func updateVolumeListeners() {
-        guard isPanelVisible else { return volumeListeners = [:] }
         volumeListeners = listeners(volumeListeners) { [weak self] device in
             self?.source.observeVolume(of: device) { self?.refreshVolumesSoon.trigger() }
         }
@@ -119,6 +127,7 @@ final class SystemAudioController: ObservableObject {
     }
 
     private func refreshVolumes() {
+        guard isPanelVisible else { return }
         var volumes: [String: Float] = [:]
         var mutes: [String: Bool] = [:]
         for device in devices {

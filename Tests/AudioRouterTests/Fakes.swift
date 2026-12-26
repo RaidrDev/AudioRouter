@@ -127,13 +127,21 @@ final class FakeDeviceSource: OutputDeviceSource {
     var mutes: [String: Bool] = [:]
     var enumerations = 0
     let deviceChanges = ObserverList(), formatChanges = ObserverList(), volumeChanges = ObserverList()
+    private(set) var volumeReads = 0
+    private(set) var muteReads = 0
 
     func devices() -> [OutputDevice] { enumerations += 1; return list }
     func defaultDeviceUID() -> String? { defaultUID }
     func setDefault(_ device: OutputDevice) { defaultUID = device.uid }
-    func volume(of device: OutputDevice) -> Float? { volumes[device.uid] }
+    func volume(of device: OutputDevice) -> Float? {
+        volumeReads += 1
+        return volumes[device.uid]
+    }
     func setVolume(_ value: Float, of device: OutputDevice) { volumes[device.uid] = value }
-    func isMuted(_ device: OutputDevice) -> Bool? { mutes[device.uid] }
+    func isMuted(_ device: OutputDevice) -> Bool? {
+        muteReads += 1
+        return mutes[device.uid]
+    }
     func setMuted(_ muted: Bool, of device: OutputDevice) { mutes[device.uid] = muted }
     func observeDevices(_ handler: @escaping @MainActor () -> Void) -> AnyObject? { deviceChanges.add(handler) }
     func observeFormat(of device: OutputDevice, _ handler: @escaping @MainActor () -> Void) -> AnyObject? { formatChanges.add(handler) }

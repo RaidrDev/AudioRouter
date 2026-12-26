@@ -574,6 +574,42 @@ final class RoutingTests: XCTestCase {
         XCTAssertEqual(services.systemAudio.deviceVolumes["speakers"], 0.7)
     }
 
+    func testOpeningPanelWithChangedOutputsReadsControlsOncePerDevice() {
+        launch()
+        devices.list = [.speakers, .monitor]
+        devices.volumes["monitor"] = 0.6
+        devices.mutes["monitor"] = true
+
+        services.panelVisibilityChanged(true)
+
+        XCTAssertEqual(devices.volumeReads, 2)
+        XCTAssertEqual(devices.muteReads, 2)
+        XCTAssertEqual(devices.volumeChanges.liveCount, 2)
+        XCTAssertEqual(services.systemAudio.deviceVolumes, ["speakers": 0.5, "monitor": 0.6])
+        XCTAssertEqual(services.systemAudio.deviceMutes, ["speakers": false, "monitor": true])
+
+        changeDevices([.speakers, .monitor, .headphones])
+        XCTAssertEqual(devices.volumeReads, 5)
+        XCTAssertEqual(devices.muteReads, 5)
+        XCTAssertEqual(devices.volumeChanges.liveCount, 3)
+    }
+
+    func testClosingPanelSkipsQueuedControlReads() {
+        launch()
+        services.panelVisibilityChanged(true)
+        devices.volumes["speakers"] = 0.7
+        devices.volumeChanges.fire()
+        services.panelVisibilityChanged(false)
+
+        scheduler.advance(by: 0.1)
+
+        XCTAssertEqual(devices.volumeReads, 2)
+        XCTAssertEqual(devices.muteReads, 2)
+        XCTAssertEqual(devices.volumeChanges.liveCount, 0)
+        services.panelVisibilityChanged(true)
+        XCTAssertEqual(services.systemAudio.deviceVolumes["speakers"], 0.7)
+    }
+
     // MARK: Permission
 
     func testWithoutPermissionTheAppIsLeftAlone() {

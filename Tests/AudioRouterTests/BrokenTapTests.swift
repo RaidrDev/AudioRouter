@@ -30,11 +30,12 @@ private final class SimulatedAudio {
     /// How long a device takes to ask for audio once it's started.
     var startDelay = 0.0
     var creationFails = false
+    var failingDevice: String?
 
     nonisolated static func tone(_ time: Double) -> Float { Float(sin(time * 2 * .pi * 440)) * 0.3 }
 
     func makeRoute(_ process: AudioProcess, _ device: OutputDevice?, _ gain: Float, _ startsAtOnce: Bool) throws -> SimulatedRoute {
-        if creationFails { throw CoreAudioError.osStatus("test", -50) }
+        if creationFails || (failingDevice != nil && device?.uid == failingDevice) { throw CoreAudioError.osStatus("test", -50) }
         let route = SimulatedRoute(self, device, gain, startsAtOnce: startsAtOnce && startingAtOnceWorks)
         if bornBroken > 0 { (bornBroken, route.tap) = (bornBroken - 1, .silent) }
         routes.append(route)
@@ -150,6 +151,8 @@ final class BrokenTapTests: XCTestCase {
     private struct Heard {
         /// How long macOS had the app to itself: on the default output, at full volume.
         var released = 0.0
+        /// Time released or playing through an explicit route to the default speakers.
+        var leaked = 0.0
         /// How long there was sound on the chosen device, and when it first came.
         var sound = 0.0
         var firstSound: Double?
@@ -170,6 +173,9 @@ final class BrokenTapTests: XCTestCase {
             audio.step()
             let output = audio.live.map(\.output).max() ?? 0
             if audio.live.isEmpty { heard.released += SimulatedAudio.step }
+            if audio.live.isEmpty || audio.live.contains(where: { $0.device?.uid == "speakers" && $0.output > 0.001 }) {
+                heard.leaked += SimulatedAudio.step
+            }
             if output > 0.001 {
                 heard.sound += SimulatedAudio.step
                 heard.firstSound = heard.firstSound ?? audio.time - start
@@ -372,6 +378,55 @@ final class BrokenTapTests: XCTestCase {
                 routing.shutDown()
             }
         }
+    }
+
+    func testHelperJoiningOnResumeDoesNotHideAMuteTap() {
+        for duration in [5, longPause] {
+            launch()
+            pause(for: duration)
+            audio.bornBroken = 1
+            audio.sound = SimulatedAudio.tone
+            setPlaying(true, processes: [100, 101])
+            let heard = run(4)
+            XCTAssertEqual(audio.routes.count, 3)
+            XCTAssertEqual(heard.leaked, 0)
+            XCTAssertLessThan(heard.firstSound ?? .infinity, 3.1)
+            routing.shutDown()
+        }
+    }
+
+    func testFailedResumeRepairHoldsTheOldRouteUntilRetriesRunOut() {
+        for volume: Float in [1, 0.5] {
+            launch(AppPreference(deviceUID: "headphones", volume: volume))
+            pause(for: longPause)
+            let old = audio.live[0]
+            audio.resumesBroken = 1
+            audio.failingDevice = "headphones"
+            resume()
+            XCTAssertEqual(run(52).leaked, 0)
+            XCTAssertFalse(old.isStopped)
+            XCTAssertFalse(old.isRunning)
+            run(6)
+            XCTAssertTrue(old.isStopped)
+            XCTAssertGreaterThan(run(1).leaked, 0.98)
+            if volume < 1 { XCTAssertEqual(run(1).peak, 0.3 * volume, accuracy: 0.01) }
+            routing.shutDown()
+        }
+    }
+
+    func testUnheardRepairWaitsForFirstCallbackAfterLongPause() {
+        launch()
+        pause(for: longPause)
+        resume(playing: { _ in 0 })
+        run(4)
+        XCTAssertEqual(audio.routes.count, 2)
+        setPlaying(false)
+        run(65)
+        audio.startDelay = 2.5
+        resume()
+        let heard = run(4)
+        XCTAssertEqual(audio.routes.count, 2)
+        XCTAssertEqual(heard.firstSound ?? .infinity, 2.5, accuracy: 0.1)
     }
 
     /// Each time is new trouble, with nothing held against it.

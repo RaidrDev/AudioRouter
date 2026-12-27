@@ -523,7 +523,8 @@ final class RoutingManager: ObservableObject {
                 if route.soundCount != resume.sounds {
                     routes[id]?.resume = nil
                 } else if route.callbackCount == resume.callbacks {
-                    routes[id]?.resume?.since = now // If it never starts, that's for the response check.
+                    routes[id]?.resume?.since = now
+                    continue // Until the first callback, only the response check can judge the device.
                 } else {
                     isMuteSinceResume = now - resume.since >= Self.resumeSilence
                 }
@@ -635,6 +636,9 @@ final class RoutingManager: ObservableObject {
     }
 
     private func substituteRoute(id: String, for target: Target) {
+        // A quieter app would otherwise play through an explicit route to the default output.
+        if let active = routes[id], active.isRepair, active.resume != nil,
+           active.signature.device == target.signature.device, failures[id]?.retryAt != nil { return hold(id) }
         for substitute in substitutes(id: id, for: target) where failures[id]?.uselessSubstitutes.contains(substitute.signature) != true {
             // Always the last one: letting go of the app is not an option after it.
             guard substitute.signature.device != nil else { return silence(id: id, substitute) }
@@ -684,7 +688,13 @@ final class RoutingManager: ObservableObject {
     private func maintainRoute(id: String, _ target: Target) throws {
         let now = scheduler.now
         var replace = routes[id].map { $0.signature != target.signature || $0.isStale } ?? true
-        if let active = routes[id] {
+        if var active = routes[id] {
+            // A helper can join on resume. Record the old tap's sound before replacing it.
+            if target.process.isRunningAudio, !active.isStale, active.signature.device == target.signature.device,
+               active.quietSince != nil || !active.route.isRunning {
+                noteResume(id, &active)
+                routes[id] = active
+            }
             let idle = !target.process.isRunningAudio && active.quietSince.map { now - $0 >= Self.idleGrace } == true
             if replace || idle {
                 active.route.suspend()
@@ -721,7 +731,6 @@ final class RoutingManager: ObservableObject {
         if let check = active.responseCheck, active.route.callbackCount != check.callbacks { deviceResponded(id, &active) }
 
         if target.process.isRunningAudio {
-            if !replace, active.quietSince != nil || !active.route.isRunning { noteResume(id, &active) }
             active.quietSince = nil
             if !active.route.isRunning {
                 let callbacks = active.route.callbackCount

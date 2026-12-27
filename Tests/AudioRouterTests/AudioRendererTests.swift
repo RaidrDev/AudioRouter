@@ -208,6 +208,17 @@ final class AudioRendererTests: XCTestCase {
         XCTAssertTrue(cuts { $0 % 100 < 4 ? 0 : song($0) } == (0, false), "touching zero")
     }
 
+    /// Tells an app that has been heard since the last look, however briefly, from one that hasn't.
+    func testOnlyBuffersWithSoundAreCounted() {
+        let renderer = makeRenderer(gain: 0)
+        func play(_ sample: Float) -> UInt32 {
+            _ = run(renderer, inputStreams: [2], streams: [2], left: { _ in 0 }, right: { _ in sample }, microphone: nil, buffers: 3)
+            return renderer.soundCount
+        }
+        XCTAssertEqual([0, 0.3, 0, 1e-9, 0.3].map(play), [0, 3, 3, 3, 6])
+        XCTAssertEqual(renderer.callbacks.count, 15)
+    }
+
     func testVolumeChangesRampInsteadOfJumping() {
         let renderer = makeRenderer(gain: 1)
         _ = run(renderer, inputStreams: [2], streams: [2], left: { _ in 1 }, right: { _ in 1 }, microphone: nil, buffers: 4)

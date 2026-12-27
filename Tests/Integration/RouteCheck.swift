@@ -368,7 +368,7 @@ struct RouteCheck {
         var callbackCount: UInt32 { 0 }
         var cutCount: UInt32 { 0 }
         var isSilent: Bool { false }
-        var hasSounded: Bool { false }
+        var soundCount: UInt32 { 0 }
         func start() { isRunning = true }
         func suspend() { isRunning = false }
         func stop() { isRunning = false; route.stop() }

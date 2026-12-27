@@ -69,9 +69,15 @@ final class RoutingManager: ObservableObject {
     /// In case the cut went unnoticed. Many apps keep playing silence during a pause, and making
     /// the tap again once doesn't hurt them.
     static let suspiciousSilence: TimeInterval = 10
+    /// On macOS 26 a tap can also come back mute from a pause: 3 times out of 200 in a test. Starting
+    /// its device again didn't help, making the whole route again always did. An app that has just
+    /// resumed should be heard soon, but it may need a moment to load.
+    static let resumeSilence: TimeInterval = 2
     /// Some apps really sound like that: a metronome, or anything chopped. Repairs that don't
     /// bring the sound back are spaced out. If it's chopped they end, and if nothing is heard the
     /// last delay repeats: the new tap may have lost its place too, if the app was still frozen.
+    /// After a pause they end as well, since the app may have nothing to play. Each time it resumes
+    /// gives it one more.
     static let repairDelays: [TimeInterval] = [0, 5, 30]
     /// Trouble this long after the last one is new.
     static let repairMemory: TimeInterval = 60
@@ -123,6 +129,9 @@ final class RoutingManager: ObservableObject {
         /// The cuts there had been when the app last sounded right.
         var knownCuts: UInt32 = 0
         var lastSound: TimeInterval?
+        /// The app is playing again after a pause and nothing has been heard since, not even
+        /// through the routes made to fix it.
+        var resume: Resume?
         /// Made because the tap of the one before lost its place, and nothing has come through it
         /// yet.
         var isRepair = false
@@ -130,6 +139,14 @@ final class RoutingManager: ObservableObject {
         var isMute = false
 
         var isWaitingForDevice: Bool { responseCheck != nil && !hasResponded }
+    }
+
+    /// What the route had counted when the app resumed.
+    private struct Resume {
+        /// Moves on until the device asks for audio: some take seconds to start.
+        var since: TimeInterval
+        var callbacks: UInt32 = 0
+        var sounds: UInt32 = 0
     }
 
     private struct Failure {
@@ -279,6 +296,7 @@ final class RoutingManager: ObservableObject {
         for id in Array(routes.keys) {
             routes[id]?.isStale = true
             routes[id]?.isRepair = false // The devices may not be working any more.
+            routes[id]?.resume = nil
         }
         failures = [:]
         silenceFailures = [:]
@@ -500,6 +518,17 @@ final class RoutingManager: ObservableObject {
             let isSounding = route.level > AudioRenderer.inaudible
             if isSounding { routes[id]?.lastSound = now }
 
+            var isMuteSinceResume = false
+            if let resume = active.resume {
+                if route.soundCount != resume.sounds {
+                    routes[id]?.resume = nil
+                } else if route.callbackCount == resume.callbacks {
+                    routes[id]?.resume?.since = now // If it never starts, that's for the response check.
+                } else {
+                    isMuteSinceResume = now - resume.since >= Self.resumeSilence
+                }
+            }
+
             // The app may still be frozen, or the new tap may have lost its place as well.
             let isUnheard = active.isRepair && !route.hasSounded
             if active.isRepair, !isUnheard {
@@ -507,7 +536,7 @@ final class RoutingManager: ObservableObject {
                 if route.cutCount == 0 { repairs[id]?.count = 0 } // It was worth it.
             }
             let isSilent = isUnheard || route.isSilent
-            let isLongSilence = isUnheard || active.lastSound.map { now - $0 >= Self.suspiciousSilence } ?? false
+            let isLongSilence = isUnheard || isMuteSinceResume || active.lastSound.map { now - $0 >= Self.suspiciousSilence } ?? false
             var isMute = false
             defer {
                 if isMute != active.isMute {
@@ -524,9 +553,10 @@ final class RoutingManager: ObservableObject {
             var history = repairs[id] ?? Repairs(lastTrouble: now)
             if now - history.lastTrouble > Self.repairMemory { history.count = 0 }
             history.lastTrouble = now
-            let isWorthIt = isSilent || history.count < Self.repairDelays.count
+            let canGoOn = isSilent && routes[id]?.resume == nil
+            let isWorthIt = canGoOn || history.count < Self.repairDelays.count
             let isDue = now >= history.lastRepair + Self.repairDelays[min(history.count, Self.repairDelays.count - 1)]
-            isMute = isSilent && (isUnheard || !isDue)
+            isMute = isSilent && (isUnheard || !isDue || !isWorthIt)
             if isWorthIt, isDue {
                 history.count += 1
                 history.lastRepair = now
@@ -678,6 +708,7 @@ final class RoutingManager: ObservableObject {
             if let old, old.signature.device == target.signature.device {
                 active.isRepair = old.isRepair
                 active.isMute = old.isMute
+                active.resume = old.resume.map { _ in Resume(since: now) }
             }
             routes[id] = active
             old?.route.stop()
@@ -690,6 +721,7 @@ final class RoutingManager: ObservableObject {
         if let check = active.responseCheck, active.route.callbackCount != check.callbacks { deviceResponded(id, &active) }
 
         if target.process.isRunningAudio {
+            if !replace, active.quietSince != nil || !active.route.isRunning { noteResume(id, &active) }
             active.quietSince = nil
             if !active.route.isRunning {
                 let callbacks = active.route.callbackCount
@@ -708,6 +740,13 @@ final class RoutingManager: ObservableObject {
             active.lastSound = nil
             active.quietSince = active.quietSince ?? now
         }
+    }
+
+    /// Only an app that was heard before is expected to be heard again.
+    private func noteResume(_ id: String, _ active: inout ActiveRoute) {
+        guard active.route.hasSounded || active.resume != nil else { return }
+        active.resume = Resume(since: scheduler.now, callbacks: active.route.callbackCount, sounds: active.route.soundCount)
+        if let count = repairs[id]?.count { repairs[id]?.count = min(count, Self.repairDelays.count - 1) }
     }
 
     private func deviceResponded(_ id: String, _ active: inout ActiveRoute) {

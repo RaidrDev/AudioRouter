@@ -49,7 +49,12 @@ final class FakeRoute: AppRoute {
     var responds = true
     var cutCount: UInt32 = 0
     var isSilent = false
-    var hasSounded: Bool { level > 0 || cutCount > 0 }
+    private var sounds: UInt32 = 0
+    /// While it's heard, there has always been more sound since the last look.
+    var soundCount: UInt32 {
+        if isRunning, level > 0 { sounds += 1 }
+        return max(sounds, cutCount > 0 ? 1 : 0)
+    }
     var startError: (any Error)?
 
     init(process: AudioProcess, device: OutputDevice?, source: OutputDevice? = nil, gain: Float) {

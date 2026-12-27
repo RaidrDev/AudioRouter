@@ -25,6 +25,10 @@ private final class SimulatedAudio {
     /// Taps that will be broken from birth, or from the moment the app thaws.
     var bornBroken = 0
     var thawingBreaksTaps = false
+    /// How many of the next times that a device starts again its tap will be broken.
+    var resumesBroken = 0
+    /// How long a device takes to ask for audio once it's started.
+    var startDelay = 0.0
     var creationFails = false
 
     nonisolated static func tone(_ time: Double) -> Float { Float(sin(time * 2 * .pi * 440)) * 0.3 }
@@ -77,14 +81,19 @@ private final class SimulatedRoute: AppRoute {
     var callbackCount: UInt32 { renderer.callbacks.count }
     var cutCount: UInt32 { renderer.cuts.count }
     var isSilent: Bool { renderer.isSilent }
-    var hasSounded: Bool { renderer.hasSounded }
-    func start() { (isRunning, hasStarted) = (true, false) }
+    var soundCount: UInt32 { renderer.soundCount }
+    private var starts = 0
+    private var startedAt = 0.0
+    func start() {
+        if starts > 0, audio.resumesBroken > 0 { (audio.resumesBroken, tap) = (audio.resumesBroken - 1, .silent) }
+        (isRunning, hasStarted, startedAt, starts) = (true, false, audio.time, starts + 1)
+    }
     func suspend() { (isRunning, output) = (false, 0) }
     func stop() { suspend(); isStopped = true }
 
     func render() {
         output = 0
-        guard isRunning, let device, !audio.brokenDevices.contains(device.uid) else { return }
+        guard isRunning, let device, !audio.brokenDevices.contains(device.uid), audio.time >= startedAt + audio.startDelay else { return }
         var input = [Float](repeating: 0, count: 2 * SimulatedAudio.frames), result = input
         for frame in 0..<SimulatedAudio.frames {
             let time = audio.time + Double(frame) / SimulatedAudio.rate
@@ -319,6 +328,181 @@ final class BrokenTapTests: XCTestCase {
         XCTAssertEqual(heard.state, active)
     }
 
+    // MARK: Pauses
+
+    /// Many players fade out, so there's no cut to notice. Past the grace the device stops.
+    private func pause(for duration: Double) {
+        let start = audio.time
+        audio.sound = { SimulatedAudio.tone($0) * Float(max(0, 1 - ($0 - start) / 0.2)) }
+        run(0.3)
+        setPlaying(false)
+        audio.sound = { _ in 0 }
+        run(duration)
+    }
+
+    private func resume(playing sound: @escaping (Double) -> Float = SimulatedAudio.tone) {
+        audio.sound = sound
+        setPlaying(true)
+    }
+
+    private let longPause = RoutingManager.idleGrace + 5
+
+    func testRouteThatResumesMuteIsMadeAgain() {
+        for volume: Float in [1, 0.5] {
+            for duration in [5, longPause] {
+                let name = "\(duration) s at \(volume)"
+                launch(AppPreference(deviceUID: "headphones", volume: volume))
+                let old = audio.live[0]
+                pause(for: duration)
+                XCTAssertEqual(old.isRunning, duration < RoutingManager.idleGrace, name)
+                if old.isRunning { old.tap = .silent } else { audio.resumesBroken = 1 }
+                resume()
+                let heard = run(4)
+                XCTAssertTrue(old.isStopped, name)
+                XCTAssertEqual(audio.routes.count, 2, name)
+                XCTAssertEqual(audio.live.map { $0.device?.uid }, ["headphones"], name)
+                XCTAssertEqual(heard.firstSound ?? .infinity, RoutingManager.resumeSilence, accuracy: 0.2, name)
+                XCTAssertEqual(heard.released + heard.failed, 0, name)
+                XCTAssertEqual(heard.mostRoutes, 1, name)
+                XCTAssertEqual(heard.peak, 0.3 * volume, accuracy: 0.01, name)
+                XCTAssertEqual(heard.state, active, name)
+                let after = run(60)
+                XCTAssertEqual(after.sound, 60, accuracy: 0.03, name)
+                XCTAssertEqual(audio.routes.count, 2, name)
+                routing.shutDown()
+            }
+        }
+    }
+
+    /// Each time is new trouble, with nothing held against it.
+    func testEveryMuteResumeIsRepairedAsQuickly() {
+        launch()
+        for times in 1...2 {
+            pause(for: longPause)
+            audio.resumesBroken = 1
+            resume()
+            XCTAssertLessThan(run(4).firstSound ?? .infinity, 2.2)
+            XCTAssertEqual(audio.routes.count, 1 + times)
+        }
+    }
+
+    func testRouteThatResumesWellIsLeftAlone() {
+        launch()
+        for duration in [1, 5, longPause, 1, longPause] {
+            pause(for: duration)
+            resume()
+            let heard = run(20)
+            XCTAssertEqual(heard.sound, 20, accuracy: 0.03)
+            XCTAssertEqual(heard.state, active)
+        }
+        // It needs a moment to load.
+        pause(for: longPause)
+        var start = audio.time
+        resume { [start] in $0 < start + 1.5 ? 0 : SimulatedAudio.tone($0) }
+        XCTAssertEqual(run(5).sound, 3.5, accuracy: 0.03)
+        // An alert, over before anyone looks, from an app that doesn't stop playing right away.
+        pause(for: longPause)
+        start = audio.time
+        resume { [start] in SimulatedAudio.tone($0) * Float(max(0, 1 - ($0 - start) / 0.5)) }
+        XCTAssertEqual(run(9).state, active)
+        XCTAssertEqual(audio.routes.count, 1)
+    }
+
+    /// Bluetooth can take seconds. Until the device asks for audio there's nothing to hear.
+    func testDeviceThatIsSlowToResumeIsWaitedFor() {
+        launch()
+        pause(for: longPause)
+        audio.startDelay = 2.5
+        let start = audio.time
+        resume { $0 < start + 3.5 ? 0 : SimulatedAudio.tone($0) }
+        let heard = run(6)
+        XCTAssertEqual(audio.routes.count, 1)
+        XCTAssertEqual(heard.sound, 2.5, accuracy: 0.03)
+        XCTAssertEqual(heard.released + heard.failed, 0)
+    }
+
+    /// Nothing says that the app has anything to play, so making routes has to end.
+    func testMuteResumesThatCannotBeRepairedAreGivenUp() {
+        launch()
+        pause(for: longPause)
+        audio.resumesBroken = 1
+        audio.bornBroken = .max
+        let resumed = audio.time
+        resume()
+        var heard = run(200)
+        XCTAssertEqual(audio.routes.dropFirst().map { ($0.created - resumed).rounded() }, [2, 7, 37])
+        XCTAssertEqual(heard.released + heard.failed, 0)
+        XCTAssertEqual(heard.state, .waitingForSound)
+
+        // Pausing and resuming is what anyone would try. It gets one more attempt.
+        pause(for: 5)
+        resume()
+        run(100)
+        XCTAssertEqual(audio.routes.count, 5)
+
+        // Choosing the device again starts over, and it still ends.
+        routing.setDevice(.headphones, for: "music")
+        run(200)
+        XCTAssertEqual(audio.routes.count, 5 + RoutingManager.repairDelays.count)
+
+        // If the sound comes back by itself, it's noticed.
+        audio.live[0].tap = .good
+        run(1.1)
+        heard = run(1)
+        XCTAssertEqual(heard.state, active)
+        XCTAssertGreaterThan(heard.sound, 0.98)
+        XCTAssertEqual(audio.routes.count, 5 + RoutingManager.repairDelays.count)
+    }
+
+    /// Someone looking for the sound, or an app that comes and goes without playing anything.
+    func testResumingAgainAndAgainDoesNotMakeRoutesFaster() {
+        let duration = 300.0, delay = RoutingManager.repairDelays.last!
+        for (playing, paused) in [(1.5, 0.5), (3, 1), (5, 40)] {
+            launch()
+            pause(for: longPause)
+            let start = audio.time
+            while audio.time < start + duration {
+                setPlaying(true)
+                run(playing)
+                setPlaying(false)
+                XCTAssertEqual(run(paused).released, 0)
+            }
+            let times = audio.routes.dropFirst().map(\.created)
+            XCTAssertEqual(times.isEmpty, playing < RoutingManager.resumeSilence, "\(playing) s, \(paused) s")
+            XCTAssertLessThanOrEqual(times.count, 3 + Int(duration / delay), "\(playing) s, \(paused) s")
+            for (time, next) in zip(times.dropFirst(2), times.dropFirst(3)) {
+                XCTAssertGreaterThanOrEqual(next - time, delay - 0.1, "\(playing) s, \(paused) s")
+            }
+            routing.shutDown()
+        }
+    }
+
+    /// What was wrong before the pause still has to be fixed, however long it takes.
+    func testPausingDoesNotGiveUpOnATapThatBrokeWhilePlaying() {
+        launch()
+        audio.live[0].tap = .silent
+        audio.bornBroken = .max
+        run(50)
+        setPlaying(false)
+        run(5)
+        setPlaying(true)
+        run(100)
+        audio.bornBroken = 0
+        XCTAssertEqual(run(33).released, 0)
+        XCTAssertGreaterThan(run(1).sound, 0.98)
+    }
+
+    /// A device that doesn't answer isn't a mute tap, and there's somewhere else to play.
+    func testDeviceThatDoesNotAnswerOnResumingIsReportedAsBefore() {
+        launch(AppPreference(deviceUID: "headphones", volume: 0.5))
+        pause(for: longPause)
+        audio.brokenDevices = ["headphones"]
+        resume()
+        XCTAssertEqual(run(RoutingManager.responseTimeout + 0.2).released, 0)
+        XCTAssertTrue(hasFailed)
+        XCTAssertEqual(audio.live.map { $0.device?.uid }, ["speakers"])
+    }
+
     // MARK: When it can't be made again
 
     func testRepairThatFailsForAMomentKeepsTheAppRouted() {
@@ -525,6 +709,9 @@ final class BrokenTapTests: XCTestCase {
             XCTAssertEqual(run(duration + 5).released, 0)
             XCTAssertGreaterThan(run(1).sound, 0.98)
         }
+        pause(for: longPause)
+        setPlaying(true)
+        run(20)
         XCTAssertEqual(audio.routes.count, 1)
     }
 }

@@ -110,8 +110,8 @@ final class AudioRenderer: @unchecked Sendable {
     private let silence = AtomicCell(Float(0))
     var isSilent: Bool { silence.float >= silenceLimit }
     private let sounded = AtomicCell(UInt32(0))
-    /// Whether anything audible has ever come from the app.
-    var hasSounded: Bool { sounded.count > 0 }
+    /// Buffers with something audible from the app so far.
+    var soundCount: UInt32 { sounded.count }
 
     private let layout: TapLayout
     private let mix: [ChannelMix]
@@ -276,7 +276,7 @@ final class AudioRenderer: @unchecked Sendable {
         }
 
         level.float = peak
-        if peak > Self.inaudible, !hasSounded { sounded.increment() }
+        if peak > Self.inaudible { sounded.increment() }
         silence.float = Float(zeros)
     }
 

@@ -638,7 +638,7 @@ final class RoutingManager: ObservableObject {
     private func substituteRoute(id: String, for target: Target) {
         // A quieter app would otherwise play through an explicit route to the default output.
         if let active = routes[id], active.isRepair, active.resume != nil,
-           active.signature.device == target.signature.device, failures[id]?.retryAt != nil { return hold(id) }
+           active.signature.device?.uid == target.signature.device?.uid, failures[id]?.retryAt != nil { return hold(id) }
         for substitute in substitutes(id: id, for: target) where failures[id]?.uselessSubstitutes.contains(substitute.signature) != true {
             // Always the last one: letting go of the app is not an option after it.
             guard substitute.signature.device != nil else { return silence(id: id, substitute) }
@@ -690,7 +690,7 @@ final class RoutingManager: ObservableObject {
         var replace = routes[id].map { $0.signature != target.signature || $0.isStale } ?? true
         if var active = routes[id] {
             // A helper can join on resume. Record the old tap's sound before replacing it.
-            if target.process.isRunningAudio, !active.isStale, active.signature.device == target.signature.device,
+            if target.process.isRunningAudio, !active.isStale, active.signature.device?.uid == target.signature.device?.uid,
                active.quietSince != nil || !active.route.isRunning {
                 noteResume(id, &active)
                 routes[id] = active
@@ -715,7 +715,7 @@ final class RoutingManager: ObservableObject {
             // look the same. Started at once, it has to answer in time whatever the app does.
             let new = try makeRoute(target.process, target.signature.device, target.signature.source, target.gain, repairs[id] != nil)
             var active = ActiveRoute(route: new, signature: target.signature)
-            if let old, old.signature.device == target.signature.device {
+            if let old, old.signature.device?.uid == target.signature.device?.uid {
                 active.isRepair = old.isRepair
                 active.isMute = old.isMute
                 active.resume = old.resume.map { _ in Resume(since: now) }

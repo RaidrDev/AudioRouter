@@ -395,6 +395,44 @@ final class BrokenTapTests: XCTestCase {
         }
     }
 
+    func testFormatChangeDuringResumeKeepsTrackingAndHoldsFailedRepairs() {
+        var headphones = OutputDevice.headphones
+        headphones.format.sampleRate = 44_100
+        for volume: Float in [1, 0.5] {
+            launch(AppPreference(deviceUID: "headphones", volume: volume))
+            pause(for: longPause)
+            resume()
+            audio.bornBroken = 1
+            routing.update(devices: [.speakers, headphones, .monitor], defaultDeviceUID: "speakers")
+            XCTAssertEqual(audio.routes.count, 2)
+            let heard = run(4)
+            XCTAssertEqual(audio.routes.count, 3)
+            XCTAssertEqual(heard.leaked, 0)
+            XCTAssertGreaterThan(heard.sound, 0.9)
+            routing.shutDown()
+
+            // This time the format changes while the failed repair is waiting to retry.
+            launch(AppPreference(deviceUID: "headphones", volume: volume))
+            pause(for: longPause)
+            let old = audio.live[0]
+            audio.resumesBroken = 1
+            audio.failingDevice = "headphones"
+            resume()
+            XCTAssertEqual(run(4).leaked, 0)
+            XCTAssertTrue(hasFailed)
+            routing.update(devices: [.speakers, headphones, .monitor], defaultDeviceUID: "speakers")
+            XCTAssertEqual(run(4).leaked, 0)
+            XCTAssertFalse(old.isStopped)
+            XCTAssertFalse(old.isRunning)
+            audio.failingDevice = nil
+            let recovered = run(6)
+            XCTAssertEqual(recovered.leaked, 0)
+            XCTAssertGreaterThan(recovered.sound, 0.9)
+            XCTAssertEqual(audio.live.first?.device, headphones)
+            routing.shutDown()
+        }
+    }
+
     func testFailedResumeRepairHoldsTheOldRouteUntilRetriesRunOut() {
         for volume: Float in [1, 0.5] {
             launch(AppPreference(deviceUID: "headphones", volume: volume))

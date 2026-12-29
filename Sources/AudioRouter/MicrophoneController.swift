@@ -1,3 +1,4 @@
+import CoreAudio
 import Foundation
 import OSLog
 
@@ -29,10 +30,16 @@ final class MicrophoneController: ObservableObject {
     private let register: Register
     private var hotKey: AnyObject?
     private var deviceListener: AnyObject?
-    private var muteListener: AnyObject?
+    private var muteListeners: [AudioObjectID: AnyObject] = [:]
+    private var mutedHere = Set<String>()
+    private var verifications: [String: ScheduledAction] = [:]
+    private var dismissWarning: ScheduledAction?
+    private var onSettled: (() -> Void)?
     private var started = false
     private var attempts: [TimeInterval] = []
     private var retry: ScheduledAction?
+    private var backoff = 0
+    private var lockedSince: TimeInterval?
     private lazy var refreshSoon = Coalescer(scheduler: scheduler, delay: 0.1) { [weak self] in self?.refresh() }
 
     init(source: any InputDeviceSource = CoreAudioInputSource(),
@@ -62,7 +69,7 @@ final class MicrophoneController: ObservableObject {
         }
         preference.enabled = device != nil
         store.saveMicrophone(preference)
-        attempts.removeAll()
+        resetAttempts()
         refresh()
     }
 
@@ -81,23 +88,54 @@ final class MicrophoneController: ObservableObject {
         shortcutUnavailable = shortcut != .off && hotKey == nil
     }
 
-    func refresh() {
-        retry = nil
+    /// Opening the panel must never resume or reschedule a paused lock.
+    func readInputs() {
         let list = source.devices()
         if devices != list { devices = list }
         readCurrent()
+    }
+
+    private var preferred: InputDevice? {
+        guard preference.enabled else { return nil }
+        return devices.first { $0.uid == preference.uid }
+    }
+
+    private func resetAttempts() {
+        retry = nil
+        attempts.removeAll()
+        backoff = 0
+        lockedSince = nil
+    }
+
+    func refresh() {
+        readInputs()
         guard preference.enabled else { lockState = .off; return }
-        guard let target = devices.first(where: { $0.uid == preference.uid }) else {
+        guard let target = preferred else {
+            retry = nil
             lockState = .disconnected
             return
         }
-        guard current != target else { lockState = .locked; return }
-
-        // Bound both failed writes and successful writes another app immediately undoes.
-        // Neither self-notifications nor a brief disconnect should reset this budget.
         let now = scheduler.now
+        guard current != target else {
+            retry = nil
+            if lockState != .locked { lockedSince = now }
+            lockState = .locked
+            return
+        }
+
+        // A notification (including our own) can't shorten a pause. A stable
+        // lock earns a fresh budget, an immediately overridden write doesn't.
+        if lockState == .paused, retry != nil { return }
+        if let lockedSince, now - lockedSince >= 10 { resetAttempts() }
+        lockedSince = nil
         attempts.removeAll { now - $0 >= 10 }
-        guard attempts.count < 3 else { lockState = .paused; return }
+        if attempts.count >= 3 || (backoff > 0 && !attempts.isEmpty) {
+            let delays: [TimeInterval] = [30, 60, 300]
+            lockState = .paused
+            scheduleRefresh(after: delays[backoff])
+            backoff = min(backoff + 1, delays.count - 1)
+            return
+        }
         lockState = .restoring
         if let last = attempts.last, now - last < 1 {
             scheduleRefresh(after: 1 - (now - last))
@@ -112,6 +150,8 @@ final class MicrophoneController: ObservableObject {
         // Core Audio can acknowledge a write before the new default becomes visible.
         readCurrent()
         if current == target {
+            retry = nil
+            lockedSince = now
             lockState = .locked
         } else {
             scheduleRefresh(after: 1)
@@ -119,35 +159,104 @@ final class MicrophoneController: ObservableObject {
     }
 
     private func scheduleRefresh(after delay: TimeInterval) {
-        retry = scheduler.schedule(after: delay) { [weak self] in self?.refresh() }
+        retry = scheduler.schedule(after: delay) { [weak self] in
+            self?.retry = nil
+            self?.refresh()
+        }
     }
 
     private func readCurrent() {
         let id = source.defaultID()
         let device = devices.first { $0.objectID == id }
-        if current != device {
-            current = device
-            muteFailed = false
-            muteListener = device.flatMap { device in
-                source.observeMute(of: device) { [weak self] in self?.readCurrent() }
+        if current != device { current = device }
+        muted = device.flatMap { source.isMuted($0) }
+
+        // Keep listening to inputs we muted even after a default change. Once
+        // unmuted externally, a later external mute is no longer ours to undo.
+        var listeners: [AudioObjectID: AnyObject] = [:]
+        for input in devices where input == current || mutedHere.contains(input.uid) {
+            let value = input == current ? muted : source.isMuted(input)
+            if value == false { mutedHere.remove(input.uid) }
+            guard input == current || mutedHere.contains(input.uid) else { continue }
+            let id = input.objectID
+            listeners[id] = muteListeners[id] ?? source.observeMute(of: input) { [weak self] in
+                self?.readCurrent()
             }
         }
-        muted = device.flatMap { source.isMuted($0) }
+        muteListeners = listeners
     }
 
     func toggleMute() {
-        // A hotkey can beat the coalesced default-device notification.
-        let list = source.devices()
-        if devices != list { devices = list }
-        readCurrent()
-        guard let device = current, let muted else { return }
-        do {
-            try source.setMuted(!muted, of: device)
-            muteFailed = false
-        } catch {
-            muteFailed = true
-            microphoneLog.error("Could not change input mute: \(error, privacy: .public)")
+        // A hotkey can beat the coalesced default-device notification, or
+        // arrive during the cooldown before we switch back to the pinned mic.
+        readInputs()
+        let target = lockState == .paused ? current : preferred ?? current
+        guard let target, let value = source.isMuted(target) else {
+            warnAboutMute()
+            return
         }
+        muteFailed = false
+        writeMute(!value, to: target)
+    }
+
+    private func warnAboutMute() {
+        muteFailed = true
+        dismissWarning = scheduler.schedule(after: 5) { [weak self] in self?.muteFailed = false }
+    }
+
+    private func writeMute(_ value: Bool, to device: InputDevice) {
+        do {
+            try source.setMuted(value, of: device)
+        } catch {
+            warnAboutMute()
+            microphoneLog.error("Could not change input mute: \(error, privacy: .public)")
+            return
+        }
+        let uid = device.uid
+        let appliedImmediately = source.isMuted(device) == value
+        if value, appliedImmediately { mutedHere.insert(uid) }
         readCurrent()
+        // Check the device we wrote to, even if the default has changed.
+        // A newer toggle on the same input supersedes this check.
+        verifications[uid] = scheduler.schedule(after: 0.3) { [weak self] in
+            guard let self else { return }
+            verifications[uid] = nil
+            readInputs()
+            if devices.contains(device), source.isMuted(device) == value {
+                // Don't reclaim a mute that another app cleared and set again.
+                if value, !appliedImmediately {
+                    mutedHere.insert(uid)
+                    readCurrent()
+                }
+            } else {
+                warnAboutMute()
+            }
+            if verifications.isEmpty {
+                let completion = onSettled
+                onSettled = nil
+                completion?()
+            }
+        }
+    }
+
+    var hasMuteChanges: Bool { !mutedHere.isEmpty || !verifications.isEmpty }
+
+    func whenMuteSettles(_ completion: @escaping () -> Void) {
+        if verifications.isEmpty { completion() } else { onSettled = completion }
+    }
+
+    func mutedByAudioRouter() -> [InputDevice] {
+        readInputs()
+        return devices.filter { mutedHere.contains($0.uid) && source.isMuted($0) == true }
+    }
+
+    func unmuteForQuit(_ confirmed: [InputDevice], completion: @escaping (Bool) -> Void) {
+        for device in mutedByAudioRouter() where confirmed.contains(device) {
+            writeMute(false, to: device)
+        }
+        whenMuteSettles { [weak self] in
+            guard let self else { return }
+            completion(confirmed.allSatisfy { source.isMuted($0) == false })
+        }
     }
 }

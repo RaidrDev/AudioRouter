@@ -35,18 +35,28 @@ equalizer. Apps it routes play in stereo.
 ### Microphone controls (in the source build)
 
 In the panel, choose **Lock to…** and select your Mac or USB microphone. AudioRouter
-restores it if macOS switches the default input to a Bluetooth headset. This helps
-keep playback in stereo when calls use the system input. An app that explicitly
-opens the headset microphone can still switch it to call mode. If the chosen mic
-disconnects, macOS picks the fallback until it returns. Choose **Follow System
-Input** to stop restoring the mic.
+restores it after any change to the default input, including a manual change in
+System Settings. Locking a Mac or USB mic helps keep Bluetooth playback in
+stereo when calls use the system input. To change the input, choose another
+microphone in AudioRouter or select **Follow System Input** to unlock.
+An app that opens the headset mic directly can still trigger call mode. If the chosen mic
+disconnects, macOS picks the fallback until it returns. After repeated changes,
+AudioRouter backs off and retries automatically.
 
 **Mute** affects the current default input, including a fallback, and requires a
 device-wide mute control. The menu bar shows a crossed-out mic while that input
 is muted. Mute stays with the device when the input changes. To toggle from
 another app, choose **Settings → Microphone Mute Shortcut**. It's off by default.
+The shortcut reserves the chosen combination while AudioRouter runs. During a
+switch back to the locked mic, the shortcut targets that mic. A warning triangle
+in the menu bar means the change couldn't be confirmed.
 These controls use Core Audio properties and a registered shortcut without
 recording the mic or monitoring keystrokes.
+
+On quit, AudioRouter asks whether to unmute any connected microphones it muted
+that are still muted. **Quit Muted** leaves them muted. After a crash or force
+quit there is no prompt and the microphone may stay muted. Reopen AudioRouter,
+check the input and choose **Unmute** if needed.
 
 ## Two things to try first
 

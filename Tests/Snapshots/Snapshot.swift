@@ -72,8 +72,26 @@ struct Snapshot {
             bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
         image.size = view.bounds.size
         view.cacheDisplay(in: view.bounds, to: image)
+        if scenario.name == "main", appearance.name == .darkAqua {
+            checkMicrophoneUpdates(view, services.microphone)
+        }
         window.close()
         return image
+    }
+
+    /// Keep the same view mounted throughout. Separate snapshots miss a row
+    /// that only reads the controller when SwiftUI first creates it.
+    @MainActor static func checkMicrophoneUpdates(_ view: NSView, _ microphone: MicrophoneController) {
+        let name = microphone.current!.name
+        let before = accessibilityTree(of: view)
+        precondition(before.contains { $0.contains(String(localized: "Mute \(name)")) })
+        precondition(before.contains { $0.contains(String(localized: "Locked")) })
+        microphone.toggleMute()
+        let muted = accessibilityTree(of: view)
+        precondition(muted.contains { $0.contains(String(localized: "Unmute \(name)")) })
+        microphone.lock(to: nil)
+        let unlocked = accessibilityTree(of: view)
+        precondition(unlocked.contains { $0.contains(String(localized: "Lock to…")) })
     }
 }
 

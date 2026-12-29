@@ -254,7 +254,7 @@ struct MenuContentView: View {
 }
 
 private struct MicrophoneRow: View {
-    let microphone: MicrophoneController
+    @ObservedObject var microphone: MicrophoneController
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -274,6 +274,7 @@ private struct MicrophoneRow: View {
                             if muted { Text("Unmute") } else { Text("Mute") }
                         }
                         .accessibilityLabel(muted ? "Unmute \(current.name)" : "Mute \(current.name)")
+                        .disabled(microphone.lockState == .restoring)
                     } else {
                         Text("Mute unavailable").foregroundStyle(.secondary)
                     }
@@ -291,7 +292,7 @@ private struct MicrophoneRow: View {
                 case .disconnected:
                     Text("\(name) is disconnected. Lock resumes when it returns.")
                 case .paused:
-                    Text("Couldn't switch to \(name). Select it again to retry.")
+                    Text("Couldn't switch to \(name). AudioRouter will retry automatically.")
                 case .restoring:
                     Text("Switching to \(name)…")
                 default: EmptyView()
@@ -339,7 +340,7 @@ private struct MicrophoneRow: View {
             }
         }
         .fixedSize()
-        .help("Keep the selected microphone as the system input when headphones connect")
+        .help("Locking undoes all input changes, including those in System Settings. Choose another microphone here or select Follow System Input to unlock.")
     }
 }
 

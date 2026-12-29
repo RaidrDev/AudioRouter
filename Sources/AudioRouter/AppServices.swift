@@ -57,7 +57,7 @@ final class AppServices {
     func panelVisibilityChanged(_ visible: Bool) {
         systemAudio.setPanelVisible(visible)
         if visible {
-            microphone.refresh()
+            microphone.readInputs()
             processStore.refresh()
             routing.refreshPermission()
         }

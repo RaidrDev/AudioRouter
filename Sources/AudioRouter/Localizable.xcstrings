@@ -148,6 +148,16 @@
         }
       }
     },
+    "AudioRouter muted %@. If you quit muted, the microphone may still be muted in your next call." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AudioRouter ha silenciado %@. Si sales en silencio, el micrófono podría seguir silenciado en tu próxima llamada."
+          }
+        }
+      }
+    },
     "Check for Updates…" : {
       "localizations" : {
         "es" : {
@@ -198,6 +208,16 @@
         }
       }
     },
+    "Couldn't confirm that the microphone is unmuted. Check your input before quitting." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo confirmar la reactivación del micrófono. Comprueba la entrada antes de salir."
+          }
+        }
+      }
+    },
     "Couldn't route %@. %@" : {
       "localizations" : {
         "en" : {
@@ -214,12 +234,12 @@
         }
       }
     },
-    "Couldn't switch to %@. Select it again to retry." : {
+    "Couldn't switch to %@. AudioRouter will retry automatically." : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No se pudo cambiar a %@. Vuelve a seleccionarlo para reintentar."
+            "value" : "No se pudo cambiar a %@. AudioRouter volverá a intentarlo automáticamente."
           }
         }
       }
@@ -250,16 +270,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Está desactivado, así que las apps siguen sonando por su salida habitual. Activa AudioRouter en «Solo grabación del audio del sistema»."
-          }
-        }
-      }
-    },
-    "Keep the selected microphone as the system input when headphones connect" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mantener el micrófono elegido como entrada del sistema al conectar auriculares"
           }
         }
       }
@@ -300,6 +310,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Fijado"
+          }
+        }
+      }
+    },
+    "Locking undoes all input changes, including those in System Settings. Choose another microphone here or select Follow System Input to unlock." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Al fijar un micrófono se deshacen todos los cambios de entrada, incluso los de Ajustes del Sistema. Elige otro micrófono aquí o selecciona «Usar la entrada del sistema» para dejar de fijarlo."
           }
         }
       }
@@ -494,6 +514,16 @@
         }
       }
     },
+    "Quit Muted" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Salir en silencio"
+          }
+        }
+      }
+    },
     "Remove %@ and its settings" : {
       "localizations" : {
         "es" : {
@@ -650,6 +680,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Quitar el silencio de %@"
+          }
+        }
+      }
+    },
+    "Unmute and Quit" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reactivar y salir"
+          }
+        }
+      }
+    },
+    "Unmute before quitting?" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Reactivar el micrófono antes de salir?"
           }
         }
       }

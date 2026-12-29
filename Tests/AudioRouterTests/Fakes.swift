@@ -160,7 +160,7 @@ final class FakeInputSource: InputDeviceSource {
     var currentID: AudioObjectID?
     var mutes: [String: Bool] = [:]
     let changes = ObserverList(), muteChanges = ObserverList()
-    var rejectDefault = false, deferDefault = false, rejectMute = false
+    var rejectDefault = false, deferDefault = false, rejectMute = false, deferMute = false
     private(set) var writes: [AudioObjectID] = []
     private(set) var muteWrites = 0
 
@@ -176,7 +176,7 @@ final class FakeInputSource: InputDeviceSource {
     func setMuted(_ muted: Bool, of device: InputDevice) throws {
         muteWrites += 1
         if rejectMute { throw CoreAudioError.noResponse }
-        mutes[device.uid] = muted
+        if !deferMute { mutes[device.uid] = muted }
     }
     func observeDevices(_ handler: @escaping @MainActor () -> Void) -> AnyObject? { changes.add(handler) }
     func observeMute(of device: InputDevice, _ handler: @escaping @MainActor () -> Void) -> AnyObject? {

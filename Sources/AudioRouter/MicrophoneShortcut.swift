@@ -1,12 +1,19 @@
 import Carbon.HIToolbox
 
 enum MicrophoneShortcut: String, CaseIterable, Codable {
-    case off, controlOptionM, optionShiftCommandM
+    case off, controlShiftCommandM, optionShiftCommandM
+
+    // Retire the VoiceOver combination without discarding the saved microphone
+    // or silently registering a different shortcut.
+    init(from decoder: any Decoder) throws {
+        let value = try decoder.singleValueContainer().decode(String.self)
+        self = Self(rawValue: value) ?? .off
+    }
 
     var keys: String {
         switch self {
         case .off: ""
-        case .controlOptionM: "⌃⌥M"
+        case .controlShiftCommandM: "⌃⇧⌘M"
         case .optionShiftCommandM: "⌥⇧⌘M"
         }
     }
@@ -14,7 +21,7 @@ enum MicrophoneShortcut: String, CaseIterable, Codable {
     var modifiers: UInt32 {
         switch self {
         case .off: 0
-        case .controlOptionM: UInt32(controlKey | optionKey)
+        case .controlShiftCommandM: UInt32(controlKey | shiftKey | cmdKey)
         case .optionShiftCommandM: UInt32(optionKey | shiftKey | cmdKey)
         }
     }
@@ -53,7 +60,7 @@ final class MicrophoneHotKey {
                   return noErr
               }, events.count, &events, Unmanaged.passUnretained(self).toOpaque(), &handler) == noErr,
               RegisterEventHotKey(UInt32(kVK_ANSI_M), shortcut.modifiers, Self.identifier,
-                                  target, 0, &registration) == noErr else { return nil }
+                                  target, UInt32(kEventHotKeyExclusive), &registration) == noErr else { return nil }
     }
 
     deinit {

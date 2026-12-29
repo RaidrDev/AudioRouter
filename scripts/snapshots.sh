@@ -33,10 +33,12 @@ PLIST
 xcrun xcstringstool compile Sources/AudioRouter/Localizable.xcstrings --output-directory "$APP/Contents/Resources"
 compile -O -o "$APP/Contents/MacOS/Snapshot"
 codesign --force --sign - "$APP" 2>/dev/null
+pids=()
 for language in en es; do
   "$APP/Contents/MacOS/Snapshot" "$OUT" "$language" -AppleLanguages "($language)" &
+  pids+=("$!")
 done
-wait
+for pid in "${pids[@]}"; do wait "$pid"; done
 ls "$OUT"/*.png
 
 # The website shows the light panel, whole and in parts, and the README the dark one.

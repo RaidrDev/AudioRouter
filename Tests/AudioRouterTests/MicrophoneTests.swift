@@ -84,14 +84,14 @@ final class MicrophoneTests: XCTestCase {
         XCTAssertEqual(mic.lockState, .locked)
     }
 
-    func testFailedChangesStopAndExplicitSelectionCanRetry() {
+    func testFailedChangesBackOffAndExplicitSelectionCanRetry() {
         source.rejectDefault = true
         mic.lock(to: usb)
-        scheduler.advance(by: 60)
+        scheduler.advance(by: 20)
         XCTAssertEqual(source.writes.count, 3)
         XCTAssertEqual(mic.current, builtIn)
         XCTAssertEqual(mic.lockState, .paused)
-        XCTAssertEqual(scheduler.pendingCount, 0)
+        XCTAssertEqual(scheduler.pendingCount, 1)
         source.rejectDefault = false
         mic.lock(to: usb)
         XCTAssertEqual(mic.current, usb)
@@ -105,8 +105,13 @@ final class MicrophoneTests: XCTestCase {
         XCTAssertEqual(source.writes.count, 3)
         scheduler.advance(by: 15)
         switchTo(usb)
+        mic.readInputs()
+        XCTAssertEqual(mic.current, usb)
+        XCTAssertEqual(source.writes.count, 3)
+        scheduler.advance(by: 15)
         XCTAssertEqual(mic.current, builtIn)
         XCTAssertEqual(source.writes.count, 4)
+        XCTAssertEqual(scheduler.pendingCount, 0)
     }
 
     func testAsyncWriteIsNotReportedAsLockedUntilConfirmed() {
@@ -137,14 +142,14 @@ final class MicrophoneTests: XCTestCase {
 
     func testRelaunchRestoresLockAndShortcutAndRemembersUIDWhenDisabled() {
         mic.lock(to: usb)
-        mic.setShortcut(.controlOptionM)
+        mic.setShortcut(.controlShiftCommandM)
         source.currentID = bluetooth.objectID
         launch()
         XCTAssertEqual(mic.current, usb)
         XCTAssertEqual(mic.preference.name, usb.name)
-        XCTAssertEqual(mic.preference.shortcut, .controlOptionM)
+        XCTAssertEqual(mic.preference.shortcut, .controlShiftCommandM)
         XCTAssertEqual(shortcut.liveCount, 1)
-        XCTAssertEqual(registered, [.controlOptionM, .controlOptionM])
+        XCTAssertEqual(registered, [.controlShiftCommandM, .controlShiftCommandM])
         mic.lock(to: nil)
         mic.setShortcut(.off)
         source.currentID = builtIn.objectID
@@ -167,7 +172,7 @@ final class MicrophoneTests: XCTestCase {
     func testPanelAndShortcutReadLiveDefaultAndMuteState() {
         mic.toggleMute()
         XCTAssertEqual(mic.muted, true)
-        mic.setShortcut(.controlOptionM)
+        mic.setShortcut(.controlShiftCommandM)
         shortcut.fire()
         XCTAssertEqual(mic.muted, false)
         mic.setShortcut(.optionShiftCommandM)
@@ -189,7 +194,7 @@ final class MicrophoneTests: XCTestCase {
         mic = MicrophoneController(source: source, scheduler: scheduler, store: AppPreferenceStore(defaults: defaults),
                                    register: { _, _ in nil })
         mic.start()
-        mic.setShortcut(.controlOptionM)
+        mic.setShortcut(.controlShiftCommandM)
         XCTAssertTrue(mic.shortcutUnavailable)
         mic.toggleMute()
         XCTAssertEqual(mic.muted, true)
@@ -213,5 +218,138 @@ final class MicrophoneTests: XCTestCase {
         mic.toggleMute()
         XCTAssertTrue(try XCTUnwrap(mic.muted))
         XCTAssertFalse(mic.muteFailed)
+    }
+
+    func testBackoffGrowsAndRecoversWithoutAnotherNotification() {
+        source.rejectDefault = true
+        mic.lock(to: usb)
+        scheduler.advance(by: 3)
+        XCTAssertEqual(source.writes.count, 3)
+        for (index, delay) in [30.0, 60, 300].enumerated() {
+            XCTAssertEqual(mic.lockState, .paused)
+            scheduler.advance(by: delay - 1)
+            mic.readInputs()
+            mic.refresh()
+            XCTAssertEqual(source.writes.count, 3 + index)
+            if index == 2 { source.rejectDefault = false }
+            scheduler.advance(by: 2)
+            XCTAssertEqual(source.writes.count, 4 + index)
+        }
+        XCTAssertEqual(mic.lockState, .locked)
+        XCTAssertEqual(mic.current, usb)
+        XCTAssertEqual(scheduler.pendingCount, 0)
+    }
+
+    func testUnlockCancelsBackoff() {
+        source.rejectDefault = true
+        mic.lock(to: usb)
+        scheduler.advance(by: 4)
+        mic.lock(to: nil)
+        scheduler.advance(by: 600)
+        XCTAssertEqual(source.writes.count, 3)
+        XCTAssertEqual(scheduler.pendingCount, 0)
+    }
+
+    func testShortcutTargetsLockedMicBeforeNotificationAndDuringCooldown() {
+        source.mutes[bluetooth.uid] = false
+        mic.lock(to: builtIn)
+        mic.setShortcut(.controlShiftCommandM)
+        source.currentID = bluetooth.objectID
+        source.changes.fire()
+        shortcut.fire()
+        XCTAssertEqual(source.mutes[bluetooth.uid], false)
+        XCTAssertEqual(source.mutes[builtIn.uid], true)
+        scheduler.advance(by: 0.4)
+        shortcut.fire()
+        switchTo(bluetooth)
+        XCTAssertEqual(mic.lockState, .restoring)
+        shortcut.fire()
+        XCTAssertEqual(source.mutes[bluetooth.uid], false)
+        XCTAssertEqual(mic.muted, false)
+        scheduler.advance(by: 1)
+        XCTAssertEqual(mic.current, builtIn)
+        XCTAssertEqual(mic.muted, true)
+        XCTAssertFalse(mic.muteFailed)
+    }
+
+    func testShortcutWarnsOnUnsupportedRejectedOrIgnoredMute() {
+        mic.setShortcut(.controlShiftCommandM)
+        switchTo(bluetooth)
+        shortcut.fire()
+        XCTAssertTrue(mic.muteFailed)
+        scheduler.advance(by: 5)
+        XCTAssertFalse(mic.muteFailed)
+        switchTo(builtIn)
+        source.rejectMute = true
+        shortcut.fire()
+        XCTAssertTrue(mic.muteFailed)
+        source.rejectMute = false
+        source.deferMute = true
+        shortcut.fire()
+        XCTAssertFalse(mic.muteFailed)
+        scheduler.advance(by: 0.4)
+        XCTAssertTrue(mic.muteFailed)
+        XCTAssertEqual(mic.muted, false)
+        XCTAssertFalse(mic.hasMuteChanges)
+    }
+
+    func testQuitWaitsForDelayedMuteAndChecksOriginalDevice() {
+        source.deferMute = true
+        mic.toggleMute()
+        var settled = false
+        mic.whenMuteSettles { settled = true }
+        switchTo(usb)
+        XCTAssertFalse(settled)
+        source.mutes[builtIn.uid] = true
+        scheduler.advance(by: 0.2)
+        XCTAssertTrue(settled)
+        XCTAssertFalse(mic.muteFailed)
+        XCTAssertEqual(mic.mutedByAudioRouter(), [builtIn])
+        var success: Bool?
+        mic.unmuteForQuit([builtIn]) { success = $0 }
+        scheduler.advance(by: 0.4)
+        XCTAssertEqual(success, false)
+        XCTAssertEqual(mic.mutedByAudioRouter(), [builtIn])
+    }
+
+    func testQuitOnlyUnmutesConfirmedInputsMutedByThisSession() {
+        source.mutes[bluetooth.uid] = true
+        mic.toggleMute()
+        scheduler.advance(by: 0.4)
+        switchTo(usb)
+        mic.toggleMute()
+        scheduler.advance(by: 0.4)
+        XCTAssertEqual(mic.mutedByAudioRouter(), [builtIn, usb])
+        source.mutes[builtIn.uid] = false
+        source.muteChanges.fire()
+        source.mutes[builtIn.uid] = true
+        source.muteChanges.fire()
+        XCTAssertEqual(mic.mutedByAudioRouter(), [usb])
+        var success: Bool?
+        mic.unmuteForQuit([usb]) { success = $0 }
+        scheduler.advance(by: 0.4)
+        XCTAssertEqual(success, true)
+        XCTAssertEqual(source.mutes, [bluetooth.uid: true, builtIn.uid: true, usb.uid: false])
+        XCTAssertFalse(mic.hasMuteChanges)
+    }
+
+    func testExternalRemuteDuringVerificationIsNotOursToUndo() {
+        mic.toggleMute()
+        source.mutes[builtIn.uid] = false
+        source.muteChanges.fire()
+        source.mutes[builtIn.uid] = true
+        source.muteChanges.fire()
+        scheduler.advance(by: 0.4)
+        XCTAssertEqual(mic.muted, true)
+        XCTAssertTrue(mic.mutedByAudioRouter().isEmpty)
+    }
+
+    func testRetiredShortcutDoesNotDiscardLockOrReserveNewKeys() {
+        let data = Data(#"{"enabled":true,"uid":"usb","name":"USB","shortcut":"controlOptionM"}"#.utf8)
+        defaults.set(data, forKey: AppPreferenceStore.microphoneKey)
+        launch()
+        XCTAssertEqual(mic.preference.shortcut, .off)
+        XCTAssertTrue(registered.isEmpty)
+        XCTAssertEqual(mic.current, usb)
     }
 }

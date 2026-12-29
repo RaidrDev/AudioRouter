@@ -293,6 +293,8 @@ private struct MicrophoneRow: View {
                     Text("\(name) is disconnected. Lock resumes when it returns.")
                 case .paused:
                     Text("Couldn't switch to \(name). AudioRouter will retry automatically.")
+                case .stopped:
+                    Text("Stopped trying to switch to \(name). Select it again to retry.")
                 case .restoring:
                     Text("Switching to \(name)…")
                 default: EmptyView()
@@ -301,8 +303,8 @@ private struct MicrophoneRow: View {
             if microphone.shortcutUnavailable {
                 Text("Shortcut unavailable. Choose another in Settings.")
             }
-            if microphone.muteFailed {
-                Text("Couldn't change microphone mute.")
+            if let warning = microphone.muteWarning {
+                Text(warning)
             }
         }
         .font(.system(size: 11))
@@ -336,7 +338,7 @@ private struct MicrophoneRow: View {
             case .off: Label("Lock to…", systemImage: "lock.open")
             case .locked: Label("Locked", systemImage: "lock.fill")
             case .restoring: Label("Locking…", systemImage: "lock")
-            case .disconnected, .paused: Label("Lock paused", systemImage: "exclamationmark.triangle")
+            case .disconnected, .paused, .stopped: Label("Lock paused", systemImage: "exclamationmark.triangle")
             }
         }
         .fixedSize()

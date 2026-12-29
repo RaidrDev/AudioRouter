@@ -1,4 +1,5 @@
 import AppKit
+import Carbon
 import Combine
 
 /// Owns everything that has to work whether or not the panel is ever opened.
@@ -48,7 +49,7 @@ final class AppServices {
     }
 
     private func didWake() {
-        microphone.refresh()
+        microphone.systemDidWake()
         systemAudio.refreshDevices()
         processStore.refresh()
         routing.systemDidWake()
@@ -61,5 +62,24 @@ final class AppServices {
             processStore.refresh()
             routing.refreshPermission()
         }
+    }
+}
+
+/// Never hold up an unattended quit for a microphone prompt. In particular,
+/// leave mute alone rather than attempting an unmute that could veto logout.
+enum QuitPolicy {
+    static func reply(to event: NSAppleEventDescriptor?, relaunching: Bool,
+                      hasMuteChanges: Bool) -> NSApplication.TerminateReply {
+        guard hasMuteChanges, !relaunching else { return .terminateNow }
+        if let event, event.eventID == AEEventID(kAEQuitApplication),
+           let reason = event.paramDescriptor(forKeyword: AEKeyword(kAEQuitReason))?.enumCodeValue {
+            switch reason {
+            case OSType(kAEShutDown), OSType(kAERestart), OSType(kAEReallyLogOut), OSType(kAELogOut):
+                return .terminateNow
+            default:
+                break
+            }
+        }
+        return .terminateLater
     }
 }

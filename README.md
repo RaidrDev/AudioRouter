@@ -41,21 +41,26 @@ stereo when calls use the system input. To change the input, choose another
 microphone in AudioRouter or select **Follow System Input** to unlock.
 An app that opens the headset mic directly can still trigger call mode. If the chosen mic
 disconnects, macOS picks the fallback until it returns. After repeated changes,
-AudioRouter backs off and retries automatically.
+AudioRouter retries after 30 seconds, one minute and then three times at
+five-minute intervals. After that it waits for you to select the mic again,
+the available inputs to change or the Mac to wake.
 
 **Mute** affects the current default input, including a fallback, and requires a
 device-wide mute control. The menu bar shows a crossed-out mic while that input
 is muted. Mute stays with the device when the input changes. To toggle from
 another app, choose **Settings → Microphone Mute Shortcut**. It's off by default.
 The shortcut reserves the chosen combination while AudioRouter runs. During a
-switch back to the locked mic, the shortcut targets that mic. A warning triangle
-in the menu bar means the change couldn't be confirmed.
+switch back to the locked mic, the shortcut targets that mic. If the switch
+fails, AudioRouter also tries to mute the current input. Check the input when
+you see the menu bar warning triangle or hear the VoiceOver announcement.
 These controls use Core Audio properties and a registered shortcut without
 recording the mic or monitoring keystrokes.
 
-On quit, AudioRouter asks whether to unmute any connected microphones it muted
-that are still muted. **Quit Muted** leaves them muted. After a crash or force
-quit there is no prompt and the microphone may stay muted. Reopen AudioRouter,
+When you quit manually, AudioRouter asks whether to unmute any connected
+microphones it muted that are still muted. **Quit Muted** leaves them muted.
+Shutdown, restart, logout and update relaunches leave mute unchanged without
+prompting. After a crash or force quit there is no prompt and the microphone
+may stay muted. Reopen AudioRouter,
 check the input and choose **Unmute** if needed.
 
 ## Two things to try first

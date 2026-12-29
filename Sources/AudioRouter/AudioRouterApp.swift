@@ -4,15 +4,24 @@ import SwiftUI
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let services = AppServices()
+    let updater = UpdaterController()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         ProcessRouter.destroyLeakedAggregates()
+        services.microphone.announceWarning = { message in
+            NSAccessibility.post(element: NSApplication.shared, notification: .announcementRequested, userInfo: [
+                .announcement: message, .priority: NSAccessibilityPriorityLevel.high.rawValue
+            ])
+        }
         services.start()
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         let microphone = services.microphone
-        guard microphone.hasMuteChanges else { return .terminateNow }
+        let reply = QuitPolicy.reply(to: NSAppleEventManager.shared().currentAppleEvent,
+                                     relaunching: updater.isRelaunching,
+                                     hasMuteChanges: microphone.hasMuteChanges)
+        guard reply == .terminateLater else { return reply }
         // AppKit runs a modal loop while waiting for our reply. The main
         // dispatch queue may still be inside the call to terminate().
         RunLoop.main.perform(inModes: [.modalPanel, .default]) { [self] in
@@ -55,13 +64,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 @main
 struct AudioRouterApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
-    @StateObject private var updater = UpdaterController()
     @StateObject private var launchAtLogin = LaunchAtLoginController()
 
     var body: some Scene {
         MenuBarExtra {
             MenuContentView(services: appDelegate.services)
-                .environmentObject(updater)
+                .environmentObject(appDelegate.updater)
                 .environmentObject(launchAtLogin)
         } label: {
             MenuBarIcon(microphone: appDelegate.services.microphone)
@@ -74,8 +82,8 @@ private struct MenuBarIcon: View {
     @ObservedObject var microphone: MicrophoneController
 
     var body: some View {
-        if microphone.muteFailed {
-            Label("Couldn't change microphone mute.", systemImage: "exclamationmark.triangle.fill")
+        if let warning = microphone.muteWarning {
+            Label(warning, systemImage: "exclamationmark.triangle.fill")
         } else if microphone.muted == true {
             Label("Microphone muted", systemImage: "mic.slash.fill")
         } else {

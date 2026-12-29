@@ -250,6 +250,51 @@ final class MicrophoneTests: XCTestCase {
         XCTAssertEqual(scheduler.pendingCount, 0)
     }
 
+    func testBackoffStopsUntilConnectedInputsChange() {
+        source.rejectDefault = true
+        mic.lock(to: usb)
+        scheduler.advance(by: 86_400)
+        XCTAssertEqual(mic.lockState, .stopped)
+        XCTAssertEqual(source.writes.count, 8)
+        XCTAssertEqual(scheduler.pendingCount, 0)
+        source.rejectDefault = false
+        switchTo(bluetooth)
+        XCTAssertEqual(source.writes.count, 8)
+        source.list.removeAll { $0 == builtIn }
+        source.changes.fire()
+        scheduler.advance(by: 0.5)
+        XCTAssertEqual(mic.lockState, .locked)
+        XCTAssertEqual(source.writes.count, 9)
+    }
+
+    func testRepeatedSuccessfulOverridesAlsoStopUntilExplicitSelection() {
+        mic.lock(to: builtIn)
+        // Override every successful write before it can count as a stable lock.
+        for _ in 0..<1200 {
+            if source.currentID == builtIn.objectID { switchTo(usb) }
+            scheduler.advance(by: 1)
+        }
+        XCTAssertEqual(mic.lockState, .stopped)
+        XCTAssertEqual(source.writes.count, 8)
+        mic.lock(to: builtIn)
+        XCTAssertEqual(mic.lockState, .locked)
+    }
+
+    func testWakeRetriesImmediatelyDuringAndAfterBackoff() {
+        for elapsed in [5.0, 86_400] {
+            source.rejectDefault = true
+            source.currentID = builtIn.objectID
+            mic.lock(to: usb)
+            scheduler.advance(by: elapsed)
+            source.rejectDefault = false
+            mic.systemDidWake()
+            XCTAssertEqual(mic.lockState, .locked)
+            XCTAssertEqual(mic.current, usb)
+            scheduler.advance(by: 1)
+            XCTAssertEqual(scheduler.pendingCount, 0)
+        }
+    }
+
     func testShortcutTargetsLockedMicBeforeNotificationAndDuringCooldown() {
         source.mutes[bluetooth.uid] = false
         mic.lock(to: builtIn)
@@ -273,6 +318,8 @@ final class MicrophoneTests: XCTestCase {
     }
 
     func testShortcutWarnsOnUnsupportedRejectedOrIgnoredMute() {
+        var announcements: [String] = []
+        mic.announceWarning = { announcements.append($0) }
         mic.setShortcut(.controlShiftCommandM)
         switchTo(bluetooth)
         shortcut.fire()
@@ -291,6 +338,68 @@ final class MicrophoneTests: XCTestCase {
         XCTAssertTrue(mic.muteFailed)
         XCTAssertEqual(mic.muted, false)
         XCTAssertFalse(mic.hasMuteChanges)
+        XCTAssertEqual(announcements.count, 3)
+        XCTAssertEqual(announcements.last, mic.muteWarning)
+    }
+
+    func testFailedRestoreAnnouncesAndMutesTheLiveInputOnlyOnce() {
+        mic.lock(to: builtIn)
+        mic.setShortcut(.controlShiftCommandM)
+        source.rejectDefault = true
+        switchTo(usb)
+        var announcements: [String] = []
+        mic.announceWarning = { announcements.append($0) }
+        shortcut.fire()
+        XCTAssertEqual(source.mutes[builtIn.uid], true)
+        XCTAssertEqual(source.mutes[usb.uid], false)
+        scheduler.advance(by: 4)
+        XCTAssertEqual(mic.lockState, .paused)
+        XCTAssertEqual(mic.muted, true)
+        XCTAssertEqual(source.mutes[usb.uid], true)
+        XCTAssertEqual(announcements.count, 1)
+        XCTAssertTrue(announcements.first?.contains(usb.name) == true)
+        shortcut.fire()
+        scheduler.advance(by: 600)
+        XCTAssertEqual(source.mutes[usb.uid], false)
+        XCTAssertEqual(announcements.count, 1)
+    }
+
+    func testFailedRestoreLeavesAnAlreadyMutedFallbackAlone() {
+        source.mutes[usb.uid] = true
+        mic.lock(to: builtIn)
+        source.rejectDefault = true
+        switchTo(usb)
+        mic.toggleMute()
+        scheduler.advance(by: 4)
+        XCTAssertTrue(mic.muteFailed)
+        XCTAssertEqual(source.muteWrites, 1)
+        XCTAssertEqual(mic.mutedByAudioRouter(), [builtIn])
+    }
+
+    func testCancellingMuteDuringRestoreDoesNotMuteFallback() {
+        mic.lock(to: builtIn)
+        source.rejectDefault = true
+        switchTo(usb)
+        mic.toggleMute()
+        mic.toggleMute()
+        scheduler.advance(by: 4)
+        XCTAssertFalse(mic.muteFailed)
+        XCTAssertEqual(mic.muted, false)
+        XCTAssertTrue(mic.mutedByAudioRouter().isEmpty)
+    }
+
+    func testImmediatelyAppliedMuteDoesNotWarnOnExternalChangeOrDisconnect() {
+        mic.announceWarning = { _ in XCTFail("Already confirmed") }
+        mic.toggleMute()
+        source.mutes[builtIn.uid] = false
+        source.muteChanges.fire()
+        scheduler.advance(by: 0.4)
+        XCTAssertFalse(mic.muteFailed)
+        mic.toggleMute()
+        source.list = [usb]
+        switchTo(usb)
+        scheduler.advance(by: 0.4)
+        XCTAssertFalse(mic.muteFailed)
     }
 
     func testQuitWaitsForDelayedMuteAndChecksOriginalDevice() {

@@ -234,6 +234,16 @@
         }
       }
     },
+    "Couldn't switch microphones. Check mute on %@." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo cambiar de micrófono. Comprueba si %@ está silenciado."
+          }
+        }
+      }
+    },
     "Couldn't switch to %@. AudioRouter will retry automatically." : {
       "localizations" : {
         "es" : {
@@ -580,6 +590,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Quedarse en silencio hasta que vuelva"
+          }
+        }
+      }
+    },
+    "Stopped trying to switch to %@. Select it again to retry." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se han agotado los intentos de cambiar a %@. Vuelve a seleccionarlo para reintentar."
           }
         }
       }

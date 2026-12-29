@@ -13,7 +13,7 @@ final class MicrophoneController: ObservableObject {
         var shortcut: MicrophoneShortcut = .off
     }
 
-    enum LockState { case off, restoring, locked, disconnected, paused }
+    enum LockState { case off, restoring, locked, disconnected, paused, stopped }
     typealias Register = @MainActor (MicrophoneShortcut, @escaping @MainActor () -> Void) -> AnyObject?
 
     @Published private(set) var preference: Preference
@@ -22,7 +22,9 @@ final class MicrophoneController: ObservableObject {
     @Published private(set) var muted: Bool?
     @Published private(set) var lockState = LockState.off
     @Published private(set) var shortcutUnavailable = false
-    @Published private(set) var muteFailed = false
+    @Published private(set) var muteWarning: String?
+    var muteFailed: Bool { muteWarning != nil }
+    var announceWarning: (String) -> Void = { _ in }
 
     private let source: any InputDeviceSource
     private let scheduler: any Scheduling
@@ -34,11 +36,13 @@ final class MicrophoneController: ObservableObject {
     private var mutedHere = Set<String>()
     private var verifications: [String: ScheduledAction] = [:]
     private var dismissWarning: ScheduledAction?
+    private var muteDuringRestore = false
     private var onSettled: (() -> Void)?
     private var started = false
     private var attempts: [TimeInterval] = []
     private var retry: ScheduledAction?
     private var backoff = 0
+    private var stoppedInputs: Set<AudioObjectID>?
     private var lockedSince: TimeInterval?
     private lazy var refreshSoon = Coalescer(scheduler: scheduler, delay: 0.1) { [weak self] in self?.refresh() }
 
@@ -69,6 +73,7 @@ final class MicrophoneController: ObservableObject {
         }
         preference.enabled = device != nil
         store.saveMicrophone(preference)
+        muteDuringRestore = false
         resetAttempts()
         refresh()
     }
@@ -104,20 +109,32 @@ final class MicrophoneController: ObservableObject {
         retry = nil
         attempts.removeAll()
         backoff = 0
+        stoppedInputs = nil
         lockedSince = nil
+    }
+
+    func systemDidWake() {
+        resetAttempts()
+        refresh()
     }
 
     func refresh() {
         readInputs()
         guard preference.enabled else { lockState = .off; return }
+        if let stoppedInputs, stoppedInputs != Set(devices.map(\.objectID)) {
+            resetAttempts()
+        }
         guard let target = preferred else {
             retry = nil
+            muteDuringRestore = false
             lockState = .disconnected
             return
         }
         let now = scheduler.now
         guard current != target else {
             retry = nil
+            muteDuringRestore = false
+            stoppedInputs = nil
             if lockState != .locked { lockedSince = now }
             lockState = .locked
             return
@@ -125,15 +142,22 @@ final class MicrophoneController: ObservableObject {
 
         // A notification (including our own) can't shorten a pause. A stable
         // lock earns a fresh budget, an immediately overridden write doesn't.
-        if lockState == .paused, retry != nil { return }
+        if stoppedInputs != nil || (lockState == .paused && retry != nil) { return }
         if let lockedSince, now - lockedSince >= 10 { resetAttempts() }
         lockedSince = nil
         attempts.removeAll { now - $0 >= 10 }
         if attempts.count >= 3 || (backoff > 0 && !attempts.isEmpty) {
-            let delays: [TimeInterval] = [30, 60, 300]
-            lockState = .paused
-            scheduleRefresh(after: delays[backoff])
-            backoff = min(backoff + 1, delays.count - 1)
+            let delays: [TimeInterval] = [30, 60, 300, 300, 300]
+            if backoff < delays.count {
+                lockState = .paused
+                scheduleRefresh(after: delays[backoff])
+                backoff += 1
+            } else {
+                retry = nil
+                stoppedInputs = Set(devices.map(\.objectID))
+                lockState = .stopped
+            }
+            if muteDuringRestore { muteFallback() }
             return
         }
         lockState = .restoring
@@ -151,6 +175,7 @@ final class MicrophoneController: ObservableObject {
         readCurrent()
         if current == target {
             retry = nil
+            muteDuringRestore = false
             lockedSince = now
             lockState = .locked
         } else {
@@ -176,7 +201,10 @@ final class MicrophoneController: ObservableObject {
         var listeners: [AudioObjectID: AnyObject] = [:]
         for input in devices where input == current || mutedHere.contains(input.uid) {
             let value = input == current ? muted : source.isMuted(input)
-            if value == false { mutedHere.remove(input.uid) }
+            if value == false {
+                let wasOurs = mutedHere.remove(input.uid) != nil
+                if wasOurs && input == preferred { muteDuringRestore = false }
+            }
             guard input == current || mutedHere.contains(input.uid) else { continue }
             let id = input.objectID
             listeners[id] = muteListeners[id] ?? source.observeMute(of: input) { [weak self] in
@@ -190,18 +218,35 @@ final class MicrophoneController: ObservableObject {
         // A hotkey can beat the coalesced default-device notification, or
         // arrive during the cooldown before we switch back to the pinned mic.
         readInputs()
-        let target = lockState == .paused ? current : preferred ?? current
+        let paused = lockState == .paused || lockState == .stopped
+        let target = paused ? current : preferred ?? current
         guard let target, let value = source.isMuted(target) else {
             warnAboutMute()
             return
         }
-        muteFailed = false
+        muteWarning = nil
+        muteDuringRestore = !value && target != current
         writeMute(!value, to: target)
     }
 
-    private func warnAboutMute() {
-        muteFailed = true
-        dismissWarning = scheduler.schedule(after: 5) { [weak self] in self?.muteFailed = false }
+    /// The shortcut targeted the preferred mic but the switch failed. Never
+    /// toggle an already-muted fallback or unmute the preferred mic implicitly.
+    private func muteFallback() {
+        muteDuringRestore = false
+        guard let current, let muted else {
+            warnAboutMute()
+            return
+        }
+        if !muted { writeMute(true, to: current) }
+        if muteWarning == nil {
+            warnAboutMute(String(localized: "Couldn't switch microphones. Check mute on \(current.name)."))
+        }
+    }
+
+    private func warnAboutMute(_ message: String = String(localized: "Couldn't change microphone mute.")) {
+        muteWarning = message
+        announceWarning(message)
+        dismissWarning = scheduler.schedule(after: 5) { [weak self] in self?.muteWarning = nil }
     }
 
     private func writeMute(_ value: Bool, to device: InputDevice) {
@@ -228,7 +273,7 @@ final class MicrophoneController: ObservableObject {
                     mutedHere.insert(uid)
                     readCurrent()
                 }
-            } else {
+            } else if !appliedImmediately {
                 warnAboutMute()
             }
             if verifications.isEmpty {

@@ -5,6 +5,7 @@ struct MenuContentView: View {
     @ObservedObject private var processStore: AudioProcessStore
     @ObservedObject private var routing: RoutingManager
     @ObservedObject private var systemAudio: SystemAudioController
+    @ObservedObject private var microphone: MicrophoneController
     @EnvironmentObject var updater: UpdaterController
     @EnvironmentObject var launchAtLogin: LaunchAtLoginController
     @State private var isPanelVisible = false
@@ -21,6 +22,7 @@ struct MenuContentView: View {
         processStore = services.processStore
         routing = services.routing
         systemAudio = services.systemAudio
+        microphone = services.microphone
     }
 
     private var apps: [AppEntry] {
@@ -51,6 +53,11 @@ struct MenuContentView: View {
                 Divider().opacity(0.5)
 
                 outputDevicesSection
+
+                Divider().opacity(0.5)
+
+                sectionLabel("MICROPHONE")
+                MicrophoneRow(microphone: microphone)
 
                 Divider().opacity(0.5)
 
@@ -182,6 +189,22 @@ struct MenuContentView: View {
                 }
             }
 
+            Menu("Microphone Mute Shortcut") {
+                Picker("Microphone Mute Shortcut", selection: Binding(
+                    get: { microphone.preference.shortcut }, set: { microphone.setShortcut($0) }
+                )) {
+                    ForEach(MicrophoneShortcut.allCases, id: \.self) { shortcut in
+                        if shortcut == .off {
+                            Text("Off").tag(shortcut)
+                        } else {
+                            Text(verbatim: shortcut.keys).tag(shortcut)
+                        }
+                    }
+                }
+                .pickerStyle(.inline)
+                .labelsHidden()
+            }
+
             Menu("When a Device Is Disconnected") {
                 Picker("When a Device Is Disconnected", selection: Binding(get: { routing.fallback }, set: { routing.setFallback($0) })) {
                     Text("Play on the System Default").tag(FallbackOutput.systemDefault)
@@ -227,6 +250,99 @@ struct MenuContentView: View {
             choices.append(routing.fallback)
         }
         return choices
+    }
+}
+
+private struct MicrophoneRow: View {
+    @ObservedObject var microphone: MicrophoneController
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 9) {
+                Image(systemName: microphone.muted == true ? "mic.slash.fill" : "mic.fill")
+                    .foregroundStyle(microphone.muted == true ? Color.red : Color.secondary)
+                    .frame(width: 14)
+                    .accessibilityHidden(true)
+                if let current = microphone.current {
+                    Text(current.name)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .help(current.name)
+                    Spacer(minLength: 0)
+                    if let muted = microphone.muted {
+                        Button { microphone.toggleMute() } label: {
+                            if muted { Text("Unmute") } else { Text("Mute") }
+                        }
+                        .accessibilityLabel(muted ? "Unmute \(current.name)" : "Mute \(current.name)")
+                        .disabled(microphone.lockState == .restoring)
+                    } else {
+                        Text("Mute unavailable").foregroundStyle(.secondary)
+                    }
+                } else {
+                    Text("No input device").foregroundStyle(.secondary)
+                    Spacer()
+                }
+                lockMenu
+            }
+            .font(.system(size: 12.5))
+            .controlSize(.small)
+
+            if let name = microphone.preference.name {
+                switch microphone.lockState {
+                case .disconnected:
+                    Text("\(name) is disconnected. Lock resumes when it returns.")
+                case .paused:
+                    Text("Couldn't switch to \(name). AudioRouter will retry automatically.")
+                case .stopped:
+                    Text("Stopped trying to switch to \(name). Select it again to retry.")
+                case .restoring:
+                    Text("Switching to \(name)…")
+                default: EmptyView()
+                }
+            }
+            if microphone.shortcutUnavailable {
+                Text("Shortcut unavailable. Choose another in Settings.")
+            }
+            if let warning = microphone.muteWarning {
+                Text(warning)
+            }
+        }
+        .font(.system(size: 11))
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(.horizontal, 14)
+        .padding(.top, 2)
+        .padding(.bottom, 9)
+    }
+
+    private var lockMenu: some View {
+        Menu {
+            Button { microphone.lock(to: nil) } label: {
+                if microphone.preference.enabled {
+                    Text("Follow System Input")
+                } else {
+                    Label("Follow System Input", systemImage: "checkmark")
+                }
+            }
+            Divider()
+            ForEach(microphone.devices) { device in
+                Button { microphone.lock(to: device) } label: {
+                    if microphone.preference.enabled && device.uid == microphone.preference.uid {
+                        Label(device.name, systemImage: "checkmark")
+                    } else {
+                        Text(device.name)
+                    }
+                }
+            }
+        } label: {
+            switch microphone.lockState {
+            case .off: Label("Lock to…", systemImage: "lock.open")
+            case .locked: Label("Locked", systemImage: "lock.fill")
+            case .restoring: Label("Locking…", systemImage: "lock")
+            case .disconnected, .paused, .stopped: Label("Lock paused", systemImage: "exclamationmark.triangle")
+            }
+        }
+        .fixedSize()
+        .help("Locking undoes all input changes, including those in System Settings. Choose another microphone here or select Follow System Input to unlock.")
     }
 }
 

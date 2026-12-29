@@ -18,6 +18,10 @@ final class QuitPolicyTests: XCTestCase {
         for reason in [kAEShutDown, kAERestart, kAEReallyLogOut, kAELogOut] {
             let event = quitEvent(reason: OSType(reason))
             XCTAssertEqual(QuitPolicy.reply(to: event, relaunching: false, hasMuteChanges: true), .terminateNow)
+
+            let attributeEvent = quitEvent()
+            attributeEvent.setAttribute(NSAppleEventDescriptor(enumCode: OSType(reason)), forKeyword: AEKeyword(kAEQuitReason))
+            XCTAssertEqual(QuitPolicy.reply(to: attributeEvent, relaunching: false, hasMuteChanges: true), .terminateNow)
         }
     }
 

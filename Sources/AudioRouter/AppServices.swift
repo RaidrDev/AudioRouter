@@ -71,8 +71,9 @@ enum QuitPolicy {
     static func reply(to event: NSAppleEventDescriptor?, relaunching: Bool,
                       hasMuteChanges: Bool) -> NSApplication.TerminateReply {
         guard hasMuteChanges, !relaunching else { return .terminateNow }
+        let key = AEKeyword(kAEQuitReason)
         if let event, event.eventID == AEEventID(kAEQuitApplication),
-           let reason = event.paramDescriptor(forKeyword: AEKeyword(kAEQuitReason))?.enumCodeValue {
+           let reason = (event.paramDescriptor(forKeyword: key) ?? event.attributeDescriptor(forKeyword: key))?.enumCodeValue {
             switch reason {
             case OSType(kAEShutDown), OSType(kAERestart), OSType(kAEReallyLogOut), OSType(kAELogOut):
                 return .terminateNow

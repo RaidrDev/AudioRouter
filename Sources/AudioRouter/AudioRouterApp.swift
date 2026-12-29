@@ -22,11 +22,25 @@ struct AudioRouterApp: App {
     @StateObject private var launchAtLogin = LaunchAtLoginController()
 
     var body: some Scene {
-        MenuBarExtra("AudioRouter", systemImage: "hifispeaker.fill") {
+        MenuBarExtra {
             MenuContentView(services: appDelegate.services)
                 .environmentObject(updater)
                 .environmentObject(launchAtLogin)
+        } label: {
+            MenuBarIcon(microphone: appDelegate.services.microphone)
         }
         .menuBarExtraStyle(.window)
+    }
+}
+
+private struct MenuBarIcon: View {
+    @ObservedObject var microphone: MicrophoneController
+
+    var body: some View {
+        if microphone.muted == true {
+            Label("Microphone muted", systemImage: "mic.slash.fill")
+        } else {
+            Label("AudioRouter", systemImage: "hifispeaker.fill")
+        }
     }
 }

@@ -11,6 +11,16 @@
         }
       }
     },
+    "%@ is disconnected. Lock resumes when it returns." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ no está conectado. Se volverá a fijar cuando se conecte."
+          }
+        }
+      }
+    },
     "%@ is the system's default output" : {
       "localizations" : {
         "es" : {
@@ -178,6 +188,16 @@
         }
       }
     },
+    "Couldn't change microphone mute." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo cambiar el estado de silencio del micrófono."
+          }
+        }
+      }
+    },
     "Couldn't route %@. %@" : {
       "localizations" : {
         "en" : {
@@ -190,6 +210,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No se pudo enrutar %@. %@"
+          }
+        }
+      }
+    },
+    "Couldn't switch to %@. Select it again to retry." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo cambiar a %@. Vuelve a seleccionarlo para reintentar."
+          }
+        }
+      }
+    },
+    "Follow System Input" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usar la entrada del sistema"
           }
         }
       }
@@ -214,12 +254,72 @@
         }
       }
     },
+    "Keep the selected microphone as the system input when headphones connect" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mantener el micrófono elegido como entrada del sistema al conectar auriculares"
+          }
+        }
+      }
+    },
     "Launch at Login" : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Iniciar con el sistema"
+          }
+        }
+      }
+    },
+    "Lock paused" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fijación en pausa"
+          }
+        }
+      }
+    },
+    "Lock to…" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fijar…"
+          }
+        }
+      }
+    },
+    "Locked" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fijado"
+          }
+        }
+      }
+    },
+    "Locking…" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fijando…"
+          }
+        }
+      }
+    },
+    "MICROPHONE" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MICRÓFONO"
           }
         }
       }
@@ -234,6 +334,36 @@
         }
       }
     },
+    "Microphone Mute Shortcut" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Atajo para silenciar el micrófono"
+          }
+        }
+      }
+    },
+    "Microphone muted" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Micrófono silenciado"
+          }
+        }
+      }
+    },
+    "Mute" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Silenciar"
+          }
+        }
+      }
+    },
     "Mute %@" : {
       "localizations" : {
         "es" : {
@@ -244,12 +374,32 @@
         }
       }
     },
+    "Mute unavailable" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se puede silenciar"
+          }
+        }
+      }
+    },
     "No app is playing audio right now. You can add one to set it up before it plays." : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ninguna app está sonando ahora. Puedes añadir una para configurarla antes de que suene."
+          }
+        }
+      }
+    },
+    "No input device" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sin dispositivo de entrada"
           }
         }
       }
@@ -270,6 +420,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "DISPOSITIVOS DE SALIDA"
+          }
+        }
+      }
+    },
+    "Off" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Desactivado"
           }
         }
       }
@@ -364,6 +524,16 @@
         }
       }
     },
+    "Shortcut unavailable. Choose another in Settings." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Atajo no disponible. Elige otro en Ajustes."
+          }
+        }
+      }
+    },
     "Sound Effects" : {
       "localizations" : {
         "es" : {
@@ -380,6 +550,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Quedarse en silencio hasta que vuelva"
+          }
+        }
+      }
+    },
+    "Switching to %@…" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cambiando a %@…"
           }
         }
       }
@@ -450,6 +630,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Dispositivo desconocido"
+          }
+        }
+      }
+    },
+    "Unmute" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reactivar"
           }
         }
       }

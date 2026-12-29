@@ -155,6 +155,36 @@ final class FakeDeviceSource: OutputDeviceSource {
 }
 
 @MainActor
+final class FakeInputSource: InputDeviceSource {
+    var list: [InputDevice] = []
+    var currentID: AudioObjectID?
+    var mutes: [String: Bool] = [:]
+    let changes = ObserverList(), muteChanges = ObserverList()
+    var rejectDefault = false, deferDefault = false, rejectMute = false
+    private(set) var writes: [AudioObjectID] = []
+    private(set) var muteWrites = 0
+
+    func devices() -> [InputDevice] { list }
+    func defaultID() -> AudioObjectID? { currentID }
+    func setDefault(_ device: InputDevice) throws {
+        writes.append(device.objectID)
+        if rejectDefault { throw CoreAudioError.noResponse }
+        if !deferDefault { currentID = device.objectID }
+        changes.fire()
+    }
+    func isMuted(_ device: InputDevice) -> Bool? { mutes[device.uid] }
+    func setMuted(_ muted: Bool, of device: InputDevice) throws {
+        muteWrites += 1
+        if rejectMute { throw CoreAudioError.noResponse }
+        mutes[device.uid] = muted
+    }
+    func observeDevices(_ handler: @escaping @MainActor () -> Void) -> AnyObject? { changes.add(handler) }
+    func observeMute(of device: InputDevice, _ handler: @escaping @MainActor () -> Void) -> AnyObject? {
+        muteChanges.add(handler)
+    }
+}
+
+@MainActor
 final class FakeAlertVolume: AlertVolumeControlling {
     var value: Float = 0.5
     var reads = 0, writes = 0

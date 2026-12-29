@@ -6,15 +6,18 @@ import Combine
 final class AppServices {
     let processStore: AudioProcessStore
     let systemAudio: SystemAudioController
+    let microphone: MicrophoneController
     let routing: RoutingManager
     private var subscriptions = Set<AnyCancellable>()
     private var isStarted = false
 
     init(processStore: AudioProcessStore = AudioProcessStore(),
          systemAudio: SystemAudioController = SystemAudioController(),
+         microphone: MicrophoneController = MicrophoneController(),
          routing: RoutingManager = RoutingManager()) {
         self.processStore = processStore
         self.systemAudio = systemAudio
+        self.microphone = microphone
         self.routing = routing
     }
 
@@ -25,6 +28,7 @@ final class AppServices {
 
         // Devices first: with them known, the first list of apps can be routed right away.
         systemAudio.start()
+        microphone.start()
         systemAudio.$outputs
             .sink { [routing] in routing.update(devices: $0.devices, defaultDeviceUID: $0.defaultUID) }
             .store(in: &subscriptions)
@@ -44,6 +48,7 @@ final class AppServices {
     }
 
     private func didWake() {
+        microphone.refresh()
         systemAudio.refreshDevices()
         processStore.refresh()
         routing.systemDidWake()
@@ -52,6 +57,7 @@ final class AppServices {
     func panelVisibilityChanged(_ visible: Bool) {
         systemAudio.setPanelVisible(visible)
         if visible {
+            microphone.refresh()
             processStore.refresh()
             routing.refreshPermission()
         }

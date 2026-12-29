@@ -160,9 +160,18 @@ struct Scenario {
         AppPreferenceStore(defaults: defaults).save(preferences)
         AppPreferenceStore(defaults: defaults).saveFallback(fallback)
         let scheduler = ManualScheduler()
+        let inputs = FakeInputSource()
+        let mic = InputDevice(objectID: 4, uid: "builtin", name: Self.isSpanish ? "Micrófono del MacBook Pro" : "MacBook Pro Microphone")
+        inputs.list = [mic]
+        inputs.currentID = mic.objectID
+        inputs.mutes[mic.uid] = name == "volume"
+        let microphone = MicrophoneController(source: inputs, scheduler: scheduler, store: AppPreferenceStore(defaults: defaults))
+        if name == "main" { microphone.lock(to: mic) }
+        if name == "missing" { microphone.lock(to: InputDevice(objectID: 5, uid: "usb", name: "USB Mic")) }
         return AppServices(
             processStore: AudioProcessStore(source: processes, scheduler: scheduler),
             systemAudio: SystemAudioController(source: devices, alert: alert, scheduler: scheduler),
+            microphone: microphone,
             routing: RoutingManager(store: AppPreferenceStore(defaults: defaults), permission: FakePermission(permission), scheduler: scheduler) { [failsToRoute] process, device, source, gain, _ in
                 if failsToRoute { throw CoreAudioError.noResponse }
                 let route = FakeRoute(process: process, device: device, source: source, gain: gain)

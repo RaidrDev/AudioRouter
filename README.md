@@ -29,8 +29,24 @@ Requires macOS 14.4 or later, on Apple Silicon or Intel.
 - **Updates itself**, with signed updates and after asking you.
 - **Speaks English and Spanish.**
 
-It doesn't route microphones, play one app on several devices at once, or have an
+It doesn't route microphones per app, play one app on several devices at once, or have an
 equalizer. Apps it routes play in stereo.
+
+### Microphone controls (in the source build)
+
+In the panel, choose **Lock to…** and select your Mac or USB microphone. AudioRouter
+restores it if macOS switches the default input to a Bluetooth headset. This helps
+keep playback in stereo when calls use the system input. An app that explicitly
+opens the headset microphone can still switch it to call mode. If the chosen mic
+disconnects, macOS picks the fallback until it returns. Choose **Follow System
+Input** to stop restoring the mic.
+
+**Mute** affects the current default input, including a fallback, and requires a
+device-wide mute control. The menu bar shows a crossed-out mic while that input
+is muted. Mute stays with the device when the input changes. To toggle from
+another app, choose **Settings → Microphone Mute Shortcut**. It's off by default.
+These controls use Core Audio properties and a registered shortcut without
+recording the mic or monitoring keystrokes.
 
 ## Two things to try first
 

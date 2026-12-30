@@ -101,6 +101,10 @@ summary { cursor: pointer; }
 .trust h3:not(:first-child) { margin-top: 28px; }
 .download img { margin: 0 0 20px -7px; }
 .download h2 + p { margin: 12px 0 24px; }
+.star { display: flex; gap: 9px; max-width: 26em; margin-top: 18px; font-size: 16px; color: var(--soft); text-wrap: pretty; }
+.star svg { margin-top: .17em; }
+.star a { color: var(--ink); }
+.star a:focus-visible { outline-offset: 1px; }
 .download details { font-size: 16px; margin-top: 16px; }
 .download summary { padding-block: 8px; }
 pre { overflow-x: auto; margin: 12px 0; padding: 16px; border-radius: 10px; background: var(--ink); color: white; font: 14px/1.7 ui-monospace, Menlo, monospace; text-align: left; }

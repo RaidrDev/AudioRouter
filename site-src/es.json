@@ -42,6 +42,7 @@
   "s3": "Permite grabar el audio",
   "s3_text": "macOS te pedirá permiso para que AudioRouter grabe el audio del sistema. Para llevar el sonido de una app a otro sitio, primero tiene que leerlo. Va directo al dispositivo: no se guarda ni se envía.",
   "download_button": "Descargar",
+  "star_text": "Es gratis y de código abierto. Si te resulta útil, puedes <a href=\"{{repo}}\">darle una estrella en GitHub</a>.",
   "verify_title": "Comprobar la descarga",
   "verify_text": "Ejecuta esto en Terminal. El resultado debe coincidir con la segunda línea:",
   "app_list_help": "La lista muestra las apps que están reproduciendo algo y las que ya configuraste. Reproduce algo en la app, o usa «Añadir app» para configurarla de antemano.",

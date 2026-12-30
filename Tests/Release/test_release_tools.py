@@ -334,6 +334,19 @@ class Site(unittest.TestCase):
         self.assertEqual(self.build.readme(ready, older), draft)
         self.assertEqual(self.build.readme(draft, older), draft)
 
+    def test_download_redirects_include_new_and_historical_versions(self):
+        with tempfile.TemporaryDirectory() as folder:
+            site = Path(folder)
+            (site / "appcast.xml").write_text(r.add_to_appcast(PUBLISHED, **NEW))
+            with mock.patch.object(self.build, "SITE", site):
+                redirects = self.build.legacy_download_redirects().splitlines()
+        self.assertEqual(redirects[0], f"/AudioRouter-9.0.0.dmg {NEW['url']} 301")
+        self.assertEqual(len(redirects), 5)
+        self.assertIn(f"/AudioRouter-0.2.1.dmg {r.asset_url('0.2.1')} 301", redirects)
+        self.assertEqual(redirects[-1], (
+            f"/AudioRouter-0.1.0.dmg {r.REPO_URL}/releases/download/v0.1.1/AudioRouter-0.1.0.dmg 301"
+        ))
+
     def test_mismatches_with_the_real_file_are_found(self):
         with tempfile.NamedTemporaryFile() as file:
             file.write(b"x" * 2_000_000)
@@ -353,6 +366,14 @@ class Site(unittest.TestCase):
 
 
 class Links(unittest.TestCase):
+    def test_release_checks_send_a_user_agent(self):
+        url = r.SITE_URL + "/appcast.xml"
+        with mock.patch.object(r.urllib.request, "urlopen") as urlopen:
+            self.assertIs(r.open_url(url, timeout=30), urlopen.return_value)
+        request = urlopen.call_args.args[0]
+        self.assertEqual(request.full_url, url)
+        self.assertEqual(request.get_header("User-agent"), "AudioRouter-release-check")
+
     def test_the_old_domain_redirects_permanently_to_cloudflare(self):
         config = json.loads((ROOT / "site/vercel.json").read_text())
         self.assertEqual(config["redirects"], [

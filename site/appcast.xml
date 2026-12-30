@@ -6,6 +6,23 @@
     <description>Actualizaciones de AudioRouter</description>
     <language>es</language>
     <item>
+      <title>Version 0.4.1</title>
+      <sparkle:version>7</sparkle:version>
+      <sparkle:shortVersionString>0.4.1</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>14.4</sparkle:minimumSystemVersion>
+      <pubDate>Wed, 30 Dec 2026 18:00:33 +0000</pubDate>
+      <sparkle:fullReleaseNotesLink>https://github.com/RaidrDev/AudioRouter/releases</sparkle:fullReleaseNotesLink>
+      <description><![CDATA[<h3>Added</h3>
+<ul><li>When a new version is available, the menu bar icon gets a dot and the panel an "Update Available" row. Automatic checks no longer open a window for it, unless the update is critical.</li></ul>
+<h3>Fixed</h3>
+<ul><li>The update window no longer opens hidden behind other windows.</li></ul>]]></description>
+      <enclosure
+          url="https://github.com/RaidrDev/AudioRouter/releases/download/v0.4.1/AudioRouter-0.4.1.dmg"
+          sparkle:edSignature="bBSFIILyoXe0V7HBwGeyx5anLJEDDMufC64TS8RYYa2R2ovuKYC794XxReAbVWpwTCM235zRpIUjnibpUbmaAQ=="
+          length="3131394"
+          type="application/octet-stream" />
+    </item>
+    <item>
       <title>Version 0.4.0</title>
       <sparkle:version>6</sparkle:version>
       <sparkle:shortVersionString>0.4.0</sparkle:shortVersionString>

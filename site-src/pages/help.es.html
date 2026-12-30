@@ -23,6 +23,10 @@
 <p>Las demás apps y el volumen del propio Mac se quedan como estaban. No hace falta elegir una salida: con «Predeterminado del sistema», la app sigue la salida que use el Mac en cada momento y conserva allí su volumen.</p>
 <p><strong>Para volver atrás,</strong> haz clic otra vez en el altavoz para quitar el silencio, o arrastra el control hasta la marca, que es el 100 %. Una app al 100 % con «Predeterminado del sistema» suena como si AudioRouter no estuviera.</p>
 
+<h2 id="microfono">Elige y silencia el micrófono</h2>
+<p>Abre el panel y elige <strong>Micrófono → Fijar…</strong> para mantener el micro del Mac o un micro USB como entrada del sistema. Si lo desconectas, macOS usa otro hasta que vuelva. Para dejar de fijarlo, elige <strong>Usar la entrada del sistema</strong>. Las apps que abren directamente el micro de los auriculares Bluetooth aún pueden activar el modo llamada.</p>
+<p>Usa <strong>Silenciar</strong> en el panel o activa <strong>Atajo para silenciar el micrófono</strong> en el menú de ajustes. Puedes elegir Control–Mayúsculas–Comando–M u Opción–Mayúsculas–Comando–M. Si cambias de entrada, el dispositivo sigue silenciado. En algunos dispositivos aparece <strong>No se puede silenciar</strong>.</p>
+
 <h2 id="permiso">El permiso para grabar audio</h2>
 <p>La primera vez que eliges un dispositivo o cambias el volumen de una app, macOS pregunta si AudioRouter puede grabar el audio del sistema. No existe un permiso más limitado para mover el sonido: para reproducir una app en otro sitio, AudioRouter tiene que leer antes su audio. Lo pasa directamente al dispositivo, sin guardarlo ni enviarlo a ninguna parte.</p>
 <p>Si dijiste que no, las apps siguen sonando donde siempre. Para cambiarlo:</p>
@@ -44,9 +48,12 @@
 <h3>Se corta el principio de un sonido tras una pausa larga</h3>
 <p>Después de 30 segundos en silencio, AudioRouter libera el dispositivo para que el Mac pueda entrar en reposo. Algunos dispositivos, sobre todo los Bluetooth, tardan un momento en volver a activarse.</p>
 
+<h3>Una app vuelve a reproducir sin sonido tras una pausa</h3>
+<p>En macOS 26, AudioRouter intenta recuperar el sonido si la app sigue muda al reanudar la reproducción. Si el panel sigue indicando que espera sonido, prueba a seleccionar de nuevo la salida.</p>
+
 <h2 id="limites">Qué no puede hacer</h2>
 <ul>
-  <li>No enruta micrófonos. En una videollamada mueve lo que oyes, no lo que dices.</li>
+  <li>No enruta micrófonos por app. En una videollamada mueve lo que oyes, no lo que dices.</li>
   <li>Reproduce cada app en un dispositivo, no en varios a la vez.</li>
   <li>No tiene ecualizador ni efectos.</li>
   <li>El sonido envolvente se reproduce en estéreo en las apps que enruta.</li>

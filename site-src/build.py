@@ -26,7 +26,7 @@ LEGACY_RELEASE_TAGS = {"0.1.0": "v0.1.1"}
 # The oldest version that does what the pages say. Raise it when the copy mentions something
 # new. While the updater still offers an older one, every page says it's a draft and
 # site/vercel.json refuses to deploy it to production.
-DESCRIBES = "0.3.0"
+DESCRIBES = "0.4.0"
 PAGES = {
     "index": {"en": "/", "es": "/es/"},
     "help": {"en": "/help/", "es": "/es/ayuda/"},

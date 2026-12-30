@@ -56,6 +56,8 @@
   "g2": "Turn down or mute one app",
   "g1_id": "two-outputs",
   "g2_id": "one-app-volume",
+  "g3": "Choose and mute your microphone",
+  "g3_id": "microphone",
   "toc": "On this page",
   "social_text": "by RaidrDev, for macOS {{minimum_os}} or later. Free and open source.",
   "f1_alt": "Three apps in the panel: Music at 40% on AirPods Pro, Safari at 130% on the system default and FaceTime muted.",

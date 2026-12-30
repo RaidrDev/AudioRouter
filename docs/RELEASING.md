@@ -30,19 +30,33 @@ Never change these. `release.sh` refuses to build if they do change:
    full clone.
 2. In `CHANGELOG.md`, describe the version under `## [x.y.z] - date`. That text becomes the
    GitHub notes and what the updater shows. `build` refuses to start without a date.
-3. `./release.sh dry-run` builds, packages and checks everything without your keys and without
-   sending anything out. Merge to `main`.
+3. Update the README and both languages of the site in `site-src/`. Set `DESCRIBES` in
+   `site-src/build.py` to the version the pages describe and run `python3 site-src/build.py`.
+   The generated draft notice and download link use the version still on offer in the appcast.
+   Run `./release.sh dry-run` to build, package and check everything without release keys or
+   uploads. Open a release preparation PR against `main` and merge after review.
 4. On a clean `main`, `./release.sh build` signs, notarizes and leaves the result in
    `build/release/<version>`. Install that disk image and try it.
 5. `./release.sh draft` uploads it as a **draft**. Review it on GitHub and publish it.
 6. `./release.sh appcast` downloads the public file, checks it's the one you built and adds it
    to `site/appcast.xml`, and rebuilds the website and the README's notice with the new version.
    Commit it. If it fails halfway, fix the cause and run it again.
-7. Deploy the site: `cd site && vercel --prod`, then
-   `vercel alias set <deployment> audiorouter-app.vercel.app`. **This is what offers the update
-   to everyone.** Vercel refuses a production deployment while the pages describe a version
-   newer than the one in the appcast (`DESCRIBES` in `site-src/build.py`). Until then every
-   page carries a draft notice.
+7. Deploy `site/` to the Cloudflare Pages project `audiorouter`. Before deploying, check that
+   `site/release.json` has `"ready": true`. The repository's GitHub Actions only check the site.
+   In Cloudflare, check **Workers & Pages → audiorouter → Settings → Builds & deployments**
+   for Git integration and automatic production deployments. If enabled for the production
+   branch, pushing the appcast commit can offer the update immediately. Keep draft builds off
+   production. For a manual deployment from the release commit at the repository root, run:
+
+   ```sh
+   python3 site-src/build.py --check &&
+     grep -q '"ready": true' site/release.json &&
+     npx wrangler pages deploy site --project-name audiorouter --branch main
+   ```
+
+   Use the production branch shown in Pages if it differs from `main`. Cloudflare serves the
+   update; Vercel keeps redirecting the old domain.
+
 8. `./release.sh verify` downloads every published version and checks its size and signature,
    and that the feed and the home page people get are the ones in the repository, not a draft.
 
@@ -52,19 +66,22 @@ is still there.
 
 ## Going back
 
-If something is wrong after step 7, point the domain at the production deployment that was
-there before:
+If something is wrong after step 7, open **Workers & Pages → audiorouter → Deployments**.
+Choose the previous successful production deployment and select **Rollback to this
+deployment**. For an authenticated CLI rollback, list production deployments and pass the
+previous deployment ID to the Pages API:
 
 ```sh
-cd site
-vercel ls --prod                                                  # find the previous one
-vercel alias set <previous deployment> audiorouter-app.vercel.app
-curl -s https://audiorouter-app.vercel.app/appcast.xml | grep shortVersionString
+npx wrangler pages deployment list --project-name audiorouter --environment production
+curl --fail-with-body --request POST \
+  --header "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
+  "https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/pages/projects/audiorouter/deployments/${DEPLOYMENT_ID}/rollback"
+curl -fsSL https://audiorouter-app.vercel.app/appcast.xml | grep shortVersionString
 ```
 
-Feed, pages and old downloads go back together, at once, with nothing to build. Don't edit the
-feed instead: the home page would keep offering the broken disk image. Then revert the commit of
-step 6 in `main`, so the repository says the same as the site and `./release.sh verify` passes.
+Feed, pages and old downloads go back together. Then revert the commit of step 6 in
+`main`, so the repository agrees with the site and `./release.sh verify` passes. If Pages
+deploys from Git automatically, check the production site again after the revert builds.
 
 Leave the release on GitHub, because someone may be downloading it. Copies that already updated
 don't go back: they need a new version with a build number higher than the one that was withdrawn.

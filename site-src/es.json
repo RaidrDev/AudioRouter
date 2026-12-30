@@ -56,6 +56,8 @@
   "g2": "Baja o silencia una sola app",
   "g1_id": "dos-salidas",
   "g2_id": "volumen-de-una-app",
+  "g3": "Elige y silencia el micrófono",
+  "g3_id": "microfono",
   "toc": "En esta página",
   "social_text": "de RaidrDev, para macOS {{minimum_os}} o posterior. Gratis y de código abierto.",
   "f1_alt": "Tres apps en el panel: Música al 40 % en los AirPods Pro, Safari al 130 % en la salida predeterminada y FaceTime silenciada.",

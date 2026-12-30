@@ -5,11 +5,12 @@ browser on the speakers and your music on the headphones, at the same time.
 Free and open source.
 
 <!-- version on offer, written by site-src/build.py -->
+> **This describes version 0.4.0, which isn't out yet.** The download is still 0.3.0: the [changelog](CHANGELOG.md) says what each one has. The help and privacy pages will be online with the new version.
 <!-- end -->
 
 <img src="docs/readme/audiorouter-panel.png" width="646" alt="The AudioRouter 0.3.0 menu bar panel: output devices with their volume, the Sound Effects slider, and Music and Safari each with its own output and volume">
 
-**[Download](https://audiorouter.raidrdev.com)** · [Descargar en español](https://audiorouter.raidrdev.com/es/) · [Help](https://audiorouter.raidrdev.com/help/) · [Privacy](https://audiorouter.raidrdev.com/privacy/) · [What's new](CHANGELOG.md)
+**[Download](https://audiorouter.raidrdev.com)** · [Descargar en español](https://audiorouter.raidrdev.com/es/) · <!--[-->Help<!--](https://audiorouter.raidrdev.com/help/)--> · <!--[-->Privacy<!--](https://audiorouter.raidrdev.com/privacy/)--> · [What's new](CHANGELOG.md)
 
 Requires macOS 14.4 or later, on Apple Silicon or Intel.
 
@@ -32,9 +33,9 @@ Requires macOS 14.4 or later, on Apple Silicon or Intel.
 It doesn't route microphones per app, play one app on several devices at once, or have an
 equalizer. Apps it routes play in stereo.
 
-### Microphone controls (in the source build)
+### Microphone controls
 
-In the panel, choose **Lock to…** and select your Mac or USB microphone. AudioRouter
+In the panel, choose **Microphone → Lock to…** and select your Mac or USB microphone. AudioRouter
 restores it after any change to the default input, including a manual change in
 System Settings. Locking a Mac or USB mic helps keep Bluetooth playback in
 stereo when calls use the system input. To change the input, choose another
@@ -65,10 +66,10 @@ check the input and choose **Unmute** if needed.
 
 ## Two things to try first
 
-- [Spotify on the headphones, Chrome on the speakers](https://audiorouter.raidrdev.com/help/#two-outputs)
-  ([en español](https://audiorouter.raidrdev.com/es/ayuda/#dos-salidas))
-- [Turn down or mute one app](https://audiorouter.raidrdev.com/help/#one-app-volume)
-  ([en español](https://audiorouter.raidrdev.com/es/ayuda/#volumen-de-una-app))
+- <!--[-->Spotify on the headphones, Chrome on the speakers<!--](https://audiorouter.raidrdev.com/help/#two-outputs)-->
+  (<!--[-->en español<!--](https://audiorouter.raidrdev.com/es/ayuda/#dos-salidas)-->)
+- <!--[-->Turn down or mute one app<!--](https://audiorouter.raidrdev.com/help/#one-app-volume)-->
+  (<!--[-->en español<!--](https://audiorouter.raidrdev.com/es/ayuda/#volumen-de-una-app)-->)
 
 ## Install
 
@@ -81,7 +82,7 @@ check the input and choose **Unmute** if needed.
 If you said no, turn it on in System Settings → Privacy & Security → Screen &
 System Audio Recording → System Audio Recording Only. To uninstall, quit it from
 its settings menu and move it to the Trash; the
-[help page](https://audiorouter.raidrdev.com/help/#uninstall) covers the rest.
+<!--[-->help page<!--](https://audiorouter.raidrdev.com/help/#uninstall)--> covers the rest.
 
 ## How it works
 

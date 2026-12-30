@@ -2,6 +2,23 @@
 
 Versions follow [Semantic Versioning](https://semver.org). Dates are year-month-day.
 
+## [0.4.0] - 2026-12-30
+
+### Added
+
+- Lock the Mac's input to your preferred microphone from the menu bar. A Mac or USB mic can
+  keep Bluetooth playback in stereo during calls that use the system input. Apps that open
+  the headset mic directly can still trigger call mode.
+- Mute or unmute the microphone from the panel or with a global shortcut you enable in
+  settings. Some devices don't support mute.
+
+### Fixed
+
+- On macOS 26, AudioRouter tries to restore sound when a routed app comes back silent after
+  a pause.
+- If an output fails to stop during a pause, AudioRouter replaces the route so it can play
+  again on that device.
+
 ## [0.3.0] - 2026-12-24
 
 ### Added

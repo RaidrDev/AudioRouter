@@ -31,10 +31,12 @@
 <link rel="apple-touch-icon" href="/assets/icon-256.png">
 <link rel="preload" href="/assets/fonts/hanken-grotesk.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/styles.css">
+<meta name="robots" content="noindex">
 </head>
 <body>
 <a class="skip-link" href="#main">Skip to content</a>
 <header class="site-header">
+<p class="draft" role="note">Draft for version 0.4.0. The download is still 0.3.0.</p>
 
   <div class="wrap">
     <a class="brand" href="/"><img src="/assets/favicon-64.png" alt="" width="34" height="34">AudioRouter</a>
@@ -49,7 +51,7 @@
 </header>
 <main id="main" tabindex="-1">
 <div class="wrap page">
-<nav class="toc" aria-labelledby="toc"><p id="toc">On this page</p><ul><li><a href="#two-outputs">Spotify on the headphones, Chrome on the speakers</a></li><li><a href="#one-app-volume">Turn down or mute one app</a></li><li><a href="#permission">The audio recording permission</a></li><li><a href="#problems">If something doesn't work</a></li><li><a href="#limits">What it can't do</a></li><li><a href="#requirements">Requirements</a></li><li><a href="#updates">Updates</a></li><li><a href="#uninstall">Uninstall</a></li></ul></nav>
+<nav class="toc" aria-labelledby="toc"><p id="toc">On this page</p><ul><li><a href="#two-outputs">Spotify on the headphones, Chrome on the speakers</a></li><li><a href="#one-app-volume">Turn down or mute one app</a></li><li><a href="#microphone">Choose and mute your microphone</a></li><li><a href="#permission">The audio recording permission</a></li><li><a href="#problems">If something doesn't work</a></li><li><a href="#limits">What it can't do</a></li><li><a href="#requirements">Requirements</a></li><li><a href="#updates">Updates</a></li><li><a href="#uninstall">Uninstall</a></li></ul></nav>
 <article class="prose">
 <h1>Help</h1>
 
@@ -70,6 +72,10 @@
 </ol>
 <p>The other apps and the Mac's own volume stay as they were. You don't have to choose an output: with System Default, the app follows whichever output your Mac is using and keeps its volume there.</p>
 <p><strong>To go back,</strong> click the speaker again to unmute, or drag the slider to the mark, which is 100%. An app at 100% on System Default plays as if AudioRouter weren't there.</p>
+
+<h2 id="microphone">Choose and mute your microphone</h2>
+<p>Open the panel and choose <strong>Microphone → Lock to…</strong> to keep your Mac or USB mic as the system input. If it disconnects, macOS picks a fallback until it returns. Choose <strong>Follow System Input</strong> to unlock. Apps that open the Bluetooth headset mic directly can still trigger call mode.</p>
+<p>Use <strong>Mute</strong> in the panel or enable <strong>Microphone Mute Shortcut</strong> in the settings menu. Choose Control–Shift–Command–M or Option–Shift–Command–M. Mute stays with the device when you switch inputs. Some devices show <strong>Mute unavailable</strong>.</p>
 
 <h2 id="permission">The audio recording permission</h2>
 <p>The first time you choose a device or change the volume of an app, macOS asks whether AudioRouter can record system audio. There's no narrower permission for moving sound: to play an app somewhere else, AudioRouter has to read its audio first. It passes it straight to the device, without saving it or sending it anywhere.</p>
@@ -93,9 +99,12 @@
 <h3>The start of a sound is cut off after a long pause</h3>
 <p>After 30 seconds of silence, AudioRouter releases the device so your Mac can sleep. Some devices, especially Bluetooth ones, take a moment to wake up again.</p>
 
+<h3>A routed app comes back silent after a pause</h3>
+<p>On macOS 26, AudioRouter tries to restore the route if it stays silent after playback resumes. If it still says it’s waiting for sound, try selecting the output again.</p>
+
 <h2 id="limits">What it can't do</h2>
 <ul>
-  <li>It doesn't route microphones. In a video call, it moves what you hear, not what you say.</li>
+  <li>It doesn't route microphones per app. In a video call, it moves what you hear, not what you say.</li>
   <li>It plays each app on one device, not on several at once.</li>
   <li>It has no equalizer or effects.</li>
   <li>Surround sound is played in stereo for the apps it routes.</li>

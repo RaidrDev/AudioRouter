@@ -53,17 +53,15 @@ final class UpdaterController: NSObject, ObservableObject, SPUUpdaterDelegate, @
 
     var supportsGentleScheduledUpdateReminders: Bool { true }
 
-    /// Never, so that an automatic check can't take the focus from whatever the user is doing.
+    /// Only critical updates, so that an ordinary automatic check can't take the focus from whatever
+    /// the user is doing.
     func standardUserDriverShouldHandleShowingScheduledUpdate(_ update: SUAppcastItem, andInImmediateFocus immediateFocus: Bool) -> Bool {
-        false
+        update.isCriticalUpdate
     }
 
     func standardUserDriverWillHandleShowingUpdate(_ handleShowingUpdate: Bool, forUpdate update: SUAppcastItem, state: SPUUserUpdateState) {
-        if state.userInitiated {
-            attention.bringForward()
-        } else if !handleShowingUpdate {
-            attention.scheduledUpdateFound(version: update.displayVersionString)
-        }
+        attention.updateFound(version: update.displayVersionString,
+                              userInitiated: state.userInitiated, sparkleShowsIt: handleShowingUpdate)
     }
 
     func standardUserDriverWillShowModalAlert() {

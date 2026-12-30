@@ -3,8 +3,9 @@ import AppKit
 /// What AudioRouter does around Sparkle's windows, kept apart from Sparkle so it can be tested.
 ///
 /// AudioRouter has no Dock icon (LSUIElement), so a window it shows can end up behind other apps.
-/// Checks the user asks for bring Sparkle forward; updates Sparkle finds by itself only leave a
-/// reminder in the menu bar and the panel until the user deals with them.
+/// Checks the user asks for bring Sparkle forward. Updates Sparkle finds by itself leave a
+/// reminder in the menu bar and the panel until the user deals with them, and only the ones it
+/// shows anyway, the critical ones, bring their window forward too.
 @MainActor
 final class UpdateAttention: ObservableObject {
     /// The version waiting for the user, if Sparkle found one on its own.
@@ -40,8 +41,11 @@ final class UpdateAttention: ObservableObject {
         }
     }
 
-    func scheduledUpdateFound(version: String) {
-        pendingVersion = version
+    /// Sparkle doesn't activate the app for a window it opens by itself long after launch, so one
+    /// it shows has to be brought forward as well.
+    func updateFound(version: String, userInitiated: Bool, sparkleShowsIt: Bool) {
+        if !userInitiated { pendingVersion = version }
+        if userInitiated || sparkleShowsIt { bringForward() }
     }
 
     /// Installed, skipped, postponed or failed: there is nothing left to remind about.

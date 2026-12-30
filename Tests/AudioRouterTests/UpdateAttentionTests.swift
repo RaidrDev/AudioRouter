@@ -35,7 +35,7 @@ final class UpdateAttentionTests: XCTestCase {
 
     func testScheduledUpdateOnlyLeavesAReminderUntilTheSessionEnds() {
         XCTAssertNil(attention.pendingVersion)
-        attention.scheduledUpdateFound(version: "0.4.1")
+        attention.updateFound(version: "0.4.1", userInitiated: false, sparkleShowsIt: false)
         runQueued()
         XCTAssertEqual(attention.pendingVersion, "0.4.1")
         XCTAssertEqual(log, [], "A scheduled update must not take the focus")
@@ -46,6 +46,20 @@ final class UpdateAttentionTests: XCTestCase {
         XCTAssertEqual(attention.pendingVersion, "0.4.1", "Looking at it doesn't decide anything")
 
         attention.sessionFinished()
+        XCTAssertNil(attention.pendingVersion)
+    }
+
+    func testScheduledUpdateThatSparkleShowsComesForwardAndKeepsTheReminder() {
+        attention.updateFound(version: "0.4.1", userInitiated: false, sparkleShowsIt: true)
+        runQueued()
+        XCTAssertEqual(log, ["activate", "raise"])
+        XCTAssertEqual(attention.pendingVersion, "0.4.1")
+    }
+
+    func testUpdateFoundByAManualCheckComesForwardWithoutAReminder() {
+        attention.updateFound(version: "0.4.1", userInitiated: true, sparkleShowsIt: true)
+        runQueued()
+        XCTAssertEqual(log, ["activate", "raise"])
         XCTAssertNil(attention.pendingVersion)
     }
 

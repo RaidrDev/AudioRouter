@@ -72,7 +72,7 @@ struct AudioRouterApp: App {
                 .environmentObject(appDelegate.updater)
                 .environmentObject(launchAtLogin)
         } label: {
-            MenuBarIcon(microphone: appDelegate.services.microphone)
+            MenuBarIcon(microphone: appDelegate.services.microphone, updater: appDelegate.updater)
         }
         .menuBarExtraStyle(.window)
     }
@@ -80,14 +80,38 @@ struct AudioRouterApp: App {
 
 private struct MenuBarIcon: View {
     @ObservedObject var microphone: MicrophoneController
+    @ObservedObject var updater: UpdaterController
 
     var body: some View {
         if let warning = microphone.muteWarning {
             Label(warning, systemImage: "exclamationmark.triangle.fill")
         } else if microphone.muted == true {
             Label("Microphone muted", systemImage: "mic.slash.fill")
+        } else if updater.availableVersion != nil {
+            Image(nsImage: .updateBadge)
+                .accessibilityLabel("AudioRouter, update available")
         } else {
             Label("AudioRouter", systemImage: "hifispeaker.fill")
         }
     }
+}
+
+private extension NSImage {
+    /// The usual icon with a dot in its corner. A template, so the menu bar still tints it.
+    static let updateBadge: NSImage = {
+        let symbol = NSImage(systemSymbolName: "hifispeaker.fill", accessibilityDescription: nil)!
+        let size = NSSize(width: symbol.size.width + 4, height: symbol.size.height + 2)
+        let image = NSImage(size: size, flipped: false) { _ in
+            symbol.draw(in: NSRect(origin: .zero, size: symbol.size))
+            let dot = NSRect(x: size.width - 7, y: size.height - 7, width: 7, height: 7)
+            // Clear a ring around the dot so it doesn't merge with the symbol.
+            NSGraphicsContext.current?.compositingOperation = .clear
+            NSBezierPath(ovalIn: dot.insetBy(dx: -1.5, dy: -1.5)).fill()
+            NSGraphicsContext.current?.compositingOperation = .sourceOver
+            NSBezierPath(ovalIn: dot).fill()
+            return true
+        }
+        image.isTemplate = true
+        return image
+    }()
 }

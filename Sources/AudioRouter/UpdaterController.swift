@@ -1,3 +1,4 @@
+import AppKit
 import Sparkle
 
 /// Thin wrapper around Sparkle's standard updater so SwiftUI can trigger a manual
@@ -5,24 +6,39 @@ import Sparkle
 /// permission prompt are handled by Sparkle itself using SUFeedURL/SUPublicEDKey
 /// from Info.plist.
 @MainActor
-final class UpdaterController: NSObject, ObservableObject, SPUUpdaterDelegate {
+final class UpdaterController: NSObject, ObservableObject, SPUUpdaterDelegate, @preconcurrency SPUStandardUserDriverDelegate {
     private lazy var controller = SPUStandardUpdaterController(
         startingUpdater: true,
         updaterDelegate: self,
-        userDriverDelegate: nil
+        userDriverDelegate: self
     )
 
+    private let attention = UpdateAttention(
+        // NSApp.activate() is only a request on macOS 14 and later, and a menu bar app's is often
+        // turned down. Sparkle uses this older call for the same reason.
+        activate: { NSApp.activate(ignoringOtherApps: true) },
+        raiseWindows: {
+            let windows = UpdateAttention.windows(in: NSApp.windows, from: Bundle(for: SPUUpdater.self), modal: NSApp.modalWindow)
+            for window in windows {
+                window.orderFrontRegardless()
+                window.makeKey()
+            }
+        })
+
     @Published private(set) var canCheckForUpdates = false
+    @Published private(set) var availableVersion: String?
     private(set) var isRelaunching = false
 
     override init() {
         super.init()
+        attention.$pendingVersion.assign(to: &$availableVersion)
         controller.updater.publisher(for: \.canCheckForUpdates)
             .assign(to: &$canCheckForUpdates)
     }
 
+    /// Starts a check, or brings forward the update window that is already open or waiting.
     func checkForUpdates() {
-        controller.checkForUpdates(nil)
+        attention.present { controller.checkForUpdates(nil) }
     }
 
     func updaterWillRelaunchApplication(_ updater: SPUUpdater) {
@@ -31,5 +47,30 @@ final class UpdaterController: NSObject, ObservableObject, SPUUpdaterDelegate {
 
     func updater(_ updater: SPUUpdater, didAbortWithError error: any Error) {
         isRelaunching = false
+    }
+
+    // MARK: Gentle reminders, https://sparkle-project.org/documentation/gentle-reminders
+
+    var supportsGentleScheduledUpdateReminders: Bool { true }
+
+    /// Never, so that an automatic check can't take the focus from whatever the user is doing.
+    func standardUserDriverShouldHandleShowingScheduledUpdate(_ update: SUAppcastItem, andInImmediateFocus immediateFocus: Bool) -> Bool {
+        false
+    }
+
+    func standardUserDriverWillHandleShowingUpdate(_ handleShowingUpdate: Bool, forUpdate update: SUAppcastItem, state: SPUUserUpdateState) {
+        if state.userInitiated {
+            attention.bringForward()
+        } else if !handleShowingUpdate {
+            attention.scheduledUpdateFound(version: update.displayVersionString)
+        }
+    }
+
+    func standardUserDriverWillShowModalAlert() {
+        attention.bringForward()
+    }
+
+    func standardUserDriverWillFinishUpdateSession() {
+        attention.sessionFinished()
     }
 }

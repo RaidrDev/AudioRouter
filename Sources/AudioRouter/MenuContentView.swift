@@ -52,6 +52,11 @@ struct MenuContentView: View {
 
                 Divider().opacity(0.5)
 
+                if let version = updater.availableVersion {
+                    UpdateRow(version: version) { updater.checkForUpdates() }
+                    Divider().opacity(0.5)
+                }
+
                 outputDevicesSection
 
                 Divider().opacity(0.5)
@@ -250,6 +255,37 @@ struct MenuContentView: View {
             choices.append(routing.fallback)
         }
         return choices
+    }
+}
+
+private struct UpdateRow: View {
+    let version: String
+    let show: () -> Void
+
+    var body: some View {
+        Button(action: show) {
+            HStack(spacing: 8) {
+                Image(systemName: "arrow.down.circle.fill")
+                    .foregroundStyle(.tint)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Update Available")
+                        .font(.system(size: 13, weight: .medium))
+                    Text("Version \(version)")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                Image(systemName: "chevron.right")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 8)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 }
 

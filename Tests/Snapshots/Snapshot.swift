@@ -55,7 +55,7 @@ struct Snapshot {
         services.start()
         services.panelVisibilityChanged(true)
         let view = NSHostingView(rootView: MenuContentView(services: services, isPanelVisible: true)
-            .environmentObject(UpdaterController())
+            .environmentObject(scenario.makeUpdater())
             .environmentObject(LaunchAtLoginController()))
         let window = NSWindow(contentRect: NSRect(x: -4000, y: -4000, width: 460, height: 600), styleMask: [.borderless], backing: .buffered, defer: false)
         window.appearance = appearance
@@ -106,6 +106,7 @@ struct ScreenshotBackground: View {
 
 @MainActor final class UpdaterController: ObservableObject {
     @Published var canCheckForUpdates = true
+    var availableVersion: String?
     func checkForUpdates() {}
 }
 
@@ -121,10 +122,18 @@ struct Scenario {
 
     var failsToRoute = false
     var fallback = FallbackOutput.systemDefault
+    var availableVersion: String?
+
+    func makeUpdater() -> UpdaterController {
+        let updater = UpdaterController()
+        updater.availableVersion = availableVersion
+        return updater
+    }
 
     static var all: [Scenario] {
         [
             Scenario(name: "main"),
+            Scenario(name: "update", availableVersion: "0.4.1"),
             Scenario(name: "permission", permission: .notDetermined, preferences: [:]),
             Scenario(name: "denied", permission: .denied),
             Scenario(name: "missing", devices: [speakers, monitor]),

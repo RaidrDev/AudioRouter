@@ -42,6 +42,7 @@
   "s3": "Allow audio recording",
   "s3_text": "macOS will ask to let AudioRouter record system audio. To move an app's sound, it has to read it first. It goes straight to the device and is never saved or sent.",
   "download_button": "Download",
+  "star_text": "It’s free and open source. If you find it useful, you can <a href=\"{{repo}}\">give it a star on GitHub</a>.",
   "verify_title": "Check the download",
   "verify_text": "Run this in Terminal. The result has to match the second line:",
   "app_list_help": "The list shows apps that are playing something, plus the ones you've already set up. Start playing something in the app, or use Add App to set it up in advance.",

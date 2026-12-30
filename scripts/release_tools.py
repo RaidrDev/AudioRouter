@@ -369,11 +369,16 @@ def live_problems(feed, pages, live_feed, live_pages):
     return problems
 
 
+def open_url(url, *, timeout):
+    request = urllib.request.Request(url, headers={"User-Agent": "AudioRouter-release-check"})
+    return urllib.request.urlopen(request, timeout=timeout)
+
+
 def command_check_live(args):
     """Compares the published feed and home pages with the repository."""
 
     def fetch(path):
-        with urllib.request.urlopen(SITE_URL + path, timeout=30) as response:
+        with open_url(SITE_URL + path, timeout=30) as response:
             return response.read().decode()
 
     pages = {path: (ROOT / f"site{path}index.html").read_text() for path in ("/", "/es/")}
@@ -412,7 +417,7 @@ def command_check_site(args):
     site = ROOT / "site"
     item = parse_appcast((site / "appcast.xml").read_text())[0]
     with tempfile.NamedTemporaryFile(suffix=".dmg") as file:
-        with urllib.request.urlopen(item["url"], timeout=60) as response:
+        with open_url(item["url"], timeout=60) as response:
             shutil.copyfileobj(response, file)
         file.flush()
         problems = site_problems(

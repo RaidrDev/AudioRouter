@@ -6,6 +6,23 @@
     <description>Actualizaciones de AudioRouter</description>
     <language>es</language>
     <item>
+      <title>Version 0.4.0</title>
+      <sparkle:version>6</sparkle:version>
+      <sparkle:shortVersionString>0.4.0</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>14.4</sparkle:minimumSystemVersion>
+      <pubDate>Wed, 30 Dec 2026 09:06:34 +0000</pubDate>
+      <sparkle:fullReleaseNotesLink>https://github.com/RaidrDev/AudioRouter/releases</sparkle:fullReleaseNotesLink>
+      <description><![CDATA[<h3>Added</h3>
+<ul><li>Lock the Mac's input to your preferred microphone from the menu bar. A Mac or USB mic can keep Bluetooth playback in stereo during calls that use the system input. Apps that open the headset mic directly can still trigger call mode.</li><li>Mute or unmute the microphone from the panel or with a global shortcut you enable in settings. Some devices don't support mute.</li></ul>
+<h3>Fixed</h3>
+<ul><li>On macOS 26, AudioRouter tries to restore sound when a routed app comes back silent after a pause.</li><li>If an output fails to stop during a pause, AudioRouter replaces the route so it can play again on that device.</li></ul>]]></description>
+      <enclosure
+          url="https://github.com/RaidrDev/AudioRouter/releases/download/v0.4.0/AudioRouter-0.4.0.dmg"
+          sparkle:edSignature="RrXh+dleaMd9oSL5qkQUidP1QuJrukDIAbNx+KkAMhsNNO+3tw46HFH6kzPIKH7lF8tH10fR6WhUoCHF6VMsCg=="
+          length="3106774"
+          type="application/octet-stream" />
+    </item>
+    <item>
       <title>Version 0.3.0</title>
       <sparkle:version>5</sparkle:version>
       <sparkle:shortVersionString>0.3.0</sparkle:shortVersionString>

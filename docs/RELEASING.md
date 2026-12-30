@@ -40,6 +40,8 @@ Never change these. `release.sh` refuses to build if they do change:
 5. `./release.sh draft` uploads it as a **draft**. Review it on GitHub and publish it.
 6. `./release.sh appcast` downloads the public file, checks it's the one you built and adds it
    to `site/appcast.xml`, and rebuilds the website and the README's notice with the new version.
+   The site build generates `site/_redirects` for every version in the feed, so the download
+   addresses on the old domain keep resolving.
    Commit it. If it fails halfway, fix the cause and run it again.
 7. Deploy `site/` to the Cloudflare Pages project `audiorouter`. Before deploying, check that
    `site/release.json` has `"ready": true`. The repository's GitHub Actions only check the site.

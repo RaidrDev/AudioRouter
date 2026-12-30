@@ -208,11 +208,13 @@ def legacy_download_redirects():
     """Keeps the old download addresses working after the domain move to Cloudflare Pages."""
     lines = []
     for item in release_tools.parse_appcast((SITE / "appcast.xml").read_text()):
-        if not item["url"].startswith(LEGACY_SITE + "/"):
-            continue
-        path = "/" + item["url"][len(LEGACY_SITE) + 1:]
-        tag = LEGACY_RELEASE_TAGS.get(item["version"], "v" + item["version"])
-        target = f"{release_tools.REPO_URL}/releases/download/{tag}/{path.rsplit('/', 1)[-1]}"
+        version = item["version"]
+        target = item["url"]
+        path = f"/{release_tools.dmg_name(version)}"
+        if target.startswith(LEGACY_SITE + "/"):
+            path = target[len(LEGACY_SITE):]
+            tag = LEGACY_RELEASE_TAGS.get(version, f"v{version}")
+            target = f"{release_tools.REPO_URL}/releases/download/{tag}/{path.rsplit('/', 1)[-1]}"
         lines.append(f"{path} {target} 301")
     return "\n".join(lines) + ("\n" if lines else "")
 

@@ -25,6 +25,14 @@ REPO_URL = "https://github.com/RaidrDev/AudioRouter"
 SITE_URL = "https://audiorouter.raidrdev.com"
 SPARKLE = "http://www.andymatuschak.org/xml-namespaces/sparkle"
 VERSION = re.compile(r"\d+\.\d+\.\d+")
+# The visit counter Cloudflare adds to the pages it serves (Web Analytics). Only this tag, with
+# this site's token and at the end of the body, is expected to differ from site/.
+BEACON = re.compile(
+    r'<script type="module" src="https://static\.cloudflareinsights\.com/beacon\.min\.js/v[0-9a-f]+" '
+    r'integrity="sha512-[A-Za-z0-9+/]+={0,2}" '
+    r'''data-cf-beacon='\{"version":"[0-9.]+","token":"ba28439447ee402dbc6d628ced608d70","r":1,"spa":2\}' '''
+    r'crossorigin="anonymous"></script>\n(?=</body>)'
+)
 
 
 class ReleaseError(Exception):
@@ -364,7 +372,7 @@ def live_problems(feed, pages, live_feed, live_pages):
         if links and url not in links:
             problems.append(f"{path} links to {sorted(links)}, the feed offers {url}")
         # Until the version it describes is on offer, the page in the repository is a draft.
-        if "noindex" not in pages[path] and page != pages[path]:
+        if "noindex" not in pages[path] and BEACON.sub("", page, count=1) != pages[path]:
             problems.append(f"{path} isn't the one in site/; deploy it")
     return problems
 

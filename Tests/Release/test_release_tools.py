@@ -251,6 +251,36 @@ class Publishing(unittest.TestCase):
         self.assertIn("feed", problems(page, page, feed=updated)[0], "committed but not deployed")
         self.assertIn("9.0.0", problems(page, page, feed=updated, live=updated)[0], "the page offers an older one")
 
+    def test_only_the_cloudflare_beacon_may_differ(self):
+        beacon = (
+            '<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c43" '
+            'integrity="sha512-UKNk8Gbx+kAB/w==" data-cf-beacon=\'{"version":"2024.11.0",'
+            '"token":"ba28439447ee402dbc6d628ced608d70","r":1,"spa":2}\' crossorigin="anonymous"></script>\n'
+        )
+        page = f'<body>\n<a href="{r.parse_appcast(PUBLISHED)[0]["url"]}">Download</a>\n</body>\n'
+
+        def problems(live_page):
+            return r.live_problems(PUBLISHED, {"/": page}, PUBLISHED, {"/": live_page})
+
+        def served(tag, text=page):
+            return text.replace("</body>", tag + "</body>")
+
+        self.assertEqual(problems(served(beacon)), [])
+        differences = {
+            "another host": served(beacon.replace("static.cloudflareinsights.com", "example.com")),
+            "another file": served(beacon.replace("beacon.min.js", "other.js")),
+            "another token": served(beacon.replace("ba2843", "000000")),
+            "an extra attribute": served(beacon.replace("<script ", "<script async ")),
+            "code inside": served(beacon.replace("></script>", ">alert(1)</script>")),
+            "twice": served(beacon + beacon),
+            "another script too": served("<script></script>\n" + beacon),
+            "elsewhere": page.replace("<body>\n", "<body>\n" + beacon),
+            "other text too": served(beacon, page.replace("Download", "Get it")),
+        }
+        for name, live_page in differences.items():
+            with self.subTest(name):
+                self.assertEqual(problems(live_page), ["/ isn't the one in site/; deploy it"])
+
 
 class Script(unittest.TestCase):
     """release.sh, with a codesign that says a lot, like the real one with a real app."""

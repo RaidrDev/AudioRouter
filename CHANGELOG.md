@@ -2,6 +2,18 @@
 
 Versions follow [Semantic Versioning](https://semver.org). Dates are year-month-day.
 
+## [0.4.1] - 2026-12-30
+
+### Added
+
+- When a new version is available, the menu bar icon gets a dot and the panel an "Update
+  Available" row. Automatic checks no longer open a window for it, unless the update is
+  critical.
+
+### Fixed
+
+- The update window no longer opens hidden behind other windows.
+
 ## [0.4.0] - 2026-12-30
 
 ### Added

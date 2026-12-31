@@ -113,14 +113,24 @@ struct RouteCheck {
         Report.check(heard.left.isTone(1000), "before routing it plays on the original device (\(heard))")
 
         let process = try await playerProcess()
-        let route = try ProcessRouter(process: process, outputDevice: target, source: original.format.channelCount > 2 ? original : nil, gain: 1)
+        let source = original.format.channelCount > 2 ? original : nil
+        var route = try ProcessRouter(process: process, outputDevice: target, source: source, gain: 1)
         defer { route.stop() }
         try await Task.sleep(for: .milliseconds(300))
         heard = await atOriginal.listen()
         Report.check(heard.isSilent, "a prepared route silences the original device before starting (\(heard))")
 
-        try route.start()
-        heard = await atTarget.listen(seconds: 0.7)
+        heard = try await atTarget.listenToEntrance(of: route)
+        if heard.lostBuffers {
+            Report.notice("repeating the entrance with a new route after buffer loss (entrance \(heard.entrance), \(heard))")
+            route.stop()
+            route = try ProcessRouter(process: process, outputDevice: target, source: source, gain: 1)
+            try await Task.sleep(for: .milliseconds(300))
+            heard = try await atTarget.listenToEntrance(of: route)
+            if heard.lostBuffers {
+                Report.notice("buffer loss on the repeated entrance (entrance \(heard.entrance), \(heard))")
+            }
+        }
         Report.check(heard.entrance < 0.02, "it comes in without a click (\(heard.entrance))")
         heard = await atTarget.listenForTone()
         Report.check(heard.left.isTone(1000) && heard.right.isTone(500), "left and right arrive on the right channels, at the right pitch (\(heard))")
@@ -991,7 +1001,8 @@ final class Recorder: @unchecked Sendable {
         /// Times the device went on without the recorder, or without the route.
         var missed: Int
         var skipped: Int
-        var wasCut: Bool { missed > 0 || skipped > 0 || !cuts.isEmpty }
+        var lostBuffers: Bool { missed > 0 || skipped > 0 }
+        var wasCut: Bool { lostBuffers || !cuts.isEmpty }
         var isSilent: Bool { left.peak == 0 && right.peak == 0 && othersPeak == 0 }
         var description: String {
             String(format: "L %.0f Hz %.3f, R %.0f Hz %.3f, others %.3f", left.frequency, left.peak, right.frequency, right.peak, othersPeak)
@@ -1042,8 +1053,20 @@ final class Recorder: @unchecked Sendable {
     func listen(seconds: Double = 0.5) async -> Heard {
         reset()
         let skips = AudioRenderer.skips.count
+        return await readRecording(after: seconds, startingSkips: skips)
+    }
+
+    @MainActor func listenToEntrance(of route: ProcessRouter) async throws -> Heard {
+        reset()
+        let skips = AudioRenderer.skips.count
+        try route.start()
+        return await readRecording(after: 0.7, startingSkips: skips)
+    }
+
+    private func readRecording(after seconds: Double, startingSkips: UInt32) async -> Heard {
         try? await Task.sleep(for: .seconds(seconds))
         let (recorded, missed) = lock.withLock { (channels, self.missed) }
+        let skipped = Int(AudioRenderer.skips.count &- startingSkips)
         func channel(_ index: Int) -> Channel {
             guard index < recorded.count else { return Channel(peak: 0, frequency: 0) }
             let samples = recorded[index]
@@ -1061,7 +1084,7 @@ final class Recorder: @unchecked Sendable {
         })
         return Heard(left: channel(0), right: channel(1), othersPeak: recorded.dropFirst(2).joined().map(abs).max() ?? 0,
                      entrance: max(entrance(of: 1000, in: left), entrance(of: 500, in: right)), cuts: cuts, sampleRate: device.format.sampleRate,
-                     missed: missed, skipped: Int(AudioRenderer.skips.count &- skips))
+                     missed: missed, skipped: skipped)
     }
 
     /// Now and then the virtual machine stalls and cuts the sound for some 10 ms, which spoils the
@@ -1077,9 +1100,24 @@ final class Recorder: @unchecked Sendable {
             Report.note("measuring again, the sound was cut (\(heard))")
             let others = heard.othersPeak
             heard = await listen()
+            if heard.isSilent {
+                Report.notice("silent after a cut (\(heard)); waiting up to 3 s for sound to return")
+                guard let delay = await waitForSound(timeout: 3) else {
+                    Report.fail("sound did not return within 3 s after a cut")
+                    heard.othersPeak = others
+                    return heard
+                }
+                Report.note("sound returned after \(String(format: "%.2f", delay)) s; measuring again")
+                heard = await listen()
+                if heard.isSilent {
+                    Report.fail("silent again when measuring after sound returned (\(heard))")
+                    heard.othersPeak = others
+                    return heard
+                }
+            }
             heard.othersPeak = max(heard.othersPeak, others) // Sound where there should be none still counts.
         }
-        if heard.wasCut { Report.fail("the sound is still cut after measuring 4 times (\(heard))") }
+        if heard.wasCut { Report.fail("the sound is still cut after 3 retries (\(heard))") }
         return heard
     }
 
@@ -1093,10 +1131,16 @@ final class Recorder: @unchecked Sendable {
 
     func waitForSound(timeout: Double) async -> Double? {
         reset()
-        let start = Date()
-        while Date().timeIntervalSince(start) < timeout {
-            if peakSinceReset > 0.01 { return Date().timeIntervalSince(start) }
-            try? await Task.sleep(for: .milliseconds(10))
+        let clock = ContinuousClock()
+        let start = clock.now
+        let deadline = start + .seconds(timeout)
+        while clock.now < deadline {
+            if peakSinceReset > 0.01 {
+                let elapsed = start.duration(to: clock.now).components
+                return Double(elapsed.seconds) + Double(elapsed.attoseconds) / 1e18
+            }
+            do { try await clock.sleep(until: min(deadline, clock.now + .milliseconds(10))) }
+            catch { return nil }
         }
         return nil
     }

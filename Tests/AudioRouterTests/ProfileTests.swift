@@ -533,6 +533,21 @@ final class ProfileTests: XCTestCase {
         XCTAssertEqual(Set(profiles.profiles[0].apps.keys), ["music", "chat"])
     }
 
+    func testUpdatingFromSettingsKeepsPausedAppsWithDefaultVolume() {
+        launch()
+        let panel = PanelAppList(listedIDs: Set(list.map(\.id)))
+        profiles.saveCurrent(as: "Open", apps: list)
+        processes.entries[101]?.playing = false
+        processes.activity.fire()
+        scheduler.advance(by: 0.5)
+        XCTAssertNil(routing.preferences["chat"])
+        XCTAssertFalse(list.contains { $0.id == "chat" })
+
+        let settingsApps = panel.entries(processes: services.processStore.processes, preferences: routing.preferences)
+        profiles.update(profiles.profiles[0].id, apps: settingsApps)
+        XCTAssertEqual(profiles.profiles[0].apps["chat"]?.volume, 1)
+    }
+
     func testApplyingByHandUsesADeviceThatHasJustConnected() {
         launchWithLinkedProfile()
         connect([.speakers, .headphones, .monitor])

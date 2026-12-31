@@ -1217,6 +1217,35 @@ final class PanelControlTests: XCTestCase {
         XCTAssertEqual(FlatSlider.scrolled(1, delta: -4, precise: true, in: 0...2), 0.99, accuracy: 0.0001)
     }
 
+    func testScrollReturnsToUnityWithoutTrappingSmallSteps() {
+        var gain: Float = 0.65
+        for _ in 0..<140 { gain = FlatSlider.scrolled(gain, delta: 1, precise: true, in: 0...2) }
+        XCTAssertEqual(gain, 1)
+        XCTAssertFalse(AppPreference(volume: gain).needsRoute)
+        for direction: CGFloat in [-1, 1] {
+            var current = gain
+            for _ in 0..<10 {
+                let next = FlatSlider.scrolled(current, delta: direction * 0.001, precise: true, in: 0...2)
+                XCTAssertGreaterThan(abs(next - 1), abs(current - 1))
+                current = next
+            }
+        }
+        XCTAssertEqual(FlatSlider.scrolled(1.01, delta: -1, precise: false, in: 0...2), 1)
+        XCTAssertEqual(FlatSlider.scrolled(0.99, delta: 1, precise: false, in: 0...2), 1)
+    }
+
+    func testScrollDirectionAndVerticalListGestures() {
+        var scroll = SliderScroll()
+        for inverted in [true, false] {
+            let up: CGFloat = inverted ? -2 : 2
+            XCTAssertEqual(scroll.delta(x: 0, y: up, inverted: inverted, phase: [], horizontalOnly: false), 2)
+            XCTAssertEqual(scroll.delta(x: -up, y: 0, inverted: inverted, phase: [], horizontalOnly: true), 2)
+            XCTAssertNil(scroll.delta(x: 0, y: up, inverted: inverted, phase: .began, horizontalOnly: true))
+            XCTAssertNil(scroll.delta(x: -up, y: 0, inverted: inverted, phase: .changed, horizontalOnly: true))
+            XCTAssertEqual(scroll.delta(x: up, y: 0, inverted: inverted, phase: .began, horizontalOnly: true), -2)
+        }
+    }
+
     func testLEDsIgnoreSilenceAndSaturateAtFullScale() {
         XCTAssertEqual(LevelMeter.litCount(0.001), 0)
         XCTAssertEqual(LevelMeter.litCount(.nan), 0)

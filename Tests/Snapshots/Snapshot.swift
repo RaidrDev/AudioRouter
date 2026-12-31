@@ -16,7 +16,7 @@ struct Snapshot {
                 let appearance = NSAppearance(named: name)!
                 NSApp.appearance = appearance
                 let image = render(scenario, appearance: appearance)
-                if theme == "light", !["popover", "settings"].contains(scenario.name) {
+                if theme == "light", !scenario.name.hasPrefix("popover"), scenario.name != "settings" {
                     let height = folder.appending(path: "apps-\(scenario.name)-\(suffix).txt")
                     try! String(Int((appsHeight + 10) * 3)).write(to: height, atomically: true, encoding: .utf8)
                 }
@@ -60,6 +60,7 @@ struct Snapshot {
         services.start()
         services.panelVisibilityChanged(true)
         let view = NSHostingView(rootView: MenuContentView(services: services, isPanelVisible: true)
+            .environment(\.snapshotHoveredApp, scenario.name == "hover" ? "com.apple.Music" : nil)
             .environmentObject(scenario.makeUpdater())
             .environmentObject(LaunchAtLoginController()))
         let window = NSWindow(contentRect: NSRect(x: -4000, y: -4000, width: 460, height: 600), styleMask: [.borderless], backing: .buffered, defer: false)
@@ -77,12 +78,13 @@ struct Snapshot {
             let settings = NSApp.windows.compactMap { $0 as? SettingsWindow }.first!
             precondition(settings.isVisible)
             target = settings.contentView!.superview!
-        } else if scenario.name == "popover" {
+        } else if scenario.name.hasPrefix("popover") {
             let name = services.processStore.processes.first { $0.id == "com.apple.Music" }!.name
             let existing = Set(NSApp.windows.map(ObjectIdentifier.init))
             press(String(localized: "Output for \(name)"), in: view)
             guard let popover = NSApp.windows.first(where: { $0.isVisible && !existing.contains(ObjectIdentifier($0)) }),
                   let content = popover.contentView else { preconditionFailure("Output popover did not open") }
+            precondition(content.bounds.height < 450, "Output choices should scroll inside the popover")
             target = content
         } else {
             target = view
@@ -101,9 +103,9 @@ struct Snapshot {
         }
         if let settings = target.window as? SettingsWindow {
             if appearance.name == .darkAqua {
-                let key = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .command,
-                    timestamp: 0, windowNumber: settings.windowNumber, context: nil, characters: "w",
-                    charactersIgnoringModifiers: "w", isARepeat: false, keyCode: 13)!
+                let key = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [.command, .capsLock],
+                    timestamp: 0, windowNumber: settings.windowNumber, context: nil, characters: "W",
+                    charactersIgnoringModifiers: "W", isARepeat: false, keyCode: 13)!
                 precondition(settings.performKeyEquivalent(with: key))
             } else {
                 settings.standardWindowButton(.closeButton)!.performClick(nil)
@@ -195,7 +197,12 @@ struct Scenario {
     static var all: [Scenario] {
         [
             Scenario(name: "main"),
+            Scenario(name: "hover"),
             Scenario(name: "popover"),
+            Scenario(name: "popover-many", devices: [speakers, headphones, monitor] + (1...15).map {
+                OutputDevice(objectID: AudioObjectID(10 + $0), uid: "usb-\($0)", name: "USB \($0)",
+                             transportType: kAudioDeviceTransportTypeUSB)
+            }),
             Scenario(name: "settings"),
             Scenario(name: "update", availableVersion: "0.4.1"),
             Scenario(name: "profiles", profiles: library(using: headphones)),

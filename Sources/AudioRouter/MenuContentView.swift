@@ -8,11 +8,10 @@ struct MenuContentView: View {
     @ObservedObject private var microphone: MicrophoneController
     @EnvironmentObject var updater: UpdaterController
     @EnvironmentObject var launchAtLogin: LaunchAtLoginController
-    @Environment(\.colorScheme) private var colorScheme
     @State private var isPanelVisible = false
     /// Apps listed since the panel opened. One back at 100% has nothing to remember, but its row
     /// has to stay: it may be on the way to 105%.
-    @State private var listedIDs: Set<String> = []
+    @State private var appList = PanelAppList()
     @State private var listHeight: CGFloat = 0
     @State private var heightAboveList: CGFloat = 300
 
@@ -27,7 +26,7 @@ struct MenuContentView: View {
     }
 
     private var apps: [AppEntry] {
-        AppEntry.list(processes: processStore.processes, preferences: routing.preferences, keeping: listedIDs)
+        appList.entries(processes: processStore.processes, preferences: routing.preferences)
     }
 
     var body: some View {
@@ -36,18 +35,18 @@ struct MenuContentView: View {
             .environmentObject(routing)
             .environmentObject(systemAudio)
             .environment(\.isPanelVisible, isPanelVisible)
-            .onChange(of: apps.map(\.id), initial: true) { _, ids in listedIDs.formUnion(ids) }
+            .onChange(of: apps.map(\.id), initial: true) { _, ids in appList.listedIDs.formUnion(ids) }
             .background(WindowVisibilityReader { visible in
                 isPanelVisible = visible
                 services.panelVisibilityChanged(visible)
-                if visible { listedIDs = [] }
-                listedIDs = Set(apps.map(\.id))
+                if visible { appList.listedIDs = [] }
+                appList.listedIDs = Set(apps.map(\.id))
                 if visible { launchAtLogin.refresh() }
             })
     }
 
     private var content: some View {
-        VStack(spacing: 9) {
+        VStack(spacing: 0) {
             VStack(spacing: 0) {
                 header
                 MicrophoneRow(microphone: microphone)
@@ -62,8 +61,9 @@ struct MenuContentView: View {
                 if routing.permission == .denied || routing.permission == .notDetermined {
                     PermissionBanner(status: routing.permission) { routing.requestPermission() }
                 }
+                Divider().padding(.horizontal, 14)
                 outputDevicesSection
-                    .panelSurface(colorScheme)
+                Divider().padding(.horizontal, 14)
             }
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { heightAboveList = $0 }
 
@@ -71,11 +71,11 @@ struct MenuContentView: View {
                 #if SCREENSHOT_MODE
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { Snapshot.appsHeight = $0 }
                 #endif
-                .panelSurface(colorScheme)
         }
         .padding(.horizontal, 10)
         .padding(.bottom, 10)
         .frame(width: 460)
+        .panelSurface()
         #if SCREENSHOT_MODE
         // Only set by scripts/snapshots.sh. The real background shows what's behind the
         // window, and there's nothing behind an off-screen render.
@@ -136,7 +136,7 @@ struct MenuContentView: View {
         VStack(spacing: 2) {
             ForEach(apps) { app in
                 AppRow(app: app, devices: systemAudio.devices) {
-                    listedIDs.remove(app.id)
+                    appList.listedIDs.remove(app.id)
                     routing.forget(app.id)
                 }
             }
@@ -185,7 +185,7 @@ struct MenuContentView: View {
 
     private var settingsButton: some View {
         Button {
-            SettingsWindow.show(services: services, updater: updater, login: launchAtLogin)
+            SettingsWindow.show(services: services, updater: updater, login: launchAtLogin, appList: $appList)
         } label: {
             Image(systemName: "gearshape.fill")
                 .frame(width: 28, height: 28)
@@ -448,6 +448,9 @@ private struct AppRow: View {
 
     @EnvironmentObject var routing: RoutingManager
     @State private var isHovering = false
+    #if SCREENSHOT_MODE
+    @Environment(\.snapshotHoveredApp) private var snapshotHoveredApp
+    #endif
     private static let iconWidth: CGFloat = 28
 
     private var preference: AppPreference { routing.preference(for: app.id) }
@@ -484,7 +487,10 @@ private struct AppRow: View {
                 .frame(width: 124, alignment: .leading)
 
                 MuteButton(name: app.name, isMuted: isMuted, width: 20) { routing.toggleMute(for: app.id) }
-                FlatSlider(value: volumeBinding, label: Text("Volume of \(app.name)"))
+                FlatSlider(value: volumeBinding, label: Text("Volume of \(app.name)"), horizontalScrollOnly: true)
+                    #if SCREENSHOT_MODE
+                    .environment(\.snapshotHover, snapshotHoveredApp == app.id)
+                    #endif
                     .help("The mark is 100%, the app's own volume")
 
                 Text("\(Int((preference.gain * 100).rounded()))%")
@@ -615,13 +621,11 @@ private struct DevicePicker: View {
                 Text("Output for \(appName)").font(.headline).padding(6)
                 option(nil, "speaker.wave.2", String(localized: "System Default"))
                 Divider()
-                if let missingDevice {
-                    Text("\(missingDevice.name ?? String(localized: "Unknown device")) (not connected)")
-                        .font(.callout).foregroundStyle(.secondary).padding(6)
+                ViewThatFits(in: .vertical) {
+                    choices
+                    ScrollView { choices }
                 }
-                ForEach(devices) { device in
-                    option(device.uid, device.symbolName, device.name)
-                }
+                .frame(maxHeight: 300)
             }
             .padding(10)
             .frame(width: 260)
@@ -629,6 +633,19 @@ private struct DevicePicker: View {
             .background(ScreenshotBackground())
             #endif
         }
+    }
+
+    private var choices: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            if let missingDevice {
+                Text("\(missingDevice.name ?? String(localized: "Unknown device")) (not connected)")
+                    .font(.callout).foregroundStyle(.secondary).padding(6)
+            }
+            ForEach(devices) { device in
+                option(device.uid, device.symbolName, device.name)
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     private func option(_ uid: String?, _ symbol: String, _ name: String) -> some View {

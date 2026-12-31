@@ -6,6 +6,12 @@ Versions follow [Semantic Versioning](https://semver.org). Dates are year-month-
 
 ### Added
 
+- Redesigned the menu bar panel with Liquid Glass on macOS 26 and later, translucent
+  controls on earlier versions and a compact mixer with one row per app.
+- Open the dedicated Settings window from the gear in the panel.
+- Scroll over volume sliders to adjust them. In the app list, scroll horizontally to
+  change volume and vertically to browse apps.
+- Boost individual apps up to 200% of their original volume.
 - Profiles: save the outputs, volumes and mutes of your apps, with the locked microphone if
   there is one, and bring them back with one click.
 - Link a profile to an output device to apply it whenever that device connects. Short

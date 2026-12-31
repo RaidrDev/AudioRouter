@@ -124,6 +124,16 @@
         }
       }
     },
+    "Allow AudioRouter to route sound from individual apps." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permite a AudioRouter dirigir el sonido de cada app a una salida."
+          }
+        }
+      }
+    },
     "Allow system audio recording" : {
       "localizations" : {
         "es" : {
@@ -260,6 +270,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Elige una app para configurarla antes de que suene."
+          }
+        }
+      }
+    },
+    "Choose where apps play until their output returns." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elige dónde sonarán las apps hasta que vuelva su salida."
           }
         }
       }
@@ -580,6 +600,16 @@
         }
       }
     },
+    "Mute or unmute the current input from any app." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Silencia o activa el micrófono desde cualquier app."
+          }
+        }
+      }
+    },
     "Mute unavailable" : {
       "localizations" : {
         "es" : {
@@ -711,7 +741,17 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sonar en la salida predeterminada"
+            "value" : "Usar la salida del sistema"
+          }
+        }
+      }
+    },
+    "Privacy" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Privacidad"
           }
         }
       }
@@ -856,12 +896,22 @@
         }
       }
     },
+    "Start AudioRouter when you sign in to your Mac." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abre AudioRouter al iniciar sesión en el Mac."
+          }
+        }
+      }
+    },
     "Stay Silent Until It's Back" : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Quedarse en silencio hasta que vuelva"
+            "value" : "Silenciar hasta que vuelva"
           }
         }
       }
@@ -882,6 +932,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cambiando a %@…"
+          }
+        }
+      }
+    },
+    "System Audio" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Audio del sistema"
           }
         }
       }

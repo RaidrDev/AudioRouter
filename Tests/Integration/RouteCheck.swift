@@ -508,9 +508,9 @@ struct RouteCheck {
         let player = try await launchPlayer()
         let app = ("the app", "\(player.processIdentifier)"), server = ("the audio server", "$(pgrep -x coreaudiod)")
         // While the app is frozen its new taps don't get a sound either, and they can lose their
-        // place when it comes back. The next attempt is 5 s after the first one, and then 30.
+        // place when it comes back. The next attempt is 5 s after the first one, and then 10 twice.
         let short = Array(repeating: [(app, 0.1, 6.0), (server, 0.1, 6.0)], count: 3).joined()
-        for ((name, target), duration, limit) in short + [(app, 1, 8), (app, 3, 8), (app, 10, 33)] {
+        for ((name, target), duration, limit) in short + [(app, 1, 8), (app, 3, 8), (app, 10, 13)] {
             try await Task.sleep(for: .seconds(2))
             let routes = faults.routes
             atFirst.restart()

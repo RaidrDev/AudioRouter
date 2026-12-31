@@ -981,7 +981,7 @@ final class RoutingTests: XCTestCase {
         XCTAssertEqual(routes.count, 2)
         XCTAssertEqual(routing.states["music"], .waitingForSound)
         scheduler.advance(by: 600)
-        XCTAssertEqual(routes.count, 3 + 19, "after 5 s, and every 30")
+        XCTAssertEqual(routes.count, 2 + 3 + 19, "after 5 s, after 10 twice, and every 30")
         XCTAssertEqual(live.map(\.device), [.headphones])
         XCTAssertEqual(routing.states["music"], .waitingForSound)
         live[0].isSilent = false

@@ -15,6 +15,9 @@ Versions follow [Semantic Versioning](https://semver.org). Dates are year-month-
 
 - On macOS 26, a routed app that froze for a moment could now and then stay mute for about ten
   seconds. AudioRouter now notices within a couple of seconds, as it already did most times.
+- On macOS 26, a routed app that plays silence for a few seconds could stay mute for up to
+  half a minute when its sound came back. After silences of up to about 25 seconds,
+  AudioRouter now tries to bring it back within about 10.
 
 ## [0.4.1] - 2026-12-30
 

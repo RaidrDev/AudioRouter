@@ -225,6 +225,46 @@ final class BrokenTapTests: XCTestCase {
         }
     }
 
+    /// Every moment a freeze can start at between two looks, in steps of half a buffer. The buffer
+    /// that ends in the cut still has sound in it, so a look right after it finds both.
+    private var momentsBetweenLooks: [Double] {
+        (0..<Int(2 * RoutingManager.tapCheckInterval / SimulatedAudio.step) + 2).map { Double($0) * SimulatedAudio.step / 2 }
+    }
+
+    /// In real audio, one freeze of 0.1 s left an app mute until it was a suspicious silence.
+    func testTapThatBreaksIsMadeAgainSoonWheneverItHappens() {
+        for moment in momentsBetweenLooks {
+            launch()
+            let start = audio.time + moment
+            audio.frozen = start..<start + 0.1
+            run(moment + 0.05)
+            XCTAssertEqual(audio.live[0].cutCount, 1, "\(moment) s")
+            audio.live[0].tap = .silent // Before the app thaws, so there's no other cut.
+            let heard = run(3)
+            XCTAssertEqual(audio.routes.count, 2, "\(moment) s")
+            // A look finds it after half a second of silence.
+            XCTAssertLessThan(heard.firstSound ?? .infinity, RoutingManager.tapCheckInterval + 0.6, "\(moment) s")
+            XCTAssertEqual(heard.released, 0, "\(moment) s")
+            routing.shutDown()
+        }
+    }
+
+    /// The same cut, but the sound comes back by itself. If the app goes quiet a second later, that
+    /// cut has nothing to do with it.
+    func testGlitchThatPassesIsNotRepairedWheneverItHappens() {
+        for moment in momentsBetweenLooks {
+            launch()
+            let start = audio.time + moment, end = start + 1.2
+            audio.frozen = start..<start + 0.1
+            audio.sound = { SimulatedAudio.tone($0) * Float(min(1, max(0, 1 - ($0 - end) / 0.2))) }
+            XCTAssertEqual(run(moment + 1.2).sound, moment + 1.1, accuracy: 0.03, "\(moment) s")
+            run(3)
+            XCTAssertEqual(audio.live[0].cutCount, 1, "\(moment) s")
+            XCTAssertEqual(audio.routes.count, 1, "\(moment) s")
+            routing.shutDown()
+        }
+    }
+
     func testNewTapThatIsBrokenTooIsMadeAgain() {
         launch()
         audio.live[0].tap = .silent

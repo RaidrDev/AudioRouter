@@ -128,6 +128,9 @@ final class RoutingManager: ObservableObject {
         var hasResponded = false
         /// The cuts there had been when the app last sounded right.
         var knownCuts: UInt32 = 0
+        /// What had sounded when a look found a new cut and sound together. The buffer that ends in
+        /// the cut has sound in it too, so the app is only back if more buffers do.
+        var soundsAtCut: UInt32?
         var lastSound: TimeInterval?
         /// The app is playing again after a pause and nothing has been heard since, not even
         /// through the routes made to fix it.
@@ -534,7 +537,8 @@ final class RoutingManager: ObservableObject {
         var needsReconciling = false
         for (id, active) in routes where isAudible(id, active) {
             let route = active.route, now = scheduler.now
-            let cuts = route.cutCount &- active.knownCuts
+            // Read before the level: a cut that comes in between is left for the next look.
+            let cutCount = route.cutCount, cuts = cutCount &- active.knownCuts
             let isSounding = route.level > AudioRenderer.inaudible
             if isSounding { routes[id]?.lastSound = now }
 
@@ -565,9 +569,14 @@ final class RoutingManager: ObservableObject {
                     needsReconciling = true // To say so, or to stop saying it.
                 }
             }
-            guard isSilent ? cuts > 0 || isLongSilence : cuts >= Self.brokenTapCuts else {
+            // One more, because the look may have come before the end of the buffer with the cut.
+            let isStillCut = active.soundsAtCut.map { route.soundCount &- $0 <= 1 } ?? false
+            guard isSilent ? cuts > 0 || isStillCut || isLongSilence : cuts >= Self.brokenTapCuts else {
                 // Right after a cut it's too soon to tell. It counts until the sound is back.
-                if isSounding { routes[id]?.knownCuts = route.cutCount }
+                if isSounding {
+                    routes[id]?.knownCuts = cutCount
+                    routes[id]?.soundsAtCut = cuts > 0 ? route.soundCount : nil
+                }
                 continue
             }
 
@@ -767,6 +776,7 @@ final class RoutingManager: ObservableObject {
         } else if active.route.isRunning {
             active.responseCheck = nil
             active.lastSound = nil
+            active.soundsAtCut = nil
             active.quietSince = active.quietSince ?? now
         }
     }

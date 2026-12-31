@@ -133,6 +133,9 @@ final class RoutingManager: ObservableObject {
         var hasResponded = false
         /// The cuts there had been when the app last sounded right.
         var knownCuts: UInt32 = 0
+        /// What had sounded when a look took new cuts for known. The buffer that ends in a cut has
+        /// sound in it too, so the app is only back if more buffers do.
+        var soundsAtCut: UInt32?
         var lastSound: TimeInterval?
         /// The app is playing again after a pause and nothing has been heard since, not even
         /// through the routes made to fix it.
@@ -545,7 +548,12 @@ final class RoutingManager: ObservableObject {
         for (id, active) in routes where isAudible(id, active) {
             let route = active.route, now = scheduler.now
             let holeChecks = route.holeCheckCount // Before the cuts, that include what it found.
-            let cuts = route.cutCount &- active.knownCuts
+            // Read before the level: a cut that comes in between is left for the next look.
+            let cutCount = route.cutCount
+            var cuts = cutCount &- active.knownCuts
+            // Known, but with nothing heard since. One more buffer, because the look may have come
+            // before the end of the one with the cut.
+            if cuts == 0, let sounds = active.soundsAtCut, route.soundCount &- sounds <= 1 { cuts = 1 }
             let isSounding = route.level > AudioRenderer.inaudible
             if isSounding { routes[id]?.lastSound = now }
 
@@ -565,7 +573,7 @@ final class RoutingManager: ObservableObject {
             let isUnheard = active.isRepair && !route.hasSounded
             if active.isRepair, !isUnheard {
                 routes[id]?.isRepair = false
-                if route.cutCount == 0, let count = repairs[id]?.count { // It was worth it.
+                if cutCount == 0, let count = repairs[id]?.count { // It was worth it.
                     routes[id]?.forgiven = count
                     repairs[id]?.count = 0
                 }
@@ -583,7 +591,10 @@ final class RoutingManager: ObservableObject {
             }
             guard isSilent ? cuts > 0 || isLongSilence : cuts >= Self.brokenTapCuts else {
                 // Right after a cut it's too soon to tell. It counts until the sound is back.
-                if isSounding { routes[id]?.knownCuts = route.cutCount }
+                if isSounding {
+                    routes[id]?.knownCuts = cutCount
+                    routes[id]?.soundsAtCut = cuts > 0 ? route.soundCount : nil
+                }
                 continue
             }
 
@@ -610,7 +621,8 @@ final class RoutingManager: ObservableObject {
                 needsReconciling = true
                 routingLog.notice("the tap for \(id, privacy: .private) lost its place, making it again (\(cuts, privacy: .public) cuts, attempt \(history.count + history.unheard, privacy: .public))")
             } else if !isSilent {
-                routes[id]?.knownCuts = route.cutCount
+                routes[id]?.knownCuts = cutCount
+                routes[id]?.soundsAtCut = route.soundCount
             }
             repairs[id] = history
         }
@@ -799,6 +811,9 @@ final class RoutingManager: ObservableObject {
     private func noteResume(_ id: String, _ active: inout ActiveRoute) {
         guard active.route.hasSounded || active.resume != nil else { return }
         active.resume = Resume(since: scheduler.now, callbacks: active.route.callbackCount, sounds: active.route.soundCount)
+        // The pause explains any cut before it, and a tap that comes back mute is found anyway.
+        active.knownCuts = active.route.cutCount
+        active.soundsAtCut = nil
         if let count = repairs[id]?.count { repairs[id]?.count = min(count, Self.repairDelays.count - 1) }
     }
 

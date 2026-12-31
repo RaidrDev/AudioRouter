@@ -253,18 +253,39 @@ final class AudioRendererTests: XCTestCase {
     }
 
     func testMusicIsNotTakenForHoles() {
-        let rate = sampleRate
-        func beat(_ perMinute: Double, _ length: Double) -> (Int) -> Double {
-            { exp(-(Double($0) / rate).truncatingRemainder(dividingBy: 60 / perMinute) / length) }
+        // Each one spelled out: together they take the compiler too long.
+        let rate = sampleRate, chord = chord, noise = noise, bass = tone(55)
+        func beat(_ perMinute: Double, _ length: Double) -> (Int) -> Float {
+            let period = 60 / perMinute
+            return { (frame: Int) -> Float in
+                let time = (Double(frame) / rate).truncatingRemainder(dividingBy: period)
+                return Float(exp(-time / length))
+            }
         }
         let kick = beat(125, 0.08), hat = beat(500, 0.02), click = beat(5625, 0.002) // One per buffer.
-        let sounds: [(String, (Int) -> Float)] = [
-            ("drums", { [noise, tone] in Float(kick($0)) * tone(55)($0) * 2 + Float(hat($0)) * noise($0) }),
-            ("drums over a chord", { [noise, chord] in Float(kick($0) + 0.1) * noise($0) + chord($0) }),
-            ("hats as fast as the buffers", { [noise, chord] in Float(click($0)) * noise($0) + chord($0) * 0.3 }),
-            ("tremolo", { [chord] in chord($0) * Float(1 + sin(Double($0) / rate * 2 * .pi * 8)) / 2 }),
-            ("chord", chord), ("noise", noise),
-        ] + [46.25, 50, 93, 94, 375, 440, 750, 1000, 1500, 3000, 6000, 12_000].map { ("\($0) Hz", tone($0)) }
+        func drums(_ frame: Int) -> Float {
+            let low: Float = kick(frame) * bass(frame) * 2
+            let high: Float = hat(frame) * noise(frame)
+            return low + high
+        }
+        func drumsOverAChord(_ frame: Int) -> Float {
+            let level: Float = kick(frame) + 0.1
+            return level * noise(frame) + chord(frame)
+        }
+        func fastHats(_ frame: Int) -> Float {
+            let hats: Float = click(frame) * noise(frame)
+            return hats + chord(frame) * 0.3
+        }
+        func tremolo(_ frame: Int) -> Float {
+            let phase: Double = Double(frame) / rate * 2 * .pi * 8
+            return chord(frame) * Float(0.5 + sin(phase) / 2)
+        }
+        var sounds: [(String, (Int) -> Float)] = [
+            ("drums", drums), ("drums over a chord", drumsOverAChord), ("hats as fast as the buffers", fastHats),
+            ("tremolo", tremolo), ("chord", chord), ("noise", noise),
+        ]
+        let frequencies: [Double] = [46.25, 50, 93, 94, 375, 440, 750, 1000, 1500, 3000, 6000, 12_000]
+        for frequency in frequencies { sounds.append(("\(frequency) Hz", tone(frequency))) }
         for (name, sound) in sounds { XCTAssertEqual(cuts(sound), 0, name) }
         // Low tones that cross zero at the same place of every buffer.
         for (frequency, frames) in [(50.0, 480), (60, 400), (100, 240), (46.875, 512), (23.4375, 1024), (187.5, 128), (375, 64), (750, 32)] {

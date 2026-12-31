@@ -1,3 +1,4 @@
+import Accelerate
 import CoreAudio
 import XCTest
 
@@ -206,6 +207,80 @@ final class AudioRendererTests: XCTestCase {
         XCTAssertTrue(cuts { $0 % 1000 < 24 ? song($0) : 0 }.count > 20, "only bits of it are left")
         XCTAssertTrue(cuts { song($0) * max(0, 1 - Float($0) / 5000) } == (0, true), "fading out")
         XCTAssertTrue(cuts { $0 % 100 < 4 ? 0 : song($0) } == (0, false), "touching zero")
+    }
+
+    // MARK: Holes in every buffer
+
+    /// Captured from macOS 26 after freezes of some 50 ms: the end of each buffer hasn't arrived when
+    /// it's read, and macOS resamples the result. Short holes come out full of its filter's ringing.
+    func testHoleInEveryBufferIsCounted() {
+        let sounds: [(String, (Int) -> Float)] = [("tone", tone(1000)), ("chord", chord), ("noise", noise)]
+        for (name, sound) in sounds {
+            for missing in [12, 24, 40, 120] {
+                for late in [1.0, 0.8] {
+                    // Not always: some buffers arrive in time.
+                    let broken = resampled { [framesPerBuffer, noise] frame in
+                        let isLate = Double(noise(frame / framesPerBuffer + 7) + 0.5) < late
+                        return isLate && frame % framesPerBuffer >= framesPerBuffer - missing ? 0 : sound(frame)
+                    }
+                    XCTAssertGreaterThanOrEqual(cuts(broken), RoutingManager.brokenTapCuts, "\(name), \(missing) samples missing, \(late)")
+                }
+            }
+            XCTAssertEqual(cuts(resampled(sound)), 0, name)
+        }
+    }
+
+    func testMusicIsNotTakenForHoles() {
+        let rate = sampleRate
+        func beat(_ perMinute: Double, _ length: Double) -> (Int) -> Double {
+            { exp(-(Double($0) / rate).truncatingRemainder(dividingBy: 60 / perMinute) / length) }
+        }
+        let kick = beat(125, 0.08), hat = beat(500, 0.02), click = beat(5625, 0.002) // One per buffer.
+        let sounds: [(String, (Int) -> Float)] = [
+            ("drums", { [noise, tone] in Float(kick($0)) * tone(55)($0) * 2 + Float(hat($0)) * noise($0) }),
+            ("drums over a chord", { [noise, chord] in Float(kick($0) + 0.1) * noise($0) + chord($0) }),
+            ("hats as fast as the buffers", { [noise, chord] in Float(click($0)) * noise($0) + chord($0) * 0.3 }),
+            ("tremolo", { [chord] in chord($0) * Float(1 + sin(Double($0) / rate * 2 * .pi * 8)) / 2 }),
+            ("chord", chord), ("noise", noise),
+        ] + [46.25, 50, 93, 94, 375, 440, 750, 1000, 1500, 3000, 6000, 12_000].map { ("\($0) Hz", tone($0)) }
+        for (name, sound) in sounds { XCTAssertEqual(cuts(sound), 0, name) }
+    }
+
+    func testOneGlitchIsNotAHoleInEveryBuffer() {
+        let sound = resampled { [chord] in (60_000..<60_020).contains($0) ? 0 : chord($0) }
+        XCTAssertLessThan(cuts(sound), RoutingManager.brokenTapCuts)
+    }
+
+    private func tone(_ frequency: Double) -> (Int) -> Float { { [sampleRate] in Float(sin(2 * .pi * frequency * Double($0) / sampleRate) * 0.25) } }
+    private var chord: (Int) -> Float {
+        let notes = [110, 277.18, 329.63, 880].map(tone)
+        return { frame in notes.reduce(0) { $0 + $1(frame) } / 2 }
+    }
+    private var noise: (Int) -> Float {
+        { frame in
+            var bits = UInt64(frame) &* 0x9E37_79B9_7F4A_7C15
+            bits = (bits ^ (bits >> 30)) &* 0xBF58_476D_1CE4_E5B9
+            bits = (bits ^ (bits >> 27)) &* 0x94D0_49BB_1331_11EB
+            return Float((bits ^ (bits >> 31)) >> 40) / Float(1 << 24) - 0.5
+        }
+    }
+
+    /// Half a sample late, as with two clocks that differ a little.
+    private func resampled(_ sound: (Int) -> Float) -> (Int) -> Float {
+        let reach = 28
+        let filter = (-reach...reach).map { offset -> Float in
+            let x = (Double(offset) - 0.5) * .pi
+            return Float(sin(x) / x * pow(cos(x / Double(2 * reach + 2)), 2))
+        }
+        let result = vDSP.convolve((0..<(framesPerBuffer * 221)).map(sound), withKernel: filter)
+        return { result[$0] }
+    }
+
+    private func cuts(_ sound: (Int) -> Float) -> UInt32 {
+        let renderer = makeRenderer(gain: 1)
+        let samples = (0..<(framesPerBuffer * 220)).map(sound) // Two windows of a second.
+        _ = run(renderer, inputStreams: [2], streams: [2], left: { samples[$0] }, right: { samples[$0] }, microphone: nil, buffers: 220)
+        return renderer.cuts.count
     }
 
     /// Tells an app that has been heard since the last look, however briefly, from one that hasn't.

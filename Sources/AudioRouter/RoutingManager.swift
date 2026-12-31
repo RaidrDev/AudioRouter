@@ -61,11 +61,11 @@ final class RoutingManager: ObservableObject {
     nonisolated static let tapsLoseTheirPlace = ProcessInfo.processInfo.isOperatingSystemAtLeast(
         OperatingSystemVersion(majorVersion: 26, minorVersion: 0, patchVersion: 0))
     /// On macOS 26, if the app or the audio server freezes for a tenth of a second, the tap can lose
-    /// its place: from then on it delivers silence, or bits of sound, until it's created again.
-    /// macOS doesn't say so, and with the route running it's just a few numbers to look at.
+    /// its place: from then on it delivers silence, bits of sound, or a hole in every buffer, until
+    /// it's created again. macOS doesn't say so, and with the route running it's just a few numbers to look at.
     static let tapCheckInterval: TimeInterval = 1
     /// This many cuts between two looks is a broken tap. One can happen to anyone.
-    static let brokenTapCuts: UInt32 = 3
+    nonisolated static let brokenTapCuts: UInt32 = 3
     /// In case the cut went unnoticed. Many apps keep playing silence during a pause, and making
     /// the tap again once doesn't hurt them.
     static let suspiciousSilence: TimeInterval = 10
@@ -84,6 +84,9 @@ final class RoutingManager: ObservableObject {
     /// starts right then is clipped. So they aren't any closer, and an app that is quiet for hours
     /// gets only two more than with one every 30 s.
     static let unheardDelays: [TimeInterval] = [5, 10, 10, 30]
+    /// The renderer needs a second of sound to find a hole in every buffer. If it does this soon after
+    /// a repair that seemed to work, the repair was no use.
+    static let repairProof: TimeInterval = 3
     /// Trouble this long after the last one is new.
     static let repairMemory: TimeInterval = 60
     static let permissionPollInterval: TimeInterval = 2
@@ -140,6 +143,8 @@ final class RoutingManager: ObservableObject {
         /// Made because the tap of the one before lost its place, and nothing has come through it
         /// yet.
         var isRepair = false
+        /// When the app was first heard after that, and how many repairs were forgotten because of it.
+        var forgiven: (time: TimeInterval, count: Int)?
         /// There should be sound and there isn't, not even after making the tap again.
         var isMute = false
 
@@ -561,7 +566,10 @@ final class RoutingManager: ObservableObject {
             let isUnheard = active.isRepair && !route.hasSounded
             if active.isRepair, !isUnheard {
                 routes[id]?.isRepair = false
-                if route.cutCount == 0 { repairs[id]?.count = 0 } // It was worth it.
+                if route.cutCount == 0, let count = repairs[id]?.count { // It was worth it.
+                    routes[id]?.forgiven = (now, count)
+                    repairs[id]?.count = 0
+                }
             }
             if !isUnheard { repairs[id]?.unheard = 0 }
             let isSilent = isUnheard || route.isSilent
@@ -582,6 +590,10 @@ final class RoutingManager: ObservableObject {
             var history = repairs[id] ?? Repairs(lastTrouble: now)
             if now - history.lastTrouble > Self.repairMemory { history.count = 0 }
             history.lastTrouble = now
+            if !isSilent, let forgiven = active.forgiven, now - forgiven.time <= Self.repairProof {
+                history.count = max(history.count, forgiven.count)
+                routes[id]?.forgiven = nil
+            }
             let canGoOn = isSilent && routes[id]?.resume == nil
             let isWorthIt = canGoOn || history.count < Self.repairDelays.count
             // An app that keeps going silent, like one that beeps, has shown that it sounds like that.

@@ -21,7 +21,8 @@ final class AtomicCell: @unchecked Sendable {
 
     var count: UInt32 { ar_atomic_load_u32(storage) }
 
-    func increment() { ar_atomic_increment_u32(storage) }
+    func increment() { add(1) }
+    func add(_ value: UInt32) { ar_atomic_add_u32(storage, value) }
 }
 
 /// Where the tap's audio sits in the buffer list the IOProc receives. An output device with
@@ -87,6 +88,76 @@ struct ChannelMix: Hashable {
     ]
 }
 
+/// Notices a tap that arrives too early for the end of every buffer. On macOS 26, after a freeze of
+/// some 50 ms, each buffer has a hole of silence in it, always in the same place and for as long as
+/// the route lasts. macOS resamples what the tap delivers, and in a short hole the ringing of its
+/// filter leaves nothing that looks like silence. But sound isn't quiet at the same place of
+/// buffer after buffer by itself: neither beats nor notes know where the buffers start.
+struct HoleDetector {
+    /// Bigger buffers aren't looked at.
+    static let maxFrames = 4096
+    /// With fewer buffers it could be chance.
+    private static let shortestWindow = 48
+    /// This far below the sound around it, a sample is quiet. In 19 minutes of loops and ringtones, with
+    /// buffers of 512, no place was quiet in more than 60 % of them. In a broken tap with holes too
+    /// short to be plain cuts it's 77 to 100 %: some buffers arrive in time.
+    private static let quiet: Float = 0.1
+    /// Quiet places closer than this are the same hole.
+    private static let ringing = 16
+
+    /// How many buffers of this window were quiet at each place.
+    private let counts: UnsafeMutablePointer<UInt16>
+    private let windowFrames: Int
+    private var frames = 0
+    private var buffers = 0
+    private var quietFrames = 0
+
+    init(sampleRate: Float) {
+        counts = .allocate(capacity: Self.maxFrames)
+        counts.initialize(repeating: 0, count: Self.maxFrames)
+        windowFrames = Int(sampleRate)
+    }
+
+    func deallocate() { counts.deallocate() }
+
+    mutating func add(_ sample: Float, loudness: Float, at frame: Int) {
+        guard frame < Self.maxFrames, sample < loudness * Self.quiet else { return }
+        counts[frame] += 1
+        quietFrames += 1
+    }
+
+    /// Ends a buffer. Returns how many had the hole, at most once a second.
+    mutating func endBuffer(frames count: Int, isSounding: Bool) -> UInt32 {
+        // Only an unbroken stretch of sound says anything.
+        guard isSounding, count <= Self.maxFrames, buffers == 0 || count == frames else {
+            clear(max(count, frames))
+            return 0
+        }
+        frames = count
+        buffers += 1
+        guard buffers >= Self.shortestWindow, buffers * count >= windowFrames || buffers == Int(UInt16.max) else { return 0 }
+        defer { clear(count) }
+        // Mostly silence, like a clock ticking: longer holes are plain cuts anyway.
+        guard quietFrames * 2 < buffers * count else { return 0 }
+        // One hole, and only one: a tone in step with the buffers is quiet in several places. The
+        // ringing can split it in two, and it can go on into the next buffer.
+        let limit = UInt16((buffers * 7 + 9) / 10)
+        guard let last = (0..<count).last(where: { counts[$0] >= limit }) else { return 0 }
+        var holes = 0, most: UInt16 = 0, previous = last - count
+        for frame in 0...last where counts[frame] >= limit {
+            if frame - previous > Self.ringing { holes += 1 }
+            previous = frame
+            most = max(most, counts[frame])
+        }
+        return holes == 1 ? UInt32(most) : 0
+    }
+
+    private mutating func clear(_ count: Int) {
+        if quietFrames > 0 { counts.update(repeating: 0, count: min(count, Self.maxFrames)) }
+        (frames, buffers, quietFrames) = (0, 0, 0)
+    }
+}
+
 /// Copies the tapped audio to the output device's buffers. Runs on the real-time audio
 /// thread, so `render` must never allocate, lock, or call into Objective-C.
 ///
@@ -104,7 +175,8 @@ final class AudioRenderer: @unchecked Sendable {
     /// sound. Suspending a route counts too.
     static let skips = AtomicCell(UInt32(0))
     /// Times the app's sound stopped dead. When a tap loses its place the sound falls 40 dB in a
-    /// third of a millisecond, much faster than anything fades out.
+    /// third of a millisecond, much faster than anything fades out. If it loses only the end of
+    /// every buffer, each one is a cut.
     let cuts = AtomicCell(UInt32(0))
     /// How long the app has been silent, in samples.
     private let silence = AtomicCell(Float(0))
@@ -135,6 +207,7 @@ final class AudioRenderer: @unchecked Sendable {
     /// How loud it was just now, forgotten in about a millisecond, and in general, in 40.
     private var tail: Float = 0
     private var loudness: Float = 0
+    private var holes: HoleDetector
 
     /// 120 dB below full scale. What macOS leaves behind when it resamples silence isn't always zero.
     static let inaudible: Float = 1e-6
@@ -156,9 +229,13 @@ final class AudioRenderer: @unchecked Sendable {
         maxGainStep = 1 / (rate * 0.015)
         limiterRelease = 1 - exp(-1 / (rate * 0.1))
         silenceLimit = rate / 2
+        holes = HoleDetector(sampleRate: rate)
     }
 
-    deinit { sources.deallocate() }
+    deinit {
+        sources.deallocate()
+        holes.deallocate()
+    }
 
     /// The very first render makes Swift allocate a few type descriptions. Reading this gets
     /// that over with before the audio thread is involved.
@@ -233,6 +310,7 @@ final class AudioRenderer: @unchecked Sendable {
                     tail = 0
                 }
             }
+            holes.add(samplePeak, loudness: loudness, at: frame)
 
             // The tap takes a few buffers to deliver. The fade-in waits for it, or it would be
             // over before the sound starts.
@@ -275,6 +353,8 @@ final class AudioRenderer: @unchecked Sendable {
             }
         }
 
+        let holed = holes.endBuffer(frames: frames, isSounding: peak > Self.audibleCut)
+        if holed > 0 { cuts.add(holed) }
         level.float = peak
         if peak > Self.inaudible { sounded.increment() }
         silence.float = Float(zeros)

@@ -55,7 +55,7 @@ private final class SimulatedAudio {
 
 @MainActor
 private final class SimulatedRoute: AppRoute {
-    enum Tap { case good, silent, residue, pieces }
+    enum Tap { case good, silent, residue, pieces, holes }
 
     private unowned let audio: SimulatedAudio
     private let renderer: AudioRenderer
@@ -100,7 +100,8 @@ private final class SimulatedRoute: AppRoute {
             let time = audio.time + Double(frame) / SimulatedAudio.rate
             guard !audio.isFrozen(at: time) else { continue }
             let sample = audio.sound(time)
-            let delivered = switch tap { case .good: sample; case .silent: Float(0); case .residue: sample * 1e-8; case .pieces: Int(time * 10).isMultiple(of: 2) ? sample : 0 }
+            let delivered = switch tap { case .good: sample; case .silent: Float(0); case .residue: sample * 1e-8; case .pieces: Int(time * 10).isMultiple(of: 2) ? sample : 0
+            case .holes: frame < 26 ? sample : sample * 0.01 }
             (input[2 * frame], input[2 * frame + 1]) = (delivered, delivered)
         }
         if !hasStarted {
@@ -264,6 +265,39 @@ final class BrokenTapTests: XCTestCase {
         run(5)
         XCTAssertEqual(routing.states["music"], active)
         XCTAssertGreaterThan(run(1).sound, 0.98)
+    }
+
+    /// Each buffer has a hole too short to be silence. It isn't mute, so it could go on for hours.
+    func testTapWithAHoleInEveryBufferIsMadeAgain() {
+        launch()
+        audio.live[0].tap = .holes
+        let heard = run(3.5)
+        XCTAssertEqual(audio.routes.count, 2)
+        XCTAssertEqual(heard.released + heard.failed, 0)
+        XCTAssertEqual(heard.mostRoutes, 1)
+        XCTAssertEqual(run(60).sound, 60, accuracy: 0.03)
+        XCTAssertEqual(audio.routes.count, 2)
+        XCTAssertEqual(routing.states["music"], active)
+    }
+
+    /// The one that failed in real audio: made during a silence, and broken when the sound is back.
+    func testTapWithHolesAfterASilenceIsMadeAgain() {
+        launch()
+        _ = beQuiet(for: 15, fading: false)
+        let broken = audio.live[0]
+        broken.tap = .holes
+        XCTAssertEqual(run(4).released, 0)
+        XCTAssertTrue(broken.isStopped)
+        XCTAssertEqual(run(5).sound, 5, accuracy: 0.03)
+    }
+
+    /// If it's the app that sounds like that, making routes has to end.
+    func testAppThatSoundsLikeABrokenTapIsLeftAlone() {
+        launch()
+        audio.sound = { Int(($0 * SimulatedAudio.rate).rounded()) % SimulatedAudio.frames < 26 ? SimulatedAudio.tone($0) : 0 }
+        run(300)
+        XCTAssertEqual(audio.routes.count, 1 + RoutingManager.repairDelays.count)
+        XCTAssertEqual(routing.states["music"], active)
     }
 
     func testTapThatLeavesAResidueIsMadeAgain() {

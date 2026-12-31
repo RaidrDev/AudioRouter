@@ -61,11 +61,11 @@ final class RoutingManager: ObservableObject {
     nonisolated static let tapsLoseTheirPlace = ProcessInfo.processInfo.isOperatingSystemAtLeast(
         OperatingSystemVersion(majorVersion: 26, minorVersion: 0, patchVersion: 0))
     /// On macOS 26, if the app or the audio server freezes for a tenth of a second, the tap can lose
-    /// its place: from then on it delivers silence, or bits of sound, until it's created again.
-    /// macOS doesn't say so, and with the route running it's just a few numbers to look at.
+    /// its place: from then on it delivers silence, bits of sound, or a hole in every buffer, until
+    /// it's created again. macOS doesn't say so, and with the route running it's just a few numbers to look at.
     static let tapCheckInterval: TimeInterval = 1
     /// This many cuts between two looks is a broken tap. One can happen to anyone.
-    static let brokenTapCuts: UInt32 = 3
+    nonisolated static let brokenTapCuts: UInt32 = 3
     /// In case the cut went unnoticed. Many apps keep playing silence during a pause, and making
     /// the tap again once doesn't hurt them.
     static let suspiciousSilence: TimeInterval = 10
@@ -143,6 +143,9 @@ final class RoutingManager: ObservableObject {
         /// Made because the tap of the one before lost its place, and nothing has come through it
         /// yet.
         var isRepair = false
+        /// How many repairs were forgotten when the app was heard through this one. If the first check
+        /// for holes finds them, however long it takes, this repair was no use either.
+        var forgiven: Int?
         /// There should be sound and there isn't, not even after making the tap again.
         var isMute = false
 
@@ -544,6 +547,7 @@ final class RoutingManager: ObservableObject {
         var needsReconciling = false
         for (id, active) in routes where isAudible(id, active) {
             let route = active.route, now = scheduler.now
+            let holeChecks = route.holeCheckCount // Before the cuts, that include what it found.
             // Read before the level: a cut that comes in between is left for the next look.
             let cutCount = route.cutCount
             var cuts = cutCount &- active.knownCuts
@@ -569,9 +573,13 @@ final class RoutingManager: ObservableObject {
             let isUnheard = active.isRepair && !route.hasSounded
             if active.isRepair, !isUnheard {
                 routes[id]?.isRepair = false
-                if route.cutCount == 0 { repairs[id]?.count = 0 } // It was worth it.
+                if cutCount == 0, let count = repairs[id]?.count { // It was worth it.
+                    routes[id]?.forgiven = count
+                    repairs[id]?.count = 0
+                }
             }
             if !isUnheard { repairs[id]?.unheard = 0 }
+            defer { if holeChecks > 0 { routes[id]?.forgiven = nil } }
             let isSilent = isUnheard || route.isSilent
             let isLongSilence = isUnheard || isMuteSinceResume || active.lastSound.map { now - $0 >= Self.suspiciousSilence } ?? false
             var isMute = false
@@ -593,6 +601,10 @@ final class RoutingManager: ObservableObject {
             var history = repairs[id] ?? Repairs(lastTrouble: now)
             if now - history.lastTrouble > Self.repairMemory { history.count = 0 }
             history.lastTrouble = now
+            if !isSilent, let forgiven = active.forgiven {
+                history.count = max(history.count, forgiven)
+                routes[id]?.forgiven = nil
+            }
             let canGoOn = isSilent && routes[id]?.resume == nil
             let isWorthIt = canGoOn || history.count < Self.repairDelays.count
             // An app that keeps going silent, like one that beeps, has shown that it sounds like that.

@@ -14,8 +14,8 @@ static inline void ar_atomic_store_u32(uint32_t *_Nonnull cell, uint32_t value) 
     __atomic_store_n(cell, value, __ATOMIC_RELAXED);
 }
 
-static inline void ar_atomic_increment_u32(uint32_t *_Nonnull cell) {
-    __atomic_fetch_add(cell, 1, __ATOMIC_RELAXED);
+static inline void ar_atomic_add_u32(uint32_t *_Nonnull cell, uint32_t value) {
+    __atomic_fetch_add(cell, value, __ATOMIC_RELAXED);
 }
 
 #endif

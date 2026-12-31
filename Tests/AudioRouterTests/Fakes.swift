@@ -5,6 +5,8 @@ import Foundation
 @MainActor
 final class ManualScheduler: Scheduling {
     private(set) var now: TimeInterval = 1000
+    private var timeAsleep: TimeInterval = 0
+    var nowIncludingSleep: TimeInterval { now + timeAsleep }
     private var pending: [Int: (due: TimeInterval, action: @MainActor () -> Void)] = [:]
     private var nextID = 0
     var pendingCount: Int { pending.count }
@@ -15,6 +17,9 @@ final class ManualScheduler: Scheduling {
         pending[id] = (now + delay, action)
         return ScheduledAction { [weak self] in MainActor.assumeIsolated { _ = self?.pending.removeValue(forKey: id) } }
     }
+
+    /// Timers stop while the Mac sleeps.
+    func sleep(for interval: TimeInterval) { timeAsleep += interval }
 
     func advance(by interval: TimeInterval) {
         let end = now + interval

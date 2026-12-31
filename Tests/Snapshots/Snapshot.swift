@@ -75,8 +75,37 @@ struct Snapshot {
         if scenario.name == "main", appearance.name == .darkAqua {
             checkMicrophoneUpdates(view, services.microphone)
         }
+        if scenario.name == "profiles", appearance.name == .darkAqua {
+            checkProfiles(view, services.profiles)
+        }
         window.close()
         return image
+    }
+
+    /// Presses the real buttons: one applies a profile, the other opens the field for a new one.
+    @MainActor static func checkProfiles(_ view: NSView, _ profiles: ProfileController) {
+        let other = profiles.profiles[1]
+        press(other.name, in: view)
+        precondition(profiles.active?.id == other.id)
+        press(String(localized: "Save Current…"), in: view)
+        precondition(accessibilityTree(of: view).contains { $0.contains("AXTextField") })
+        press(String(localized: "Cancel"), in: view)
+        precondition(!accessibilityTree(of: view).contains { $0.contains("AXTextField") })
+    }
+
+    @MainActor static func press(_ label: String, in view: NSView) {
+        func find(_ element: NSObject, depth: Int) -> NSObject? {
+            if element.responds(to: Selector(("accessibilityLabel"))), element.value(forKey: "accessibilityLabel") as? String == label,
+               element.value(forKey: "accessibilityRole") as? String == "AXButton" { return element }
+            guard depth < 40, element.responds(to: Selector(("accessibilityChildren"))) else { return nil }
+            for child in element.value(forKey: "accessibilityChildren") as? [NSObject] ?? [] {
+                if let found = find(child, depth: depth + 1) { return found }
+            }
+            return nil
+        }
+        guard let button = find(view, depth: 0) else { preconditionFailure("no button called \(label)") }
+        button.perform(Selector(("accessibilityPerformPress")))
+        RunLoop.main.run(until: Date().addingTimeInterval(0.3))
     }
 
     /// Keep the same view mounted throughout. Separate snapshots miss a row
@@ -123,6 +152,7 @@ struct Scenario {
     var failsToRoute = false
     var fallback = FallbackOutput.systemDefault
     var availableVersion: String?
+    var profiles = ProfileLibrary()
 
     func makeUpdater() -> UpdaterController {
         let updater = UpdaterController()
@@ -134,6 +164,8 @@ struct Scenario {
         [
             Scenario(name: "main"),
             Scenario(name: "update", availableVersion: "0.4.1"),
+            Scenario(name: "profiles", profiles: library(using: headphones)),
+            Scenario(name: "profiles-missing", devices: [speakers, monitor], profiles: library(using: headphones)),
             Scenario(name: "permission", permission: .notDetermined, preferences: [:]),
             Scenario(name: "denied", permission: .denied),
             Scenario(name: "missing", devices: [speakers, monitor]),
@@ -164,6 +196,14 @@ struct Scenario {
     }
 
     static let boosted = ["com.apple.Music": AppPreference(deviceUID: "headphones", deviceName: "AirPods Pro", volume: 1.5)]
+    static func library(using device: OutputDevice) -> ProfileLibrary {
+        let work = AudioProfile(name: isSpanish ? "Trabajo" : "Work", apps: [
+            "com.apple.Music": AppPreference(deviceUID: device.uid, deviceName: device.name, volume: 0.65),
+        ], trigger: .init(uid: device.uid, name: device.name))
+        let others = (isSpanish ? ["Cine", "Reunión", "Un perfil con un nombre muy largo"] : ["Movies", "Meeting", "A profile with a very long name"])
+            .map { AudioProfile(name: $0) }
+        return ProfileLibrary(profiles: [work] + others, lastAppliedID: work.id)
+    }
     static let isSpanish = Locale.preferredLanguages.first?.hasPrefix("es") ?? false
     static let speakers = OutputDevice(objectID: 1, uid: "speakers", name: isSpanish ? "Altavoces del MacBook Pro" : "MacBook Pro Speakers", transportType: kAudioDeviceTransportTypeBuiltIn)
     static let headphones = OutputDevice(objectID: 2, uid: "headphones", name: "AirPods Pro", transportType: kAudioDeviceTransportTypeBluetooth)
@@ -186,6 +226,7 @@ struct Scenario {
         let defaults = MemoryDefaults()
         AppPreferenceStore(defaults: defaults).save(preferences)
         AppPreferenceStore(defaults: defaults).saveFallback(fallback)
+        AppPreferenceStore(defaults: defaults).saveProfiles(profiles)
         let scheduler = ManualScheduler()
         let inputs = FakeInputSource()
         let mic = InputDevice(objectID: 4, uid: "builtin", name: Self.isSpanish ? "Micrófono del MacBook Pro" : "MacBook Pro Microphone")
@@ -204,6 +245,8 @@ struct Scenario {
                 let route = FakeRoute(process: process, device: device, source: source, gain: gain)
                 route.level = 0.3
                 return route
-            })
+            },
+            profileStore: AppPreferenceStore(defaults: defaults),
+            scheduler: scheduler)
     }
 }

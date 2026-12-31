@@ -52,6 +52,10 @@ struct MenuContentView: View {
 
                 Divider().opacity(0.5)
 
+                ProfilesSection(profiles: services.profiles, microphone: microphone, apps: apps)
+
+                Divider().opacity(0.5)
+
                 if let version = updater.availableVersion {
                     UpdateRow(version: version) { updater.checkForUpdates() }
                     Divider().opacity(0.5)

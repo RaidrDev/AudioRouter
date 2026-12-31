@@ -327,6 +327,26 @@ final class RoutingManager: ObservableObject {
         setPreference(preference, for: id)
     }
 
+    /// Brings back saved choices. Apps that aren't among them keep theirs, and one saved at its
+    /// defaults goes back to them. By hand, a device that has just connected is used right away.
+    func apply(_ saved: [String: AppPreference], byHand: Bool) {
+        var updated = preferences
+        for (id, choice) in saved {
+            forgetFailures(id)
+            if byHand, let uid = choice.deviceUID { settledAt[uid] = nil }
+            volumesBeforeDrag[id] = nil
+            let current = preference(for: id)
+            var preference = choice
+            preference.appName = current.appName ?? choice.appName
+            preference.isPinned = current.isPinned || choice.isPinned
+            updated[id] = preference.isDefault ? nil : preference
+        }
+        preferences = updated
+        store.save(preferences)
+        reconcile()
+        requestPermissionIfRoutesNeedIt()
+    }
+
     func setFallback(_ fallback: FallbackOutput) {
         guard fallback != self.fallback else { return }
         self.fallback = fallback

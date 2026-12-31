@@ -9,17 +9,21 @@ final class AppServices {
     let systemAudio: SystemAudioController
     let microphone: MicrophoneController
     let routing: RoutingManager
+    let profiles: ProfileController
     private var subscriptions = Set<AnyCancellable>()
     private var isStarted = false
 
     init(processStore: AudioProcessStore = AudioProcessStore(),
          systemAudio: SystemAudioController = SystemAudioController(),
          microphone: MicrophoneController = MicrophoneController(),
-         routing: RoutingManager = RoutingManager()) {
+         routing: RoutingManager = RoutingManager(),
+         profileStore: AppPreferenceStore = AppPreferenceStore(),
+         scheduler: any Scheduling = SystemScheduler()) {
         self.processStore = processStore
         self.systemAudio = systemAudio
         self.microphone = microphone
         self.routing = routing
+        profiles = ProfileController(store: profileStore, scheduler: scheduler, routing: routing, microphone: microphone)
     }
 
     /// Safe to call any number of times; only the first does anything.
@@ -31,7 +35,10 @@ final class AppServices {
         systemAudio.start()
         microphone.start()
         systemAudio.$outputs
-            .sink { [routing] in routing.update(devices: $0.devices, defaultDeviceUID: $0.defaultUID) }
+            .sink { [routing, profiles] in
+                routing.update(devices: $0.devices, defaultDeviceUID: $0.defaultUID)
+                profiles.update(devices: $0.devices)
+            }
             .store(in: &subscriptions)
         processStore.start()
         processStore.$processes
@@ -41,18 +48,24 @@ final class AppServices {
 
         let workspace = NSWorkspace.shared.notificationCenter
         workspace.publisher(for: NSWorkspace.willSleepNotification)
-            .sink { [routing] _ in MainActor.assumeIsolated { routing.systemWillSleep() } }
+            .sink { [weak self] _ in MainActor.assumeIsolated { self?.willSleep() } }
             .store(in: &subscriptions)
         workspace.publisher(for: NSWorkspace.didWakeNotification)
             .sink { [weak self] _ in MainActor.assumeIsolated { self?.didWake() } }
             .store(in: &subscriptions)
     }
 
-    private func didWake() {
+    func willSleep() {
+        routing.systemWillSleep()
+        profiles.systemWillSleep()
+    }
+
+    func didWake() {
         microphone.systemDidWake()
         systemAudio.refreshDevices()
         processStore.refresh()
         routing.systemDidWake()
+        profiles.systemDidWake()
     }
 
     func panelVisibilityChanged(_ visible: Bool) {
@@ -61,6 +74,8 @@ final class AppServices {
             microphone.readInputs()
             processStore.refresh()
             routing.refreshPermission()
+            // Someone is looking at the panel, so the Mac is awake even if the notification got lost.
+            profiles.systemDidWake()
         }
     }
 }

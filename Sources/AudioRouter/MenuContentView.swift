@@ -8,6 +8,9 @@ struct MenuContentView: View {
     @ObservedObject private var microphone: MicrophoneController
     @EnvironmentObject var updater: UpdaterController
     @EnvironmentObject var launchAtLogin: LaunchAtLoginController
+    @ObservedObject private var profiles: ProfileController
+    @State private var showingInput = false
+    @State private var showingProfiles = false
     @State private var isPanelVisible = false
     /// Apps listed since the panel opened. One back at 100% has nothing to remember, but its row
     /// has to stay: it may be on the way to 105%.
@@ -23,6 +26,7 @@ struct MenuContentView: View {
         routing = services.routing
         systemAudio = services.systemAudio
         microphone = services.microphone
+        profiles = services.profiles
     }
 
     private var apps: [AppEntry] {
@@ -42,6 +46,7 @@ struct MenuContentView: View {
                 if visible { appList.listedIDs = [] }
                 appList.listedIDs = Set(apps.map(\.id))
                 if visible { launchAtLogin.refresh() }
+                else { showingProfiles = false }
             })
     }
 
@@ -49,20 +54,17 @@ struct MenuContentView: View {
         VStack(spacing: 0) {
             VStack(spacing: 0) {
                 header
-                MicrophoneRow(microphone: microphone)
-                    .accessibilityElement(children: .contain)
-                    .accessibilityLabel("MICROPHONE")
-                Divider().padding(.horizontal, 14)
-                ProfilesSection(profiles: services.profiles, microphone: microphone, apps: apps)
-
                 if let version = updater.availableVersion {
                     UpdateRow(version: version) { updater.checkForUpdates() }
                 }
                 if routing.permission == .denied || routing.permission == .notDetermined {
                     PermissionBanner(status: routing.permission) { routing.requestPermission() }
                 }
-                Divider().padding(.horizontal, 14)
-                outputDevicesSection
+                if showingInput {
+                    inputDevicesSection
+                } else {
+                    outputDevicesSection
+                }
                 Divider().padding(.horizontal, 14)
             }
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { heightAboveList = $0 }
@@ -146,8 +148,6 @@ struct MenuContentView: View {
 
     private var outputDevicesSection: some View {
         VStack(alignment: .leading, spacing: 2) {
-            sectionLabel("OUTPUT DEVICES")
-
             ForEach(systemAudio.devices) { device in
                 OutputDeviceRow(device: device)
             }
@@ -165,22 +165,133 @@ struct MenuContentView: View {
     }
 
     private var header: some View {
-        HStack(spacing: 6) {
-            if let output = systemAudio.devices.first(where: { $0.uid == systemAudio.defaultDeviceUID }) {
-                Image(systemName: output.symbolName)
-                    .frame(width: 14)
-                    .foregroundStyle(.tint)
-                Text(output.name).font(.headline).lineLimit(1).help(output.name)
-            } else {
-                Text("AudioRouter").font(.headline)
+        HStack(spacing: 7) {
+            HStack(spacing: 2) {
+                tab(input: false, symbol: "speaker.wave.2.fill", title: "Output")
+                tab(input: true, symbol: microphone.muted == true ? "mic.slash.fill" : "mic.fill", title: "Microphone")
             }
-            Spacer()
+            .padding(2)
+            .background(Color.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 10))
+
+            summary
+            profilesButton
             settingsButton
         }
-        .padding(.leading, 14)
-        .padding(.trailing, 8)
-        .padding(.top, 8)
-        .padding(.bottom, 3)
+        .padding(.horizontal, 10)
+        .padding(.top, 9)
+        .padding(.bottom, 6)
+    }
+
+    private var microphoneWarning: Bool {
+        switch microphone.lockState {
+        case .disconnected, .paused, .stopped: true
+        default: microphone.muteFailed || microphone.shortcutUnavailable
+        }
+    }
+
+    private func tab(input: Bool, symbol: String, title: LocalizedStringKey) -> some View {
+        Button { showingInput = input } label: {
+            Image(systemName: symbol)
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(input && microphone.muted == true ? Color.red :
+                                    showingInput == input ? Color.primary : Color.secondary)
+                .frame(width: 29, height: 25)
+                .background(Color.primary.opacity(showingInput == input ? 0.11 : 0), in: RoundedRectangle(cornerRadius: 8))
+                .overlay(alignment: .topTrailing) {
+                    if input && (microphone.preference.enabled || microphoneWarning) {
+                        Image(systemName: microphoneWarning ? "exclamationmark.circle.fill" : "lock.fill")
+                            .font(.system(size: 8, weight: .bold))
+                            .foregroundStyle(microphoneWarning ? Color.orange : Color.accentColor)
+                    }
+                }
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(title)
+        .accessibilityLabel(title)
+        .accessibilityValue(input ? microphoneStatus : Text(verbatim: ""))
+        .accessibilityAddTraits(showingInput == input ? .isSelected : [])
+    }
+
+    private var microphoneStatus: Text {
+        if microphoneWarning { return Text("Check microphone settings") }
+        if microphone.muted == true { return Text("Microphone muted") }
+        if microphone.lockState == .locked { return Text("Locked") }
+        return Text(verbatim: "")
+    }
+
+    private var summary: some View {
+        let output = systemAudio.devices.first { $0.uid == systemAudio.defaultDeviceUID }?.name
+        return HStack(spacing: 4) {
+            Image(systemName: "speaker.wave.2.fill").accessibilityHidden(true)
+            Text(output ?? String(localized: "System Default"))
+            Text(verbatim: "·").accessibilityHidden(true)
+            Image(systemName: "mic.fill").accessibilityHidden(true)
+            Text(microphone.current?.name ?? String(localized: "No input device"))
+        }
+        .font(.system(size: 10.5, weight: .medium))
+        .foregroundStyle(.secondary)
+        .lineLimit(1)
+        .truncationMode(.middle)
+        .minimumScaleFactor(0.9)
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .combine)
+    }
+
+    private var profilesButton: some View {
+        let warning = profiles.keptMuted != nil || profiles.active.map { !profiles.missingDevices(in: $0).isEmpty } == true
+        return Button { showingProfiles.toggle() } label: {
+            Image(systemName: "slider.horizontal.3")
+                .frame(width: 28, height: 28)
+                .contentShape(Rectangle())
+                .overlay(alignment: .topTrailing) {
+                    if warning { Circle().fill(.orange).frame(width: 6, height: 6) }
+                }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Profiles")
+        .accessibilityValue(Text(verbatim: profiles.active?.name ?? ""))
+        .help("Profiles")
+        .popover(isPresented: $showingProfiles, arrowEdge: .bottom) {
+            ProfilesSection(profiles: profiles, microphone: microphone, apps: apps)
+                .frame(width: 360)
+                .padding(.vertical, 4)
+                #if SCREENSHOT_MODE
+                .background(ScreenshotBackground())
+                #endif
+        }
+    }
+
+    private var inputDevicesSection: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            MicrophoneRow(microphone: microphone)
+                .padding(.top, 6)
+            ForEach(microphone.devices) { device in
+                let current = microphone.current?.uid == device.uid
+                let locked = microphone.preference.enabled && microphone.preference.uid == device.uid
+                Button { microphone.lock(to: locked ? nil : device) } label: {
+                    HStack(spacing: 9) {
+                        Image(systemName: "mic.fill")
+                            .foregroundStyle(current ? Color.white : Color.primary)
+                            .frame(width: 28, height: 28)
+                            .background(current ? Color.accentColor : Color.primary.opacity(0.08), in: Circle())
+                        Text(device.name).lineLimit(1).truncationMode(.middle)
+                        Spacer()
+                        Image(systemName: locked ? "lock.fill" : "lock.open")
+                            .foregroundStyle(locked ? Color.accentColor : Color.secondary)
+                    }
+                    .padding(.vertical, 4)
+                    .padding(.horizontal, 14)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(device.name)
+                .accessibilityHint(locked ? "Follow System Input" : "Lock to \(device.name)")
+                .accessibilityAddTraits(current ? .isSelected : [])
+                .help(locked ? "Follow System Input" : "Lock to \(device.name)")
+            }
+        }
+        .padding(.bottom, 8)
     }
 
     private var settingsButton: some View {
@@ -189,7 +300,7 @@ struct MenuContentView: View {
         } label: {
             Image(systemName: "gearshape.fill")
                 .frame(width: 28, height: 28)
-                .background(Color.primary.opacity(0.07), in: Circle())
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Settings")

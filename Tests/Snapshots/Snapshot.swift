@@ -16,7 +16,7 @@ struct Snapshot {
                 let appearance = NSAppearance(named: name)!
                 NSApp.appearance = appearance
                 let image = render(scenario, appearance: appearance)
-                if theme == "light", !scenario.name.hasPrefix("popover"), scenario.name != "settings" {
+                if theme == "light", !scenario.name.hasPrefix("popover"), !scenario.name.hasPrefix("profiles"), scenario.name != "settings" {
                     let height = folder.appending(path: "apps-\(scenario.name)-\(suffix).txt")
                     try! String(Int((appsHeight + 10) * 3)).write(to: height, atomically: true, encoding: .utf8)
                 }
@@ -71,35 +71,43 @@ struct Snapshot {
         RunLoop.main.run(until: Date().addingTimeInterval(0.6))
         window.setContentSize(view.fittingSize)
         RunLoop.main.run(until: Date().addingTimeInterval(0.2))
-        if appearance.name == .darkAqua { accessibilityTrees[scenario.name] = accessibilityTree(of: view) }
+        if scenario.name.hasPrefix("microphone") {
+            press(String(localized: "Microphone"), in: view)
+            window.setContentSize(view.fittingSize)
+            RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+        }
         let target: NSView
         if scenario.name == "settings" {
             press(String(localized: "Settings"), in: view)
             let settings = NSApp.windows.compactMap { $0 as? SettingsWindow }.first!
             precondition(settings.isVisible)
             target = settings.contentView!.superview!
-        } else if scenario.name.hasPrefix("popover") {
+        } else if scenario.name.hasPrefix("popover") || scenario.name.hasPrefix("profiles") {
             let name = services.processStore.processes.first { $0.id == "com.apple.Music" }!.name
             let existing = Set(NSApp.windows.map(ObjectIdentifier.init))
-            press(String(localized: "Output for \(name)"), in: view)
+            let label = scenario.name.hasPrefix("profiles") ? String(localized: "Profiles") : String(localized: "Output for \(name)")
+            press(label, in: view)
             guard let popover = NSApp.windows.first(where: { $0.isVisible && !existing.contains(ObjectIdentifier($0)) }),
-                  let content = popover.contentView else { preconditionFailure("Output popover did not open") }
-            precondition(content.bounds.height < 450, "Output choices should scroll inside the popover")
+                  let content = popover.contentView else { preconditionFailure("Popover did not open") }
+            precondition(content.bounds.height < 450, "Popover should fit on screen")
             target = content
         } else {
             target = view
         }
+        if appearance.name == .darkAqua { accessibilityTrees[scenario.name] = accessibilityTree(of: target) }
         let scale = 3.0
         let image = NSBitmapImageRep(
             bitmapDataPlanes: nil, pixelsWide: Int(target.bounds.width * scale), pixelsHigh: Int(target.bounds.height * scale),
             bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
         image.size = target.bounds.size
         target.cacheDisplay(in: target.bounds, to: image)
-        if scenario.name == "main", appearance.name == .darkAqua {
+        if scenario.name == "microphone", appearance.name == .darkAqua {
             checkMicrophoneUpdates(view, services.microphone)
+            press(String(localized: "Output"), in: view)
+            precondition(accessibilityTree(of: view).contains { $0.contains(String(localized: "Sound Effects")) })
         }
         if scenario.name == "profiles", appearance.name == .darkAqua {
-            checkProfiles(view, services.profiles)
+            checkProfiles(target, services.profiles)
         }
         if let settings = target.window as? SettingsWindow {
             if appearance.name == .darkAqua {
@@ -197,6 +205,8 @@ struct Scenario {
     static var all: [Scenario] {
         [
             Scenario(name: "main"),
+            Scenario(name: "microphone"),
+            Scenario(name: "microphone-missing"),
             Scenario(name: "hover"),
             Scenario(name: "popover"),
             Scenario(name: "popover-many", devices: [speakers, headphones, monitor] + (1...15).map {
@@ -271,12 +281,13 @@ struct Scenario {
         let scheduler = ManualScheduler()
         let inputs = FakeInputSource()
         let mic = InputDevice(objectID: 4, uid: "builtin", name: Self.isSpanish ? "Micrófono del MacBook Pro" : "MacBook Pro Microphone")
-        inputs.list = [mic]
+        inputs.list = [mic, InputDevice(objectID: 6, uid: "pods", name: "AirPods Pro"),
+                       InputDevice(objectID: 7, uid: "studio", name: "Studio USB")]
         inputs.currentID = mic.objectID
         inputs.mutes[mic.uid] = name == "volume"
         let microphone = MicrophoneController(source: inputs, scheduler: scheduler, store: AppPreferenceStore(defaults: defaults))
-        if name == "main" { microphone.lock(to: mic) }
-        if name == "missing" { microphone.lock(to: InputDevice(objectID: 5, uid: "usb", name: "USB Mic")) }
+        if name == "main" || name == "microphone" { microphone.lock(to: mic) }
+        if name == "missing" || name == "microphone-missing" { microphone.lock(to: InputDevice(objectID: 5, uid: "usb", name: "USB Mic")) }
         return AppServices(
             processStore: AudioProcessStore(source: processes, scheduler: scheduler),
             systemAudio: SystemAudioController(source: devices, alert: alert, scheduler: scheduler),

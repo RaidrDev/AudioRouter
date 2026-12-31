@@ -254,6 +254,16 @@
         }
       }
     },
+    "Check microphone settings" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Revisa los ajustes del micrófono"
+          }
+        }
+      }
+    },
     "Choose App…" : {
       "localizations" : {
         "es" : {
@@ -500,16 +510,6 @@
         }
       }
     },
-    "MICROPHONE" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "MICRÓFONO"
-          }
-        }
-      }
-    },
     "Makes it the system's default output" : {
       "localizations" : {
         "es" : {
@@ -676,16 +676,6 @@
         }
       }
     },
-    "OUTPUT DEVICES" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "DISPOSITIVOS DE SALIDA"
-          }
-        }
-      }
-    },
     "Off" : {
       "localizations" : {
         "es" : {
@@ -702,6 +692,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Abrir ajustes de privacidad…"
+          }
+        }
+      }
+    },
+    "Output" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Salida"
           }
         }
       }

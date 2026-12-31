@@ -48,10 +48,13 @@ jobs:
             # Packaging inputs that warrant a dry run on the PR itself.
             release:
               - '{CHANGELOG.md,site/appcast.xml,project.yml,ExportOptions.plist,release.sh,scripts/release_tools.py,scripts/eddsa.swift,Sources/**/*.entitlements,.github/workflows/**}'
-            # Keep these exclusions in sync with Tests/Integration/run.sh.
+            # Keep the Swift exclusions in sync with Tests/Integration/run.sh.
             routing:
               - '{Sources/AudioRouter,Tests/Integration,.github/workflows}/**'
-              - '!Sources/AudioRouter/{AudioRouterApp,UpdaterController,MenuContentView,LevelMeter,PanelSupport,SettingsWindow,ProfilesSection}.swift'
+              - '!Sources/AudioRouter/{AudioRouterApp,UpdaterController,MenuContentView,LevelMeter,PanelSupport,SettingsWindow,ProfilesSection,FlatSlider,VisualEffectView}.swift'
+              # RouteCheck builds its own app bundle and does not package app resources.
+              - '!Sources/AudioRouter/{Localizable.xcstrings,InfoPlist.xcstrings,Info.plist,AudioRouter.entitlements}'
+              - '!Sources/AudioRouter/Assets.xcassets/**'
 
   # Use Intel for PR app and packaging checks to limit ARM64 runner demand.
   app:

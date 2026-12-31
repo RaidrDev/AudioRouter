@@ -46,7 +46,9 @@ final class RoutingTests: XCTestCase {
                 route.onStop = { [unowned self] in onRouteStopped() }
                 routes.append(route)
                 return route
-            }
+            },
+            profileStore: AppPreferenceStore(defaults: defaults),
+            scheduler: scheduler
         )
         services.start()
     }

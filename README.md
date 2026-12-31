@@ -63,6 +63,21 @@ prompting. After a crash or force quit there is no prompt and the microphone
 may stay muted. Reopen AudioRouter,
 check the input and choose **Unmute** if needed.
 
+### Profiles (in the source build)
+
+**Save Current…** keeps the output, volume and mute of every app in the list, plus the locked
+microphone if there is one. Click a profile to bring it all back. Apps that weren't in the list
+when you saved it keep their settings, and closed apps get theirs when they open. If a device
+isn't connected, the panel says so and the usual "When a Device Is Disconnected" choice applies
+until it's back.
+
+Under **Manage**, rename, update or delete a profile, choose what it does with the microphone,
+or pick an output under **Apply When Connected**. The profile is then applied once the device has
+been connected for a second and a half, unless you change an app or the microphone lock in the
+meantime. A device that comes back within ten seconds, or after the Mac wakes, doesn't apply it
+again, so your later changes stay. Neither does one that was already connected when AudioRouter
+started.
+
 ## Two things to try first
 
 - [Spotify on the headphones, Chrome on the speakers](https://audiorouter.raidrdev.com/help/#two-outputs)

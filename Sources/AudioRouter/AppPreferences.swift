@@ -47,6 +47,9 @@ final class AppPreferenceStore {
     static let key = "dev.raidr.audiorouter.appPreferences"
     static let fallbackKey = "dev.raidr.audiorouter.fallbackOutput"
     static let microphoneKey = "dev.raidr.audiorouter.microphone"
+    static let profilesKey = "dev.raidr.audiorouter.profiles"
+    /// Profiles this version couldn't read, as they were before saving over them.
+    static let unreadableProfilesKey = "dev.raidr.audiorouter.profiles.unreadable"
     /// Versions up to 0.2.1 only stored the device (bundle ID → device UID). Still written, so
     /// going back to one of them keeps the routes.
     static let legacyKey = "dev.raidr.audiorouter.assignments"
@@ -93,5 +96,17 @@ final class AppPreferenceStore {
 
     func saveMicrophone(_ preference: MicrophoneController.Preference) {
         defaults.set(try? JSONEncoder().encode(preference), forKey: Self.microphoneKey)
+    }
+
+    func loadProfiles() -> ProfileLibrary {
+        defaults.data(forKey: Self.profilesKey).flatMap { try? JSONDecoder().decode(ProfileLibrary.self, from: $0) } ?? .init()
+    }
+
+    func saveProfiles(_ library: ProfileLibrary) {
+        guard let data = try? JSONEncoder().encode(library) else { return }
+        if let old = defaults.data(forKey: Self.profilesKey), !ProfileLibrary.isFullyReadable(old) {
+            defaults.set(old, forKey: Self.unreadableProfilesKey)
+        }
+        defaults.set(data, forKey: Self.profilesKey)
     }
 }

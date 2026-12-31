@@ -2,6 +2,15 @@
 
 Versions follow [Semantic Versioning](https://semver.org). Dates are year-month-day.
 
+## [0.5.0] - Unreleased
+
+### Added
+
+- Profiles: save the outputs, volumes and mutes of your apps, with the locked microphone if
+  there is one, and bring them back with one click.
+- Link a profile to an output device to apply it whenever that device connects. Short
+  dropouts and waking from sleep don't undo what you've changed since.
+
 ## [0.4.1] - 2026-12-30
 
 ### Added

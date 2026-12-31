@@ -67,11 +67,20 @@ final class MicrophoneController: ObservableObject {
 
     /// Unlocking leaves the default alone and remembers the last choice.
     func lock(to device: InputDevice?) {
-        if let device {
-            preference.uid = device.uid
-            preference.name = device.name
-        }
-        preference.enabled = device != nil
+        if let device { return lock(uid: device.uid, name: device.name) }
+        preference.enabled = false
+        savePreferenceAndRefresh()
+    }
+
+    /// The microphone doesn't have to be connected: the lock waits for it.
+    func lock(uid: String, name: String) {
+        preference.uid = uid
+        preference.name = name
+        preference.enabled = true
+        savePreferenceAndRefresh()
+    }
+
+    private func savePreferenceAndRefresh() {
         store.saveMicrophone(preference)
         muteDuringRestore = false
         resetAttempts()

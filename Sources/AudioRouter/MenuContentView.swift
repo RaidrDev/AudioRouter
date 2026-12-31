@@ -8,9 +8,7 @@ struct MenuContentView: View {
     @ObservedObject private var microphone: MicrophoneController
     @EnvironmentObject var updater: UpdaterController
     @EnvironmentObject var launchAtLogin: LaunchAtLoginController
-    @ObservedObject private var profiles: ProfileController
     @State private var showingInput = false
-    @State private var showingProfiles = false
     @State private var isPanelVisible = false
     /// Apps listed since the panel opened. One back at 100% has nothing to remember, but its row
     /// has to stay: it may be on the way to 105%.
@@ -26,7 +24,6 @@ struct MenuContentView: View {
         routing = services.routing
         systemAudio = services.systemAudio
         microphone = services.microphone
-        profiles = services.profiles
     }
 
     private var apps: [AppEntry] {
@@ -46,7 +43,6 @@ struct MenuContentView: View {
                 if visible { appList.listedIDs = [] }
                 appList.listedIDs = Set(apps.map(\.id))
                 if visible { launchAtLogin.refresh() }
-                else { showingProfiles = false }
             })
     }
 
@@ -54,6 +50,9 @@ struct MenuContentView: View {
         VStack(spacing: 0) {
             VStack(spacing: 0) {
                 header
+                Divider().padding(.horizontal, 14)
+                ProfilesSection(profiles: services.profiles, microphone: microphone, apps: apps)
+                Divider().padding(.horizontal, 14)
                 if let version = updater.availableVersion {
                     UpdateRow(version: version) { updater.checkForUpdates() }
                 }
@@ -174,7 +173,6 @@ struct MenuContentView: View {
             .background(Color.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 10))
 
             summary
-            profilesButton
             settingsButton
         }
         .padding(.horizontal, 10)
@@ -222,12 +220,14 @@ struct MenuContentView: View {
 
     private var summary: some View {
         let output = systemAudio.devices.first { $0.uid == systemAudio.defaultDeviceUID }?.name
+            ?? String(localized: "System Default")
+        let input = microphone.current?.name ?? String(localized: "No input device")
         return HStack(spacing: 4) {
             Image(systemName: "speaker.wave.2.fill").accessibilityHidden(true)
-            Text(output ?? String(localized: "System Default"))
+            Text(output)
             Text(verbatim: "·").accessibilityHidden(true)
             Image(systemName: "mic.fill").accessibilityHidden(true)
-            Text(microphone.current?.name ?? String(localized: "No input device"))
+            Text(input)
         }
         .font(.system(size: 10.5, weight: .medium))
         .foregroundStyle(.secondary)
@@ -236,30 +236,7 @@ struct MenuContentView: View {
         .minimumScaleFactor(0.9)
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .combine)
-    }
-
-    private var profilesButton: some View {
-        let warning = profiles.keptMuted != nil || profiles.active.map { !profiles.missingDevices(in: $0).isEmpty } == true
-        return Button { showingProfiles.toggle() } label: {
-            Image(systemName: "slider.horizontal.3")
-                .frame(width: 28, height: 28)
-                .contentShape(Rectangle())
-                .overlay(alignment: .topTrailing) {
-                    if warning { Circle().fill(.orange).frame(width: 6, height: 6) }
-                }
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Profiles")
-        .accessibilityValue(Text(verbatim: profiles.active?.name ?? ""))
-        .help("Profiles")
-        .popover(isPresented: $showingProfiles, arrowEdge: .bottom) {
-            ProfilesSection(profiles: profiles, microphone: microphone, apps: apps)
-                .frame(width: 360)
-                .padding(.vertical, 4)
-                #if SCREENSHOT_MODE
-                .background(ScreenshotBackground())
-                #endif
-        }
+        .help(Text(verbatim: "\(output) · \(input)"))
     }
 
     private var inputDevicesSection: some View {

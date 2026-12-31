@@ -441,6 +441,22 @@ final class ProfileTests: XCTestCase {
         profiles.setMicrophone(choice, for: profiles.profiles[0].id)
     }
 
+    func testClosingPanelClearsOnlyTheMuteNoticeItDisplayed() throws {
+        launchWithLinkedMicrophone(.locked(.init(uid: usb.uid, name: usb.name)))
+        microphone.toggleMute()
+        scheduler.advance(by: 1)
+        connect([.speakers, .headphones, .monitor], wait: 3)
+        let id = try XCTUnwrap(profiles.keptMuted?.id)
+
+        profiles.dismissNotice(shownFor: nil)
+        XCTAssertEqual(profiles.keptMuted?.id, id, "The panel closed before showing the notice")
+        profiles.dismissNotice(shownFor: UUID())
+        XCTAssertEqual(profiles.keptMuted?.id, id, "A different notice was shown")
+        profiles.dismissNotice(shownFor: id)
+        XCTAssertNil(profiles.keptMuted)
+        XCTAssertEqual(microphone.muted, true)
+    }
+
     func testApplyingByItselfNeverUnmutes() {
         launchWithLinkedMicrophone(.locked(.init(uid: usb.uid, name: usb.name)))
         microphone.toggleMute()

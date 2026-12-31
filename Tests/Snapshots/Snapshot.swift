@@ -16,7 +16,7 @@ struct Snapshot {
                 let appearance = NSAppearance(named: name)!
                 NSApp.appearance = appearance
                 let image = render(scenario, appearance: appearance)
-                if theme == "light", !scenario.name.hasPrefix("popover"), !scenario.name.hasPrefix("profiles"), scenario.name != "settings" {
+                if theme == "light", !scenario.name.hasPrefix("popover"), scenario.name != "settings" {
                     let height = folder.appending(path: "apps-\(scenario.name)-\(suffix).txt")
                     try! String(Int((appsHeight + 10) * 3)).write(to: height, atomically: true, encoding: .utf8)
                 }
@@ -82,11 +82,10 @@ struct Snapshot {
             let settings = NSApp.windows.compactMap { $0 as? SettingsWindow }.first!
             precondition(settings.isVisible)
             target = settings.contentView!.superview!
-        } else if scenario.name.hasPrefix("popover") || scenario.name.hasPrefix("profiles") {
+        } else if scenario.name.hasPrefix("popover") {
             let name = services.processStore.processes.first { $0.id == "com.apple.Music" }!.name
             let existing = Set(NSApp.windows.map(ObjectIdentifier.init))
-            let label = scenario.name.hasPrefix("profiles") ? String(localized: "Profiles") : String(localized: "Output for \(name)")
-            press(label, in: view)
+            press(String(localized: "Output for \(name)"), in: view)
             guard let popover = NSApp.windows.first(where: { $0.isVisible && !existing.contains(ObjectIdentifier($0)) }),
                   let content = popover.contentView else { preconditionFailure("Popover did not open") }
             precondition(content.bounds.height < 450, "Popover should fit on screen")
@@ -94,7 +93,14 @@ struct Snapshot {
         } else {
             target = view
         }
-        if appearance.name == .darkAqua { accessibilityTrees[scenario.name] = accessibilityTree(of: target) }
+        if appearance.name == .darkAqua {
+            let tree = accessibilityTree(of: target)
+            if scenario.name == "profiles-missing" {
+                precondition(tree.contains { $0.contains("AXStaticText") && $0.contains(Scenario.headphones.name)
+                    && $0.contains(scenario.profiles.profiles[0].name) }, "VoiceOver should read the inline profile warning")
+            }
+            accessibilityTrees[scenario.name] = tree
+        }
         let scale = 3.0
         let image = NSBitmapImageRep(
             bitmapDataPlanes: nil, pixelsWide: Int(target.bounds.width * scale), pixelsHigh: Int(target.bounds.height * scale),

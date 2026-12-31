@@ -13,6 +13,7 @@ struct ProfilesSection: View {
 
     /// Edited in the panel itself, because opening another window closes it.
     private enum Editing: Equatable { case new, renaming(UUID), deleting(UUID) }
+    @State private var shownNoticeID: UUID?
     @State private var editing: Editing?
     @State private var name = ""
     @FocusState private var isNameFocused: Bool
@@ -54,6 +55,9 @@ struct ProfilesSection: View {
                 notice("Not connected: \(missing.joined(separator: ", ")). The rest of “\(active.name)” is applied.")
             } else if let profile = profiles.keptMuted {
                 notice("“\(profile.name)” didn't change the microphone because it was muted. Click the profile to change it.")
+                    .onChange(of: isPanelVisible ? profile.id : nil, initial: true) { _, id in
+                        if let id { shownNoticeID = id }
+                    }
             }
         }
         .padding(.horizontal, 14)
@@ -61,7 +65,8 @@ struct ProfilesSection: View {
         .onChange(of: isPanelVisible) { _, visible in
             guard !visible else { return }
             editing = nil
-            profiles.dismissNotice()
+            profiles.dismissNotice(shownFor: shownNoticeID)
+            shownNoticeID = nil
         }
     }
 

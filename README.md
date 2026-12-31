@@ -65,7 +65,7 @@ check the input and choose **Unmute** if needed.
 
 ### Profiles (in the source build)
 
-Open **Profiles** next to the gear in the panel. **Save Current…** keeps the output, volume
+Under **Profiles** in the panel, **Save Current…** keeps the output, volume
 and mute of every app in the list, plus the locked microphone if there is one.
 Click a profile to bring it all back. Apps that weren't in the list
 when you saved it keep their settings, and closed apps get theirs when they open. If a device
@@ -78,7 +78,7 @@ been connected for a second and a half, unless you change an app or the micropho
 meantime. A device that comes back within ten seconds, or after the Mac wakes, doesn't apply it
 again, so your later changes stay. Neither does one that was already connected when AudioRouter
 started. If you're muted, a profile that applies by itself leaves the microphone as it is and the
-Profiles button shows a dot. Open it to see the notice and click the profile to change it.
+panel explains why under **Profiles**. Click the profile to change it.
 
 ## Two things to try first
 

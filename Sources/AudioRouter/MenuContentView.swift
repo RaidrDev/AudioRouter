@@ -6,6 +6,7 @@ struct MenuContentView: View {
     @ObservedObject private var routing: RoutingManager
     @ObservedObject private var systemAudio: SystemAudioController
     @ObservedObject private var microphone: MicrophoneController
+    @ObservedObject private var volumeKeys: VolumeKeyController
     @EnvironmentObject var updater: UpdaterController
     @EnvironmentObject var launchAtLogin: LaunchAtLoginController
     @State private var isPanelVisible = false
@@ -23,6 +24,7 @@ struct MenuContentView: View {
         routing = services.routing
         systemAudio = services.systemAudio
         microphone = services.microphone
+        volumeKeys = services.volumeKeys
     }
 
     private var apps: [AppEntry] {
@@ -198,6 +200,8 @@ struct MenuContentView: View {
                 }
             }
 
+            VolumeKeysMenu(volumeKeys: volumeKeys)
+
             Menu("Microphone Mute Shortcut") {
                 Picker("Microphone Mute Shortcut", selection: Binding(
                     get: { microphone.preference.shortcut }, set: { microphone.setShortcut($0) }
@@ -259,6 +263,29 @@ struct MenuContentView: View {
             choices.append(routing.fallback)
         }
         return choices
+    }
+}
+
+/// The volume keys are optional, and so is the permission they take.
+private struct VolumeKeysMenu: View {
+    @ObservedObject var volumeKeys: VolumeKeyController
+
+    var body: some View {
+        Button {
+            volumeKeys.setEnabled(!volumeKeys.isEnabled)
+        } label: {
+            if volumeKeys.isEnabled {
+                Label("Volume Keys Control Monitors and DACs", systemImage: "checkmark")
+            } else {
+                Text("Volume Keys Control Monitors and DACs")
+            }
+        }
+        if volumeKeys.needsPermission {
+            Button("Allow Accessibility Access for the Keys…") {
+                volumeKeys.requestPermission()
+                SystemSettings.openAccessibilityPrivacy()
+            }
+        }
     }
 }
 

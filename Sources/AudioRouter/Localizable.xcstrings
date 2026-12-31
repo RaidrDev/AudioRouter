@@ -124,6 +124,16 @@
         }
       }
     },
+    "Allow Accessibility Access for the Keys…" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permitir el acceso de Accesibilidad para las teclas…"
+          }
+        }
+      }
+    },
     "Allow system audio recording" : {
       "localizations" : {
         "es" : {
@@ -1002,6 +1012,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Versión %@"
+          }
+        }
+      }
+    },
+    "Volume Keys Control Monitors and DACs" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Las teclas de volumen controlan monitores y DAC"
           }
         }
       }

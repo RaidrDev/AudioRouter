@@ -238,7 +238,7 @@ struct Scenario {
         if name == "missing" { microphone.lock(to: InputDevice(objectID: 5, uid: "usb", name: "USB Mic")) }
         return AppServices(
             processStore: AudioProcessStore(source: processes, scheduler: scheduler),
-            systemAudio: SystemAudioController(source: devices, alert: alert, scheduler: scheduler),
+            systemAudio: SystemAudioController(source: devices, alert: alert, scheduler: scheduler, store: AppPreferenceStore(defaults: defaults)),
             microphone: microphone,
             routing: RoutingManager(store: AppPreferenceStore(defaults: defaults), permission: FakePermission(permission), scheduler: scheduler) { [failsToRoute] process, device, source, gain, _ in
                 if failsToRoute { throw CoreAudioError.noResponse }

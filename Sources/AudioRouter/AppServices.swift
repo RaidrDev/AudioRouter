@@ -10,6 +10,7 @@ final class AppServices {
     let microphone: MicrophoneController
     let routing: RoutingManager
     let profiles: ProfileController
+    let volumeKeys: VolumeKeyController
     private var subscriptions = Set<AnyCancellable>()
     private var isStarted = false
 
@@ -18,12 +19,14 @@ final class AppServices {
          microphone: MicrophoneController = MicrophoneController(),
          routing: RoutingManager = RoutingManager(),
          profileStore: AppPreferenceStore = AppPreferenceStore(),
-         scheduler: any Scheduling = SystemScheduler()) {
+         scheduler: any Scheduling = SystemScheduler(),
+         volumeKeys: VolumeKeyController? = nil) {
         self.processStore = processStore
         self.systemAudio = systemAudio
         self.microphone = microphone
         self.routing = routing
         profiles = ProfileController(store: profileStore, scheduler: scheduler, routing: routing, microphone: microphone)
+        self.volumeKeys = volumeKeys ?? VolumeKeyController(systemAudio: systemAudio, store: profileStore, scheduler: scheduler)
     }
 
     /// Safe to call any number of times; only the first does anything.
@@ -35,9 +38,10 @@ final class AppServices {
         systemAudio.start()
         microphone.start()
         systemAudio.$outputs
-            .sink { [routing, profiles] in
-                routing.update(devices: $0.devices, defaultDeviceUID: $0.defaultUID)
+            .sink { [routing, profiles, volumeKeys] in
+                routing.update(devices: $0.devices, defaultDeviceUID: $0.defaultUID, deviceGains: $0.gains)
                 profiles.update(devices: $0.devices)
+                volumeKeys.update($0)
             }
             .store(in: &subscriptions)
         processStore.start()
@@ -74,6 +78,7 @@ final class AppServices {
             microphone.readInputs()
             processStore.refresh()
             routing.refreshPermission()
+            volumeKeys.refresh()
             // Someone is looking at the panel, so the Mac is awake even if the notification got lost.
             profiles.systemDidWake()
         }

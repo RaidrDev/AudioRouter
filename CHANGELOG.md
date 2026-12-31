@@ -10,6 +10,11 @@ Versions follow [Semantic Versioning](https://semver.org). Dates are year-month-
   there is one, and bring them back with one click.
 - Link a profile to an output device to apply it whenever that device connects. Short
   dropouts and waking from sleep don't undo what you've changed since.
+- Volume and mute for outputs that have none of their own, like most HDMI and DisplayPort
+  monitors and many USB DACs. AudioRouter turns down the apps playing on them and remembers
+  the volume of each device. At 100% it doesn't touch the sound.
+- Optionally, the keyboard's volume keys control those outputs too. It's off by default,
+  in the settings menu, and takes the Accessibility permission.
 
 ### Fixed
 

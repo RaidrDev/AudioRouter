@@ -5,6 +5,7 @@ import SwiftUI
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let services = AppServices()
     let updater = UpdaterController()
+    private let volumeHUD = VolumeHUD()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         ProcessRouter.destroyLeakedAggregates()
@@ -13,6 +14,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 .announcement: message, .priority: NSAccessibilityPriorityLevel.high.rawValue
             ])
         }
+        services.volumeKeys.showFeedback = { [volumeHUD] in volumeHUD.show($0, volume: $1, isMuted: $2) }
         services.start()
     }
 

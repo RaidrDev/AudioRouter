@@ -143,7 +143,14 @@ final class FakeDeviceSource: OutputDeviceSource {
 
     func devices() -> [OutputDevice] { enumerations += 1; return list }
     func defaultDeviceUID() -> String? { defaultUID }
-    func setDefault(_ device: OutputDevice) { defaultUID = device.uid }
+    var rejectDefault = false
+    var onSetDefault: () -> Void = {}
+    func setDefault(_ device: OutputDevice) throws {
+        onSetDefault()
+        if rejectDefault { throw CoreAudioError.noResponse }
+        defaultUID = device.uid
+    }
+    func hasVolume(_ device: OutputDevice) -> Bool { volumes[device.uid] != nil }
     func volume(of device: OutputDevice) -> Float? {
         volumeReads += 1
         return volumes[device.uid]

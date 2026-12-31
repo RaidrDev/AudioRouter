@@ -69,6 +69,10 @@ enum SystemSettings {
         NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")!)
     }
 
+    static func openAccessibilityPrivacy() {
+        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!)
+    }
+
     static func openHelp() {
         NSWorkspace.shared.open(URL(string: String(localized: "https://audiorouter-app.vercel.app/help/", comment: "Address of the help page in this language"))!)
     }

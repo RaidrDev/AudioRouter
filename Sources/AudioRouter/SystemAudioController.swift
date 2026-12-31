@@ -9,6 +9,8 @@ protocol OutputDeviceSource: AnyObject {
     func devices() -> [OutputDevice]
     func defaultDeviceUID() -> String?
     func setDefault(_ device: OutputDevice) throws
+    /// Whether the device has a volume of its own that can be set.
+    func hasVolume(_ device: OutputDevice) -> Bool
     /// nil when the device has no volume that can be set.
     func volume(of device: OutputDevice) -> Float?
     func setVolume(_ value: Float, of device: OutputDevice)
@@ -40,10 +42,19 @@ final class SystemAudioController: ObservableObject {
     struct Outputs: Equatable {
         var devices: [OutputDevice] = []
         var defaultUID: String?
+        /// The volume of the connected devices that have none of their own.
+        var softwareVolumes: [String: SoftwareVolume] = [:]
+
+        /// What to multiply the sound of each device by. Only those where that changes anything.
+        var gains: [String: Float] { softwareVolumes.mapValues(\.gain).filter { $0.value != 1 } }
+        /// The default output, if its volume is AudioRouter's.
+        var softwareDefault: OutputDevice? {
+            devices.first { $0.uid == defaultUID && softwareVolumes[$0.uid] != nil }
+        }
     }
 
     @Published private(set) var outputs = Outputs()
-    /// Only devices whose volume can be set have an entry. Same for mutes.
+    /// Only devices whose volume can be set, by macOS or by AudioRouter, have an entry. Same for mutes.
     @Published private(set) var deviceVolumes: [String: Float] = [:]
     @Published private(set) var deviceMutes: [String: Bool] = [:]
     @Published private(set) var alertVolume: Float = 0.5
@@ -54,6 +65,9 @@ final class SystemAudioController: ObservableObject {
     private let source: any OutputDeviceSource
     private let alert: any AlertVolumeControlling
     private let scheduler: any Scheduling
+    private let store: AppPreferenceStore
+    /// Also those of devices that aren't connected.
+    private var savedSoftwareVolumes: [String: SoftwareVolume]
     private var deviceListener: AnyObject?
     private var formatListeners: [AudioObjectID: AnyObject] = [:]
     private var volumeListeners: [AudioObjectID: AnyObject] = [:]
@@ -68,7 +82,10 @@ final class SystemAudioController: ObservableObject {
 
     init(source: any OutputDeviceSource = CoreAudioDeviceSource(),
          alert: any AlertVolumeControlling = ScriptedAlertVolume(),
-         scheduler: any Scheduling = SystemScheduler()) {
+         scheduler: any Scheduling = SystemScheduler(),
+         store: AppPreferenceStore = AppPreferenceStore()) {
+        self.store = store
+        savedSoftwareVolumes = store.loadSoftwareVolumes()
         self.source = source
         self.alert = alert
         self.scheduler = scheduler
@@ -103,9 +120,12 @@ final class SystemAudioController: ObservableObject {
 
     /// Returns whether the device list changed, including the formats.
     private func updateOutputs() -> Bool {
-        let current = Outputs(devices: source.devices(), defaultUID: source.defaultDeviceUID())
+        var current = Outputs(devices: source.devices(), defaultUID: source.defaultDeviceUID())
+        for device in current.devices where device.canHaveSoftwareVolume && !source.hasVolume(device) {
+            current.softwareVolumes[device.uid] = savedSoftwareVolumes[device.uid] ?? SoftwareVolume()
+        }
         guard current != outputs else { return false }
-        let devicesChanged = current.devices != devices
+        let devicesChanged = current.devices != devices || Set(current.softwareVolumes.keys) != Set(outputs.softwareVolumes.keys)
         outputs = current
         guard devicesChanged else { return false }
         formatListeners = listeners(formatListeners) { [weak self] device in
@@ -131,28 +151,66 @@ final class SystemAudioController: ObservableObject {
         var volumes: [String: Float] = [:]
         var mutes: [String: Bool] = [:]
         for device in devices {
-            volumes[device.uid] = source.volume(of: device)
-            mutes[device.uid] = source.isMuted(device)
+            let software = outputs.softwareVolumes[device.uid]
+            volumes[device.uid] = software?.volume ?? source.volume(of: device)
+            mutes[device.uid] = source.isMuted(device) ?? software?.isMuted
         }
         if volumes != deviceVolumes { deviceVolumes = volumes }
         if mutes != deviceMutes { deviceMutes = mutes }
     }
 
     func setDefaultDevice(_ device: OutputDevice) {
+        // A device that was turned down gets its routes first. Otherwise it would play at full
+        // volume until they're ready.
+        let previous = outputs.defaultUID, isTurnedDown = outputs.gains[device.uid] != nil
+        if isTurnedDown, previous != device.uid { outputs.defaultUID = device.uid }
         do {
             try source.setDefault(device)
-            outputs.defaultUID = device.uid
+            if outputs.defaultUID != device.uid { outputs.defaultUID = device.uid }
         } catch {
+            if outputs.defaultUID != previous { outputs.defaultUID = previous }
             systemAudioLog.error("failed to set default output device: \(error, privacy: .public)")
         }
     }
 
     func setVolume(_ value: Float, for device: OutputDevice) {
+        if var software = outputs.softwareVolumes[device.uid] {
+            software = SoftwareVolume(volume: value, isMuted: software.isMuted)
+            return setSoftwareVolume(software, for: device)
+        }
         deviceVolumes[device.uid] = value
         source.setVolume(value, of: device)
     }
 
+    private func setSoftwareVolume(_ value: SoftwareVolume, for device: OutputDevice) {
+        guard value != outputs.softwareVolumes[device.uid] else { return }
+        savedSoftwareVolumes[device.uid] = value
+        store.saveSoftwareVolumes(savedSoftwareVolumes)
+        deviceVolumes[device.uid] = value.volume
+        deviceMutes[device.uid] = source.isMuted(device) ?? value.isMuted
+        outputs.softwareVolumes[device.uid] = value
+    }
+
+    /// One press of a volume key. Like in macOS, turning up a muted device is also heard.
+    func stepVolume(of device: OutputDevice, up: Bool, fine: Bool) {
+        guard let software = outputs.softwareVolumes[device.uid] else { return }
+        if up, isMuted(device) { toggleMute(for: device) }
+        setVolume(SoftwareVolume.stepped(software.volume, up: up, fine: fine), for: device)
+    }
+
+    func isMuted(_ device: OutputDevice) -> Bool {
+        source.isMuted(device) ?? outputs.softwareVolumes[device.uid]?.isMuted ?? false
+    }
+
     func toggleMute(for device: OutputDevice) {
+        if let software = outputs.softwareVolumes[device.uid] {
+            // Some devices can be muted even though their volume can't be changed.
+            guard let isMuted = source.isMuted(device) else {
+                return setSoftwareVolume(SoftwareVolume(volume: software.volume, isMuted: !software.isMuted), for: device)
+            }
+            deviceMutes[device.uid] = !isMuted
+            return source.setMuted(!isMuted, of: device)
+        }
         guard let current = deviceMutes[device.uid] else { return }
         deviceMutes[device.uid] = !current
         source.setMuted(!current, of: device)
@@ -169,6 +227,7 @@ final class CoreAudioDeviceSource: OutputDeviceSource {
     func devices() -> [OutputDevice] { OutputDevice.listAll() }
     func defaultDeviceUID() -> String? { OutputDevice.systemDefaultUID() }
     func setDefault(_ device: OutputDevice) throws { try SystemAudioObject.setDefaultOutputDevice(device.objectID) }
+    func hasVolume(_ device: OutputDevice) -> Bool { !device.objectID.settableVolumeElements().isEmpty }
     func volume(of device: OutputDevice) -> Float? { device.objectID.readOutputVolume() }
     func setVolume(_ value: Float, of device: OutputDevice) { device.objectID.setOutputVolume(value) }
     func isMuted(_ device: OutputDevice) -> Bool? { device.objectID.readOutputMuted() }

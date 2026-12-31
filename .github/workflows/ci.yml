@@ -28,6 +28,8 @@ jobs:
       routing: ${{ steps.filter.outputs.routing }}
     steps:
       - uses: actions/checkout@v4
+      - name: Check routing exclusions
+        run: python3 Tests/Integration/test_routing_filter.py
       - uses: dorny/paths-filter@v3
         id: filter
         with:
@@ -46,9 +48,10 @@ jobs:
             # Packaging inputs that warrant a dry run on the PR itself.
             release:
               - '{CHANGELOG.md,site/appcast.xml,project.yml,ExportOptions.plist,release.sh,scripts/release_tools.py,scripts/eddsa.swift,Sources/**/*.entitlements,.github/workflows/**}'
-            # The routing harness builds the app's audio sources directly.
+            # Keep these exclusions in sync with Tests/Integration/run.sh.
             routing:
               - '{Sources/AudioRouter,Tests/Integration,.github/workflows}/**'
+              - '!Sources/AudioRouter/{AudioRouterApp,UpdaterController,MenuContentView,LevelMeter,PanelSupport,SettingsWindow,ProfilesSection}.swift'
 
   # Use Intel for PR app and packaging checks to limit ARM64 runner demand.
   app:

@@ -94,8 +94,9 @@ struct ChannelMix: Hashable {
 /// filter leaves nothing that looks like silence. But sound isn't quiet at the same place of
 /// buffer after buffer by itself: neither beats nor notes know where the buffers start.
 struct HoleDetector {
-    /// Bigger buffers aren't looked at.
+    /// Bigger buffers aren't looked at, and in smaller ones a hole looks like any wave.
     static let maxFrames = 4096
+    private static let minFrames = 32
     /// With fewer buffers it could be chance.
     private static let shortestWindow = 48
     /// This far below the sound around it, a sample is quiet. In 19 minutes of loops and ringtones, with
@@ -104,57 +105,111 @@ struct HoleDetector {
     private static let quiet: Float = 0.1
     /// Quiet places closer than this are the same hole.
     private static let ringing = 16
-
-    /// How many buffers of this window were quiet at each place.
+    /// Holes much longer than this leave enough silence to be plain cuts.
+    private static let longestHole = 72
+    /// The buffer being heard: how loud each place is, and whether it's quiet.
+    private let samples: UnsafeMutablePointer<Float>
+    private let isQuiet: UnsafeMutablePointer<UInt16>
+    private var quietFrames = 0
+    /// How many buffers of this window were quiet at each place, and how loud it was in all of them.
     private let counts: UnsafeMutablePointer<UInt16>
+    private let profile: UnsafeMutablePointer<Float>
     private let windowFrames: Int
     private var frames = 0
     private var buffers = 0
-    private var quietFrames = 0
+    private var skippedFrames = 0
 
     init(sampleRate: Float) {
+        samples = .allocate(capacity: Self.maxFrames)
+        samples.initialize(repeating: 0, count: Self.maxFrames)
+        isQuiet = .allocate(capacity: Self.maxFrames)
+        isQuiet.initialize(repeating: 0, count: Self.maxFrames)
         counts = .allocate(capacity: Self.maxFrames)
         counts.initialize(repeating: 0, count: Self.maxFrames)
+        profile = .allocate(capacity: Self.maxFrames)
+        profile.initialize(repeating: 0, count: Self.maxFrames)
         windowFrames = Int(sampleRate)
     }
 
-    func deallocate() { counts.deallocate() }
-
-    mutating func add(_ sample: Float, loudness: Float, at frame: Int) {
-        guard frame < Self.maxFrames, sample < loudness * Self.quiet else { return }
-        counts[frame] += 1
-        quietFrames += 1
+    func deallocate() {
+        samples.deallocate()
+        isQuiet.deallocate()
+        counts.deallocate()
+        profile.deallocate()
     }
 
-    /// Ends a buffer. Returns how many had the hole, at most once a second.
-    mutating func endBuffer(frames count: Int, isSounding: Bool) -> UInt32 {
-        // Only an unbroken stretch of sound says anything.
-        guard isSounding, count <= Self.maxFrames, buffers == 0 || count == frames else {
-            clear(max(count, frames))
-            return 0
+    mutating func add(_ sample: Float, loudness: Float, at frame: Int) {
+        guard frame < Self.maxFrames else { return }
+        let quiet = sample < loudness * Self.quiet
+        samples[frame] = sample
+        isQuiet[frame] = quiet ? 1 : 0
+        if quiet { quietFrames += 1 }
+    }
+
+    /// Ends a buffer. When it completes a window, about once per second of sound, returns how many
+    /// of its buffers had the hole.
+    mutating func endBuffer(frames count: Int, isSounding: Bool, loudness: Float) -> UInt32? {
+        defer { quietFrames = 0 }
+        if count != frames {
+            clear()
+            frames = count
         }
-        frames = count
+        guard (Self.minFrames...Self.maxFrames).contains(count) else { return nil }
+        // Pauses between words or notes say nothing, whatever their place. After a long one, start over.
+        let mostQuiet = max(count / 2, min(count - 4, Self.longestHole))
+        guard isSounding, quietFrames <= mostQuiet else {
+            skippedFrames += count
+            if skippedFrames >= windowFrames { clear() }
+            return nil
+        }
+        skippedFrames = 0
+        let scale = 1 / loudness
+        for frame in 0..<count {
+            counts[frame] += isQuiet[frame]
+            profile[frame] += samples[frame] * scale
+        }
         buffers += 1
-        guard buffers >= Self.shortestWindow, buffers * count >= windowFrames || buffers == Int(UInt16.max) else { return 0 }
-        defer { clear(count) }
-        // Mostly silence, like a clock ticking: longer holes are plain cuts anyway.
-        guard quietFrames * 2 < buffers * count else { return 0 }
-        // One hole, and only one: a tone in step with the buffers is quiet in several places. The
-        // ringing can split it in two, and it can go on into the next buffer.
+        guard buffers >= Self.shortestWindow, buffers * count >= windowFrames || buffers == Int(UInt16.max) else { return nil }
+        defer { clear() }
+        return buffersWithHole()
+    }
+
+    private func buffersWithHole() -> UInt32 {
+        // One hole, and only one: higher tones in step with the buffers are quiet in several places.
+        // The ringing can split it in two, and it can go on into the next buffer.
         let limit = UInt16((buffers * 7 + 9) / 10)
-        guard let last = (0..<count).last(where: { counts[$0] >= limit }) else { return 0 }
-        var holes = 0, most: UInt16 = 0, previous = last - count
-        for frame in 0...last where counts[frame] >= limit {
-            if frame - previous > Self.ringing { holes += 1 }
+        guard let last = (0..<frames).last(where: { counts[$0] >= limit }) else { return 0 }
+        var holes = 0, most: UInt16 = 0, previous = last - frames, start = 0, end = 0
+        var sound: Float = 0, soundFrames = 0
+        for frame in 0..<frames {
+            guard counts[frame] >= limit else {
+                sound += profile[frame]
+                soundFrames += 1
+                continue
+            }
+            if frame - previous > Self.ringing {
+                holes += 1
+                (start, end) = (frame, previous + frames)
+            }
             previous = frame
             most = max(most, counts[frame])
         }
-        return holes == 1 ? UInt32(most) : 0
+        guard holes == 1, soundFrames > 0 else { return 0 }
+        // Next to a hole the sound is back within three samples. A low tone in step with the buffers
+        // crosses zero at the same place of each one too, but slowly: the bigger they are, the slower.
+        var edge: Float = 0
+        for distance in 1...min(3, frames / 16) {
+            edge = max(edge, profile[(end + distance) % frames], profile[(start - distance + frames) % frames])
+        }
+        return edge * 2 > sound / Float(soundFrames) ? UInt32(most) : 0
     }
 
-    private mutating func clear(_ count: Int) {
-        if quietFrames > 0 { counts.update(repeating: 0, count: min(count, Self.maxFrames)) }
-        (frames, buffers, quietFrames) = (0, 0, 0)
+    private mutating func clear() {
+        if buffers > 0 {
+            counts.update(repeating: 0, count: frames)
+            profile.update(repeating: 0, count: frames)
+        }
+        (buffers, skippedFrames) = (0, 0)
     }
 }
 
@@ -178,6 +233,8 @@ final class AudioRenderer: @unchecked Sendable {
     /// third of a millisecond, much faster than anything fades out. If it loses only the end of
     /// every buffer, each one is a cut.
     let cuts = AtomicCell(UInt32(0))
+    /// Times it has looked for a hole in every buffer: how long that takes depends on their size.
+    let holeChecks = AtomicCell(UInt32(0))
     /// How long the app has been silent, in samples.
     private let silence = AtomicCell(Float(0))
     var isSilent: Bool { silence.float >= silenceLimit }
@@ -353,8 +410,10 @@ final class AudioRenderer: @unchecked Sendable {
             }
         }
 
-        let holed = holes.endBuffer(frames: frames, isSounding: peak > Self.audibleCut)
-        if holed > 0 { cuts.add(holed) }
+        if let holed = holes.endBuffer(frames: frames, isSounding: peak > Self.audibleCut, loudness: loudness) {
+            if holed > 0 { cuts.add(holed) }
+            holeChecks.increment()
+        }
         level.float = peak
         if peak > Self.inaudible { sounded.increment() }
         silence.float = Float(zeros)

@@ -84,9 +84,6 @@ final class RoutingManager: ObservableObject {
     /// starts right then is clipped. So they aren't any closer, and an app that is quiet for hours
     /// gets only two more than with one every 30 s.
     static let unheardDelays: [TimeInterval] = [5, 10, 10, 30]
-    /// The renderer needs a second of sound to find a hole in every buffer. If it does this soon after
-    /// a repair that seemed to work, the repair was no use.
-    static let repairProof: TimeInterval = 3
     /// Trouble this long after the last one is new.
     static let repairMemory: TimeInterval = 60
     static let permissionPollInterval: TimeInterval = 2
@@ -143,8 +140,9 @@ final class RoutingManager: ObservableObject {
         /// Made because the tap of the one before lost its place, and nothing has come through it
         /// yet.
         var isRepair = false
-        /// When the app was first heard after that, and how many repairs were forgotten because of it.
-        var forgiven: (time: TimeInterval, count: Int)?
+        /// How many repairs were forgotten when the app was heard through this one. If the first check
+        /// for holes finds them, however long it takes, this repair was no use either.
+        var forgiven: Int?
         /// There should be sound and there isn't, not even after making the tap again.
         var isMute = false
 
@@ -546,6 +544,7 @@ final class RoutingManager: ObservableObject {
         var needsReconciling = false
         for (id, active) in routes where isAudible(id, active) {
             let route = active.route, now = scheduler.now
+            let holeChecks = route.holeCheckCount // Before the cuts, that include what it found.
             let cuts = route.cutCount &- active.knownCuts
             let isSounding = route.level > AudioRenderer.inaudible
             if isSounding { routes[id]?.lastSound = now }
@@ -567,11 +566,12 @@ final class RoutingManager: ObservableObject {
             if active.isRepair, !isUnheard {
                 routes[id]?.isRepair = false
                 if route.cutCount == 0, let count = repairs[id]?.count { // It was worth it.
-                    routes[id]?.forgiven = (now, count)
+                    routes[id]?.forgiven = count
                     repairs[id]?.count = 0
                 }
             }
             if !isUnheard { repairs[id]?.unheard = 0 }
+            defer { if holeChecks > 0 { routes[id]?.forgiven = nil } }
             let isSilent = isUnheard || route.isSilent
             let isLongSilence = isUnheard || isMuteSinceResume || active.lastSound.map { now - $0 >= Self.suspiciousSilence } ?? false
             var isMute = false
@@ -590,8 +590,8 @@ final class RoutingManager: ObservableObject {
             var history = repairs[id] ?? Repairs(lastTrouble: now)
             if now - history.lastTrouble > Self.repairMemory { history.count = 0 }
             history.lastTrouble = now
-            if !isSilent, let forgiven = active.forgiven, now - forgiven.time <= Self.repairProof {
-                history.count = max(history.count, forgiven.count)
+            if !isSilent, let forgiven = active.forgiven {
+                history.count = max(history.count, forgiven)
                 routes[id]?.forgiven = nil
             }
             let canGoOn = isSilent && routes[id]?.resume == nil

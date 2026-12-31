@@ -5,7 +5,7 @@ import XCTest
 /// Runs the real render code against synthetic buffers shaped like each kind of device.
 final class AudioRendererTests: XCTestCase {
     private let sampleRate = 48_000.0
-    private let framesPerBuffer = 512
+    private var framesPerBuffer = 512
     private let stereoTap = TapLayout(firstBuffer: 0, bufferCount: 1, channelCount: 2)
 
     // MARK: Channel layouts
@@ -230,6 +230,28 @@ final class AudioRendererTests: XCTestCase {
         }
     }
 
+    /// In small buffers a hole takes up most of it and still leaves no silence.
+    func testHolesAreFoundInBuffersOfAnySize() {
+        for (frames, holes) in [(64, [16, 32, 40]), (128, [16, 40, 64]), (240, [24, 64]), (1024, [24, 64]), (4096, [24, 64])] {
+            framesPerBuffer = frames
+            for missing in holes {
+                let broken = resampled { [chord] in $0 % frames >= frames - missing ? 0 : chord($0) }
+                XCTAssertGreaterThanOrEqual(cuts(broken), RoutingManager.brokenTapCuts, "\(missing) of \(frames)")
+            }
+        }
+    }
+
+    /// Voices, calls and games are full of short silences.
+    func testPausesDoNotHideHoles() {
+        for (period, pause) in [(38_400, 1440), (12_000, 4800), (24_000, 12_000)] { // 30 ms every 0.8 s, and more.
+            let frames = framesPerBuffer
+            func words(_ frame: Int) -> Float { frame % period < pause ? 0 : chord(frame) }
+            let broken = resampled { $0 % frames >= frames - 24 ? 0 : words($0) }
+            // Each pause that stops dead is a cut. The holes are many more.
+            XCTAssertGreaterThan(cuts(broken, seconds: 5), cuts(resampled(words), seconds: 5) + 30, "\(pause) of \(period)")
+        }
+    }
+
     func testMusicIsNotTakenForHoles() {
         let rate = sampleRate
         func beat(_ perMinute: Double, _ length: Double) -> (Int) -> Double {
@@ -244,6 +266,13 @@ final class AudioRendererTests: XCTestCase {
             ("chord", chord), ("noise", noise),
         ] + [46.25, 50, 93, 94, 375, 440, 750, 1000, 1500, 3000, 6000, 12_000].map { ("\($0) Hz", tone($0)) }
         for (name, sound) in sounds { XCTAssertEqual(cuts(sound), 0, name) }
+        // Low tones that cross zero at the same place of every buffer.
+        for (frequency, frames) in [(50.0, 480), (60, 400), (100, 240), (46.875, 512), (23.4375, 1024), (187.5, 128), (375, 64), (750, 32)] {
+            framesPerBuffer = frames
+            for phase in [0, frames / 3] {
+                XCTAssertEqual(cuts { [tone] in tone(frequency)($0 + phase) }, 0, "\(frequency) Hz in buffers of \(frames)")
+            }
+        }
     }
 
     func testOneGlitchIsNotAHoleInEveryBuffer() {
@@ -272,14 +301,16 @@ final class AudioRendererTests: XCTestCase {
             let x = (Double(offset) - 0.5) * .pi
             return Float(sin(x) / x * pow(cos(x / Double(2 * reach + 2)), 2))
         }
-        let result = vDSP.convolve((0..<(framesPerBuffer * 221)).map(sound), withKernel: filter)
+        let result = vDSP.convolve((0..<400_000).map(sound), withKernel: filter)
         return { result[$0] }
     }
 
-    private func cuts(_ sound: (Int) -> Float) -> UInt32 {
+    /// Without a duration, two windows of the detector.
+    private func cuts(_ sound: (Int) -> Float, seconds: Double? = nil) -> UInt32 {
         let renderer = makeRenderer(gain: 1)
-        let samples = (0..<(framesPerBuffer * 220)).map(sound) // Two windows of a second.
-        _ = run(renderer, inputStreams: [2], streams: [2], left: { samples[$0] }, right: { samples[$0] }, microphone: nil, buffers: 220)
+        let buffers = seconds.map { Int($0 * sampleRate) / framesPerBuffer } ?? max(97, 100_000 / framesPerBuffer)
+        let samples = (0..<(framesPerBuffer * buffers)).map(sound)
+        _ = run(renderer, inputStreams: [2], streams: [2], left: { samples[$0] }, right: { samples[$0] }, microphone: nil, buffers: buffers)
         return renderer.cuts.count
     }
 

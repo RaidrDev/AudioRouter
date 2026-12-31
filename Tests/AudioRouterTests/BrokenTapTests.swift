@@ -6,8 +6,8 @@ import XCTest
 @MainActor
 private final class SimulatedAudio {
     static let rate = 3000.0
-    static let frames = 32
-    static let step = Double(frames) / rate
+    static var frames = 32
+    static var step: Double { Double(frames) / rate }
 
     let scheduler = ManualScheduler()
     private(set) var time = 0.0
@@ -82,6 +82,7 @@ private final class SimulatedRoute: AppRoute {
     var callbackCount: UInt32 { renderer.callbacks.count }
     var cutCount: UInt32 { renderer.cuts.count }
     var isSilent: Bool { renderer.isSilent }
+    var holeCheckCount: UInt32 { renderer.holeChecks.count }
     var soundCount: UInt32 { renderer.soundCount }
     private var starts = 0
     private var startedAt = 0.0
@@ -101,7 +102,7 @@ private final class SimulatedRoute: AppRoute {
             guard !audio.isFrozen(at: time) else { continue }
             let sample = audio.sound(time)
             let delivered = switch tap { case .good: sample; case .silent: Float(0); case .residue: sample * 1e-8; case .pieces: Int(time * 10).isMultiple(of: 2) ? sample : 0
-            case .holes: frame < 26 ? sample : sample * 0.01 }
+            case .holes: frame < SimulatedAudio.frames - 6 ? sample : sample * 0.01 }
             (input[2 * frame], input[2 * frame + 1]) = (delivered, delivered)
         }
         if !hasStarted {
@@ -292,12 +293,30 @@ final class BrokenTapTests: XCTestCase {
     }
 
     /// If it's the app that sounds like that, making routes has to end.
+    /// Finding the holes takes 1 s with the small buffers, and 4 with the big ones.
     func testAppThatSoundsLikeABrokenTapIsLeftAlone() {
+        defer { SimulatedAudio.frames = 32 }
+        for frames in [32, 128, 256] {
+            SimulatedAudio.frames = frames
+            launch()
+            audio.sound = { Int(($0 * SimulatedAudio.rate).rounded()) % frames < frames - 6 ? SimulatedAudio.tone($0) : 0 }
+            run(300)
+            XCTAssertEqual(audio.routes.count, 1 + RoutingManager.repairDelays.count, "\(frames)")
+            XCTAssertEqual(routing.states["music"], active, "\(frames)")
+            routing.shutDown()
+        }
+    }
+
+    /// A repair that worked doesn't count against the next one.
+    func testEveryTapWithHolesIsRepairedAsQuickly() {
         launch()
-        audio.sound = { Int(($0 * SimulatedAudio.rate).rounded()) % SimulatedAudio.frames < 26 ? SimulatedAudio.tone($0) : 0 }
-        run(300)
-        XCTAssertEqual(audio.routes.count, 1 + RoutingManager.repairDelays.count)
-        XCTAssertEqual(routing.states["music"], active)
+        for times in 1...5 {
+            audio.live[0].tap = .holes
+            run(3.5)
+            XCTAssertEqual(audio.routes.count, 1 + times)
+            run(2)
+        }
+        XCTAssertEqual(audio.routes.count, 6)
     }
 
     func testTapThatLeavesAResidueIsMadeAgain() {

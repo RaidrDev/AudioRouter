@@ -368,6 +368,7 @@ struct RouteCheck {
         var callbackCount: UInt32 { 0 }
         var cutCount: UInt32 { 0 }
         var isSilent: Bool { false }
+        var holeCheckCount: UInt32 { 0 }
         var soundCount: UInt32 { 0 }
         func start() { isRunning = true }
         func suspend() { isRunning = false }
@@ -520,13 +521,14 @@ struct RouteCheck {
             func look() { if case .failed = services.routing.states[playerID] { hasFailed = true } }
             try await freeze(target, for: duration, look)
             let frozen = services.routing.states[playerID]
-            // Up to a second until it's noticed, and half of silence to be sure.
+            // Up to a second until it's noticed, and half of silence to be sure. With a hole in every
+            // buffer it's playing already, but not right until there's a second without cuts.
             var after = 0.0
             repeat {
                 try await Task.sleep(for: .milliseconds(500))
                 after += 0.5
                 look()
-            } while after < limit && !(after >= 2 && atSecond.heard.isPlaying(0.25))
+            } while after < limit && !(after >= 2 && atSecond.heard.isPlaying(0.25) && atSecond.heard.sinceLastCut >= 1)
             let heard = atSecond.heard
             Report.note("the route: \(faults.state); at the end of the freeze: \(frozen.map { "\($0)" } ?? "no state")")
             Report.check(heard.isPlaying(0.25) && atFirst.heard.peak == 0,
@@ -886,6 +888,7 @@ final class Monitor: @unchecked Sendable {
         func isPlaying(_ level: Float) -> Bool {
             abs(lastPeak - level) < level * 0.2 && peak < level * 1.35 && lastSound > 0.95
         }
+        var sinceLastCut: Double { duration - Double(cuts.last?.end ?? 0) / sampleRate }
         /// How long the sound was missing or broken. Both tones cross zero together once every 48
         /// samples, which isn't silence.
         var cutTime: Double {

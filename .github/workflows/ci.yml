@@ -36,7 +36,7 @@ jobs:
             # Keep the Swift exclusions in sync with Tests/Integration/run.sh.
             routing:
               - '{Sources/AudioRouter,Tests/Integration,.github/workflows}/**'
-              - '!Sources/AudioRouter/{AudioRouterApp,UpdaterController,MenuContentView,LevelMeter,PanelSupport,PanelPreferences,SettingsWindow,ProfilesSection,FlatSlider,VisualEffectView,VolumeHUD}.swift'
+              - '!Sources/AudioRouter/{AudioRouterApp,UpdaterController,MenuContentView,LevelMeter,PanelSupport,PanelPreferences,SettingsWindow,ProfilesSection,FlatSlider,VisualEffectView,EqualizerView,VolumeHUD}.swift'
               # RouteCheck builds its own app bundle and does not package app resources.
               - '!Sources/AudioRouter/{Localizable.xcstrings,InfoPlist.xcstrings,Info.plist,AudioRouter.entitlements}'
               - '!Sources/AudioRouter/Assets.xcassets/**'
@@ -63,6 +63,8 @@ jobs:
           echo "$install_dir/xcodegen/bin" >> "$GITHUB_PATH"
       - name: Debug build and translation check
         run: ./scripts/sync-strings.sh --check
+      - name: Rendering never allocates memory
+        run: ./Tests/Realtime/run.sh
       - name: Unit tests without sanitizers
         # Reuse the Debug build already used to extract the translations. The log shows each test as
         # it starts and ends, without buffering: if one gets stuck, it's the last one there.
@@ -99,6 +101,9 @@ jobs:
         run: |
           $XCODEBUILD test -destination 'platform=macOS' -derivedDataPath build/thread \
             -enableThreadSanitizer YES | grep -E "error:|warning: |Executed|\*\* TEST"
+      - name: Rendering never allocates memory
+        if: "!cancelled()"
+        run: ./Tests/Realtime/run.sh
       - name: Universal release build
         if: "!cancelled()"
         run: |

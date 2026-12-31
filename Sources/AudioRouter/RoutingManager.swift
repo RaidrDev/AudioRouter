@@ -114,7 +114,7 @@ final class RoutingManager: ObservableObject {
     /// What AudioRouter should be doing with an app.
     private enum Decision {
         /// `appGain` is the app's own. The device's, if it has one, comes on top.
-        case play(OutputDevice, appGain: Float)
+        case play(OutputDevice, appGain: Float, equalizer: [Float])
         case silence
         /// Nothing: macOS plays it as usual.
         case leave
@@ -129,6 +129,7 @@ final class RoutingManager: ObservableObject {
         let gain: Float
         /// The app itself has nothing to change: this is only because the device was turned down.
         let isForDevice: Bool
+        let equalizerGains: [Float]
     }
 
     private struct ActiveRoute {
@@ -473,6 +474,13 @@ final class RoutingManager: ObservableObject {
         setPreference(preference, for: id)
     }
 
+    func setEqualizer(_ equalizer: EqualizerSettings, for id: String) {
+        var preference = preference(for: id)
+        guard equalizer != preference.equalizer else { return }
+        preference.equalizer = equalizer
+        setPreference(preference, for: id)
+    }
+
     private func setPreference(_ preference: AppPreference, for id: String) {
         var preference = preference
         if let process = processes.first(where: { $0.id == id }) { preference.appName = process.name }
@@ -525,8 +533,9 @@ final class RoutingManager: ObservableObject {
             guard let process = processes.first(where: { $0.id == id }) else { continue }
             switch decision {
             case .leave: continue
-            case .play(let device, let appGain):
-                wanted[id] = target(process, device, appGain: appGain, isForDevice: preference.deviceUID == nil && appGain == 1)
+            case .play(let device, let appGain, let equalizer):
+                wanted[id] = target(process, device, appGain: appGain, equalizer: equalizer,
+                                    isForDevice: preference.deviceUID == nil && appGain == 1 && equalizer == EqualizerSettings.flat)
             case .silence: wanted[id] = target(process, nil, appGain: 0)
             }
             if !canCapture {
@@ -541,15 +550,15 @@ final class RoutingManager: ObservableObject {
         if canCapture {
             for process in processes where preferences[process.id] == nil
                 && (process.kind == .app || process.playsAlerts || process.isRunningAudio || routes[process.id] != nil) {
-                guard case .play(let device, let appGain) = follow(process.id, appGain: 1) else { continue }
+                guard case .play(let device, let appGain, _) = follow(process.id, appGain: 1, equalizer: EqualizerSettings.flat) else { continue }
                 wanted[process.id] = target(process, device, appGain: appGain, isForDevice: true)
             }
         }
         // An app that is leaving a device that was turned down stays in its route until it gets to
         // the new one. Let go before that, it would be heard at full volume on the old one.
         let leaving = Set(routes.filter { wanted[$0.key] == nil && $0.value.isForDevice && movingApps.contains($0.key) }.keys)
-        // An app back at 100% where macOS plays it doesn't need a route, but dropping it in the
-        // middle of a sound would be heard, e.g. every time the slider goes past 100%.
+        // An app back at 100% and without equalizer where macOS plays it doesn't need a route, but
+        // dropping it in the middle of a sound would be heard, e.g. every time the slider goes past 100%.
         if canCapture {
             for (id, active) in routes where wanted[id] == nil && preferences[id]?.deviceUID == nil && !leaving.contains(id) {
                 // A device can't go past 100%, so its routes only wait for the end of the drag.
@@ -717,9 +726,11 @@ final class RoutingManager: ObservableObject {
         if needsReconciling { reconcile() }
     }
 
-    private func target(_ process: AudioProcess, _ device: OutputDevice?, appGain: Float, isForDevice: Bool = false) -> Target {
+    private func target(_ process: AudioProcess, _ device: OutputDevice?, appGain: Float, equalizer: [Float] = EqualizerSettings.flat,
+                        isForDevice: Bool = false) -> Target {
         let signature = Signature(processObjectIDs: process.objectIDs, device: device, source: device == nil ? nil : source(of: process))
-        return Target(process: process, signature: signature, appGain: appGain, gain: appGain * gain(of: device), isForDevice: isForDevice)
+        return Target(process: process, signature: signature, appGain: appGain, gain: appGain * gain(of: device), isForDevice: isForDevice,
+                      equalizerGains: equalizer)
     }
 
     private var defaultDevice: OutputDevice? { device(defaultDeviceUID) }
@@ -727,11 +738,12 @@ final class RoutingManager: ObservableObject {
     private func gain(of device: OutputDevice?) -> Float { device.flatMap { deviceGains[$0.uid] } ?? 1 }
 
     private func resolve(_ preference: AppPreference, for id: String) -> (decision: Decision, state: RouteState?) {
-        guard let uid = preference.deviceUID else { return (follow(id, appGain: preference.gain), nil) }
+        let equalizer = preference.equalizer.activeGains
+        guard let uid = preference.deviceUID else { return (follow(id, appGain: preference.gain, equalizer: equalizer), nil) }
 
         let now = scheduler.now, name = preference.deviceName
         if let device = device(uid), settledAt[uid].map({ $0 <= now }) ?? true {
-            return (.play(device, appGain: preference.gain), nil)
+            return (.play(device, appGain: preference.gain, equalizer: equalizer), nil)
         }
         if let deadline = holdUntil[uid], deadline > now { return (.silence, .reconnecting(name: name)) }
 
@@ -743,25 +755,25 @@ final class RoutingManager: ObservableObject {
             return (.silence, .deviceMissing(name: name, substitute: .silence))
         case .device(let fallbackUID, _):
             if let device = device(fallbackUID) {
-                return (.play(device, appGain: gain), .deviceMissing(name: name, substitute: .device(name: device.name)))
+                return (.play(device, appGain: gain, equalizer: equalizer), .deviceMissing(name: name, substitute: .device(name: device.name)))
             }
         case .systemDefault: break
         }
-        return (follow(id, appGain: gain), .deviceMissing(name: name, substitute: .systemDefault))
+        return (follow(id, appGain: gain, equalizer: equalizer), .deviceMissing(name: name, substitute: .systemDefault))
     }
 
     /// macOS already plays every app on the default output, or on the one it picked itself. A route
-    /// is only needed to change its volume.
-    private func follow(_ id: String, appGain: Float) -> Decision {
-        guard appGain != 1 else {
+    /// is only needed to change its volume or equalize it.
+    private func follow(_ id: String, appGain: Float, equalizer: [Float]) -> Decision {
+        guard appGain != 1 || equalizer != EqualizerSettings.flat else {
             // Unless the device can't be turned down any other way. The app may have picked it itself.
             guard let device = ownDevice(of: id), gain(of: device) != 1 else { return .leave }
-            return .play(device, appGain: 1)
+            return .play(device, appGain: 1, equalizer: equalizer)
         }
         // For an instant after the default device is unplugged there's no default. Letting go of
         // the app then would play it at full volume on whatever macOS picks next.
         guard let device = homeDevice(of: id) else { return .silence }
-        return .play(device, appGain: appGain)
+        return .play(device, appGain: appGain, equalizer: equalizer)
     }
 
     /// Where an app plays while its device is there but doesn't work: the same as if it wasn't.
@@ -784,8 +796,11 @@ final class RoutingManager: ObservableObject {
         }
         // Where it would go without that device. An app that picked its device itself, or that follows
         // the default one, has nowhere else: another device could be at any volume.
-        if isTurnedDown, preferences[id]?.deviceUID != nil, case .play(let device, _) = follow(id, appGain: appGain) { others.append(device) }
-        return others.filter { $0 != failed }.map { self.target(target.process, $0, appGain: appGain, isForDevice: target.isForDevice) }
+        let equalizer = target.equalizerGains
+        if isTurnedDown || equalizer != EqualizerSettings.flat, preferences[id]?.deviceUID != nil,
+           case .play(let device, _, _) = follow(id, appGain: appGain, equalizer: equalizer) { others.append(device) }
+        return others.filter { $0 != failed }
+            .map { self.target(target.process, $0, appGain: appGain, equalizer: equalizer, isForDevice: target.isForDevice) }
             + (isTurnedDown ? [silence] : [])
     }
 
@@ -883,6 +898,7 @@ final class RoutingManager: ObservableObject {
         defer { routes[id] = active }
         guard target.signature.device != nil else { return deviceResponded(id, &active) } // Silencing needs nothing else.
         if active.route.gain != target.gain { active.route.gain = target.gain }
+        if active.route.equalizerGains != target.equalizerGains { active.route.equalizerGains = target.equalizerGains }
 
         if let check = active.responseCheck, active.route.callbackCount != check.callbacks { deviceResponded(id, &active) }
 

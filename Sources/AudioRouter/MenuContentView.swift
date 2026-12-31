@@ -575,7 +575,7 @@ private struct AppRow: View {
                     }
                 }
                 .lineLimit(1)
-                .frame(width: 124, alignment: .leading)
+                .frame(width: 116, alignment: .leading)
 
                 MuteButton(name: app.name, isMuted: isMuted, width: 20) { routing.toggleMute(for: app.id) }
                 FlatSlider(value: volumeBinding, label: Text("Volume of \(app.name)"), horizontalScrollOnly: true)
@@ -586,7 +586,10 @@ private struct AppRow: View {
 
                 EditableVolume(value: volumeBinding, label: Text("Edit volume for \(app.name)"), maximum: 200)
 
-                deviceMenu
+                HStack(spacing: 0) {
+                    EqualizerButton(app: app)
+                    deviceMenu
+                }
                 if !app.isPlaying {
                     Button(action: onRemove) {
                         Image(systemName: "xmark")

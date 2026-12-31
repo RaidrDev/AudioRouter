@@ -97,7 +97,8 @@ struct Snapshot {
         } else if scenario.name.hasPrefix("popover") {
             let name = services.processStore.processes.first { $0.id == "com.apple.Music" }!.name
             let existing = Set(NSApp.windows.map(ObjectIdentifier.init))
-            press(String(localized: "Output for \(name)"), in: view)
+            let isEqualizer = scenario.name.hasPrefix("popover-equalizer")
+            press(isEqualizer ? String(localized: "Equalizer for \(name)") : String(localized: "Output for \(name)"), in: view)
             guard let popover = NSApp.windows.first(where: { $0.isVisible && !existing.contains(ObjectIdentifier($0)) }),
                   let content = popover.contentView else { preconditionFailure("Popover did not open") }
             precondition(content.bounds.height < 450, "Popover should fit on screen")
@@ -312,6 +313,10 @@ struct Scenario {
                 OutputDevice(objectID: AudioObjectID(10 + $0), uid: "usb-\($0)", name: "USB \($0)",
                              transportType: kAudioDeviceTransportTypeUSB)
             }),
+            Scenario(name: "equalizer", preferences: equalized(EqualizerSettings(.voice))),
+            Scenario(name: "popover-equalizer", preferences: equalized(EqualizerSettings(.bass))),
+            Scenario(name: "popover-equalizer-custom", preferences: equalized(EqualizerSettings(isEnabled: true, gains: [-12, -4.5, 0, 3, 12, 6, -2, 0, 1.5, 4]))),
+            Scenario(name: "popover-equalizer-off", preferences: [:]),
             Scenario(name: "settings"),
             Scenario(name: "settings-keys"),
             Scenario(name: "settings-keys-denied"),
@@ -349,6 +354,9 @@ struct Scenario {
         ]
     }
 
+    static func equalized(_ equalizer: EqualizerSettings) -> [String: AppPreference] {
+        ["com.apple.Music": AppPreference(deviceUID: "headphones", deviceName: "AirPods Pro", volume: 0.65, equalizer: equalizer)]
+    }
     static let boosted = ["com.apple.Music": AppPreference(deviceUID: "headphones", deviceName: "AirPods Pro", volume: 1.5)]
     static func library(using device: OutputDevice) -> ProfileLibrary {
         let work = AudioProfile(name: isSpanish ? "Trabajo" : "Work", apps: [

@@ -102,6 +102,7 @@ final class ProfileController: ObservableObject {
         matchesMicrophone(profile) && profile.apps.allSatisfy { id, saved in
             let current = routing.preference(for: id)
             return current.deviceUID == saved.deviceUID && current.volume == saved.volume && current.isMuted == saved.isMuted
+                && (profile.includesEqualizer != true || current.equalizer == saved.equalizer)
         }
     }
 
@@ -109,7 +110,7 @@ final class ProfileController: ObservableObject {
 
     func saveCurrent(as name: String, apps: [AppEntry]) {
         guard let name = availableName(name) else { return }
-        let profile = AudioProfile(name: name, apps: choices(for: apps), microphone: lockedMicrophone)
+        let profile = AudioProfile(name: name, apps: choices(for: apps), includesEqualizer: true, microphone: lockedMicrophone)
         profiles.append(profile)
         lastAppliedID = profile.id
         save()
@@ -120,6 +121,7 @@ final class ProfileController: ObservableObject {
     func update(_ id: UUID, apps: [AppEntry]) {
         change(id) {
             $0.apps = choices(for: apps)
+            $0.includesEqualizer = true
             $0.microphone = lockedMicrophone ?? $0.microphone
         }
         lastAppliedID = id
@@ -156,7 +158,11 @@ final class ProfileController: ObservableObject {
     private func apply(_ profile: AudioProfile, byHand: Bool) {
         forgetArrivals()
         keptMutedID = nil
-        routing.apply(profile.apps, byHand: byHand)
+        var apps = profile.apps
+        if profile.includesEqualizer != true {
+            for id in apps.keys { apps[id]?.equalizer = routing.preference(for: id).equalizer }
+        }
+        routing.apply(apps, byHand: byHand)
         applyMicrophone(of: profile, byHand: byHand)
         lastAppliedID = profile.id
         save()

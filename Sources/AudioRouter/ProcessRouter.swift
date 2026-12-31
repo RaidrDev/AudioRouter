@@ -8,6 +8,8 @@ private let routerLog = Logger(subsystem: "dev.raidr.audiorouter", category: "Pr
 @MainActor
 protocol AppRoute: AnyObject {
     var gain: Float { get set }
+    /// One gain in dB per band. All at zero leaves the sound exactly as it is.
+    var equalizerGains: [Float] { get set }
     /// Peak of the last buffer (0...1-ish), for the level meter.
     var level: Float { get }
     var isRunning: Bool { get }
@@ -84,6 +86,11 @@ final class ProcessRouter: AppRoute {
     var gain: Float {
         get { renderer?.gain.float ?? 0 }
         set { renderer?.gain.float = newValue }
+    }
+
+    var equalizerGains: [Float] {
+        get { renderer?.equalizer.gains ?? EqualizerSettings.flat }
+        set { renderer?.equalizer.gains = newValue }
     }
 
     var level: Float { isRunning ? renderer?.level.float ?? 0 : 0 }

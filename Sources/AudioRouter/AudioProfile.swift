@@ -18,6 +18,8 @@ struct AudioProfile: Codable, Equatable, Identifiable {
     /// Keyed like the app preferences. An app at its defaults is saved too: that's how it was.
     /// Apps that aren't here are left alone.
     var apps: [String: AppPreference] = [:]
+    /// nil in profiles from before there was an equalizer: they leave it alone.
+    var includesEqualizer: Bool?
     /// nil leaves the microphone alone.
     var microphone: Microphone?
     /// Connecting this output applies the profile.

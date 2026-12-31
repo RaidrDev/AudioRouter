@@ -12,8 +12,10 @@ Versions follow [Semantic Versioning](https://semver.org). Dates are year-month-
 - Scroll over volume sliders to adjust them. In the app list, scroll horizontally to
   change volume and vertically to browse apps.
 - Boost individual apps up to 200% of their original volume.
-- Profiles: save the outputs, volumes and mutes of your apps, with the locked microphone if
-  there is one, and bring them back with one click.
+- Equalizer for each app, with ten bands from 31 Hz to 16 kHz, six presets and a switch to
+  compare with the original sound. While it's off or flat, the sound isn't touched.
+- Profiles: save the outputs, volumes, mutes and equalizers of your apps, with the locked
+  microphone if there is one, and bring them back with one click.
 - Link a profile to an output device to apply it whenever that device connects. Short
   dropouts and waking from sleep don't undo what you've changed since.
 - Volume and mute for outputs that have none of their own, like most HDMI and DisplayPort

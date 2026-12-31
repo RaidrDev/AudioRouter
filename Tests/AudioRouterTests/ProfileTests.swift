@@ -67,6 +67,61 @@ final class ProfileTests: XCTestCase {
 
     private var deskIsApplied: Bool { routing.preference(for: "music").deviceUID == "monitor" }
 
+    // MARK: From before the equalizer
+
+    /// Written by the code of #25, the first with profiles, and byte for byte the same by that of #34.
+    private static let beforeEqualizer = #"{"lastAppliedID":"11111111-1111-1111-1111-111111111111","profiles":[{"apps":{"chat":{"appName":"Chat","isMuted":true,"isPinned":false,"volume":1},"music":{"appName":"Music","deviceName":"Headphones","deviceUID":"headphones","isMuted":false,"isPinned":false,"volume":0.5}},"id":"11111111-1111-1111-1111-111111111111","microphone":{"locked":{"_0":{"name":"USB Microphone","uid":"usb"}}},"name":"Desk","trigger":{"name":"Headphones","uid":"headphones"}},{"apps":{},"id":"22222222-2222-2222-2222-222222222222","microphone":{"followSystem":{}},"name":"Home"}],"version":1}"#
+
+    /// What #34 added is kept apart from the profiles: the volume of each device and the keys.
+    func testProfilesFromBeforeTheEqualizerStillOpen() throws {
+        for hasDeviceVolumes in [false, true] {
+            let data = Data(Self.beforeEqualizer.utf8)
+            defaults.set(data, forKey: AppPreferenceStore.profilesKey)
+            defaults.set(Data(#"{"music":{"appName":"Music","deviceName":"Headphones","deviceUID":"headphones","isMuted":false,"isPinned":false,"volume":0.5}}"#.utf8), forKey: AppPreferenceStore.key)
+            defaults.set(["music": "headphones"], forKey: AppPreferenceStore.legacyKey)
+            if hasDeviceVolumes {
+                defaults.set(Data(#"{"headphones":{"isMuted":false,"volume":0.5}}"#.utf8), forKey: AppPreferenceStore.softwareVolumesKey)
+                defaults.set(true, forKey: AppPreferenceStore.volumeKeysKey)
+            }
+            XCTAssertTrue(ProfileLibrary.isFullyReadable(data))
+            routes = []
+            launch()
+            XCTAssertEqual(profiles.profiles.map(\.name), ["Desk", "Home"])
+            XCTAssertEqual(profiles.profiles.map(\.microphone), [.locked(.init(uid: "usb", name: "USB Microphone")), .followSystem])
+            XCTAssertEqual(profiles.profiles[0].trigger?.uid, "headphones")
+            XCTAssertEqual(profiles.profiles[0].apps["chat"], AppPreference(appName: "Chat", isMuted: true))
+
+            profiles.apply(profiles.profiles[0].id)
+            XCTAssertEqual(profiles.active?.name, "Desk")
+            XCTAssertEqual(route("music")?.device, .headphones)
+            XCTAssertEqual(route("music")?.gain, hasDeviceVolumes ? 0.125 : 0.5)
+            XCTAssertEqual(route("music")?.equalizerGains, EqualizerSettings.flat)
+            XCTAssertEqual(route("chat")?.gain, 0)
+
+            XCTAssertNil(defaults.data(forKey: AppPreferenceStore.unreadableProfilesKey), "nothing was lost when saving them again")
+            XCTAssertEqual(store.loadProfiles().profiles, profiles.profiles)
+            routing.shutDown()
+        }
+    }
+
+    /// They say nothing about the equalizer, so they can't undo one set up since.
+    func testProfilesFromBeforeTheEqualizerLeaveItAlone() {
+        defaults.set(Data(Self.beforeEqualizer.utf8), forKey: AppPreferenceStore.profilesKey)
+        launch()
+        let bass = EqualizerSettings(.bass), desk = profiles.profiles[0].id
+        routing.setEqualizer(bass, for: "music")
+        profiles.apply(desk)
+        XCTAssertEqual(route("music")?.device, .headphones)
+        XCTAssertEqual(route("music")?.equalizerGains, bass.gains)
+        XCTAssertEqual(profiles.active?.id, desk)
+
+        profiles.update(desk, apps: list)
+        routing.setEqualizer(EqualizerSettings(), for: "music")
+        XCTAssertNil(profiles.active, "updated, it has one of its own")
+        profiles.apply(desk)
+        XCTAssertEqual(route("music")?.equalizerGains, bass.gains)
+    }
+
     // MARK: Saving
 
     func testProfilesSurviveRelaunch() throws {

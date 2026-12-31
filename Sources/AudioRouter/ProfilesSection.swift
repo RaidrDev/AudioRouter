@@ -38,7 +38,7 @@ struct ProfilesSection: View {
                 }
                 .buttonStyle(.plain)
                 .disabled(!profiles.canSave(apps))
-                .help("Save the apps' outputs and volumes, and the locked microphone, as a profile")
+                .help("Save the apps' outputs, volumes and equalizers, and the locked microphone, as a profile")
             }
 
             if !profiles.canSave(apps) {

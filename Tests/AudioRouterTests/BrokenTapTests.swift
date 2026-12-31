@@ -83,6 +83,7 @@ private final class SimulatedRoute: AppRoute {
     }
 
     var gain: Float { get { renderer.gain.float } set { renderer.gain.float = newValue } }
+    var equalizerGains: [Float] { get { renderer.equalizer.gains } set { renderer.equalizer.gains = newValue } }
     var level: Float { isRunning ? renderer.level.float : 0 }
     var callbackCount: UInt32 { renderer.callbacks.count }
     var cutCount: UInt32 { renderer.cuts.count }

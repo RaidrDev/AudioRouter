@@ -12,12 +12,13 @@ struct AppPreference: Codable, Equatable {
     var isMuted = false
     /// Added by hand, so it stays in the list even without any change.
     var isPinned = false
+    var equalizer = EqualizerSettings()
 
     var gain: Float { isMuted ? 0 : volume }
     /// Whether AudioRouter has to touch this app's sound at all.
-    var needsRoute: Bool { deviceUID != nil || gain != 1 }
+    var needsRoute: Bool { deviceUID != nil || gain != 1 || equalizer.isActive }
     /// Nothing worth remembering.
-    var isDefault: Bool { deviceUID == nil && volume == 1 && !isMuted && !isPinned }
+    var isDefault: Bool { deviceUID == nil && volume == 1 && !isMuted && !isPinned && equalizer == EqualizerSettings() }
 }
 
 extension AppPreference {
@@ -30,6 +31,7 @@ extension AppPreference {
         volume = try values.decodeIfPresent(Float.self, forKey: .volume) ?? 1
         isMuted = try values.decodeIfPresent(Bool.self, forKey: .isMuted) ?? false
         isPinned = try values.decodeIfPresent(Bool.self, forKey: .isPinned) ?? false
+        equalizer = try values.decodeIfPresent(EqualizerSettings.self, forKey: .equalizer) ?? EqualizerSettings()
     }
 }
 

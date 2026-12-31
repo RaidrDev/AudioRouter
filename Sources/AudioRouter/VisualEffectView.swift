@@ -17,3 +17,17 @@ struct VisualEffectView: NSViewRepresentable {
         nsView.material = material
     }
 }
+
+extension View {
+    func panelSurface(dark: Bool) -> some View {
+        // Tint the material, leaving the foreground and accessibility contrast untouched.
+        background(dark ? Color.black.opacity(0.62) : .clear)
+        .background {
+            if #available(macOS 26.0, *) {
+                Color.clear.glassEffect(.regular, in: RoundedRectangle(cornerRadius: 19))
+            } else {
+                Rectangle().fill(.ultraThinMaterial)
+            }
+        }
+    }
+}

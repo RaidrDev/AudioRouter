@@ -69,7 +69,11 @@ final class ProfileController: ObservableObject {
         profiles.first { $0.id == keptMutedID && $0.id == lastAppliedID && !matchesMicrophone($0) }
     }
 
-    func dismissNotice() { keptMutedID = nil }
+    /// A notice can arrive while the panel is closing. Only clear the one it displayed.
+    func dismissNotice(shownFor id: UUID?) {
+        guard let id, id == keptMutedID else { return }
+        keptMutedID = nil
+    }
 
     /// Whether there's anything to put in a new profile. Like when saving, `apps` is the panel's list.
     func canSave(_ apps: [AppEntry]) -> Bool { !choices(for: apps).isEmpty || lockedMicrophone != nil }

@@ -124,6 +124,16 @@
         }
       }
     },
+    "Allow AudioRouter to route sound from individual apps." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permite a AudioRouter dirigir el sonido de cada app a una salida."
+          }
+        }
+      }
+    },
     "Allow system audio recording" : {
       "localizations" : {
         "es" : {
@@ -244,6 +254,16 @@
         }
       }
     },
+    "Check microphone settings" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Revisa los ajustes del micrófono"
+          }
+        }
+      }
+    },
     "Choose App…" : {
       "localizations" : {
         "es" : {
@@ -260,6 +280,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Elige una app para configurarla antes de que suene."
+          }
+        }
+      }
+    },
+    "Choose where apps play until their output returns." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elige dónde sonarán las apps hasta que vuelva su salida."
           }
         }
       }
@@ -380,6 +410,16 @@
         }
       }
     },
+    "General" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "General"
+          }
+        }
+      }
+    },
     "It's turned off, so apps keep playing on their usual output. Turn on AudioRouter under “System Audio Recording Only”." : {
       "localizations" : {
         "es" : {
@@ -470,16 +510,6 @@
         }
       }
     },
-    "MICROPHONE" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "MICRÓFONO"
-          }
-        }
-      }
-    },
     "Makes it the system's default output" : {
       "localizations" : {
         "es" : {
@@ -520,6 +550,16 @@
         }
       }
     },
+    "Microphone & Shortcuts" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Micrófono y atajos"
+          }
+        }
+      }
+    },
     "Microphone Mute Shortcut" : {
       "localizations" : {
         "es" : {
@@ -556,6 +596,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Silenciar %@"
+          }
+        }
+      }
+    },
+    "Mute or unmute the current input from any app." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Silencia o activa el micrófono desde cualquier app."
           }
         }
       }
@@ -626,16 +676,6 @@
         }
       }
     },
-    "OUTPUT DEVICES" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "DISPOSITIVOS DE SALIDA"
-          }
-        }
-      }
-    },
     "Off" : {
       "localizations" : {
         "es" : {
@@ -652,6 +692,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Abrir ajustes de privacidad…"
+          }
+        }
+      }
+    },
+    "Output" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Salida"
           }
         }
       }
@@ -691,7 +741,17 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sonar en la salida predeterminada"
+            "value" : "Usar la salida del sistema"
+          }
+        }
+      }
+    },
+    "Privacy" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Privacidad"
           }
         }
       }
@@ -712,6 +772,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nombre del perfil"
+          }
+        }
+      }
+    },
+    "Profiles" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Perfiles"
           }
         }
       }
@@ -826,12 +896,22 @@
         }
       }
     },
+    "Start AudioRouter when you sign in to your Mac." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abre AudioRouter al iniciar sesión en el Mac."
+          }
+        }
+      }
+    },
     "Stay Silent Until It's Back" : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Quedarse en silencio hasta que vuelva"
+            "value" : "Silenciar hasta que vuelva"
           }
         }
       }
@@ -852,6 +932,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cambiando a %@…"
+          }
+        }
+      }
+    },
+    "System Audio" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Audio del sistema"
           }
         }
       }
@@ -982,6 +1072,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Actualizar con los ajustes actuales"
+          }
+        }
+      }
+    },
+    "Updates & About" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Actualizaciones y acerca de"
           }
         }
       }

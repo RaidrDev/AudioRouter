@@ -8,10 +8,12 @@ struct MenuContentView: View {
     @ObservedObject private var microphone: MicrophoneController
     @EnvironmentObject var updater: UpdaterController
     @EnvironmentObject var launchAtLogin: LaunchAtLoginController
+    @Environment(\.colorScheme) private var colorScheme
+    @State private var showingInput = false
     @State private var isPanelVisible = false
     /// Apps listed since the panel opened. One back at 100% has nothing to remember, but its row
     /// has to stay: it may be on the way to 105%.
-    @State private var listedIDs: Set<String> = []
+    @State private var appList = PanelAppList()
     @State private var listHeight: CGFloat = 0
     @State private var heightAboveList: CGFloat = 300
 
@@ -26,7 +28,7 @@ struct MenuContentView: View {
     }
 
     private var apps: [AppEntry] {
-        AppEntry.list(processes: processStore.processes, preferences: routing.preferences, keeping: listedIDs)
+        appList.entries(processes: processStore.processes, preferences: routing.preferences)
     }
 
     var body: some View {
@@ -35,53 +37,47 @@ struct MenuContentView: View {
             .environmentObject(routing)
             .environmentObject(systemAudio)
             .environment(\.isPanelVisible, isPanelVisible)
-            .onChange(of: apps.map(\.id), initial: true) { _, ids in listedIDs.formUnion(ids) }
+            .onChange(of: apps.map(\.id), initial: true) { _, ids in appList.listedIDs.formUnion(ids) }
             .background(WindowVisibilityReader { visible in
                 isPanelVisible = visible
                 services.panelVisibilityChanged(visible)
-                if visible { listedIDs = [] }
-                listedIDs = Set(apps.map(\.id))
+                if visible { appList.listedIDs = [] }
+                appList.listedIDs = Set(apps.map(\.id))
                 if visible { launchAtLogin.refresh() }
             })
     }
 
     private var content: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: 0) {
+        VStack(spacing: 0) {
+            VStack(spacing: 0) {
                 header
-
-                Divider().opacity(0.5)
-
+                Divider().opacity(0.65).padding(.horizontal, 14)
                 ProfilesSection(profiles: services.profiles, microphone: microphone, apps: apps)
-
-                Divider().opacity(0.5)
-
+                Divider().opacity(0.65).padding(.horizontal, 14)
                 if let version = updater.availableVersion {
                     UpdateRow(version: version) { updater.checkForUpdates() }
-                    Divider().opacity(0.5)
                 }
-
-                outputDevicesSection
-
-                Divider().opacity(0.5)
-
-                sectionLabel("MICROPHONE")
-                MicrophoneRow(microphone: microphone)
-
-                Divider().opacity(0.5)
-
                 if routing.permission == .denied || routing.permission == .notDetermined {
                     PermissionBanner(status: routing.permission) { routing.requestPermission() }
-                    Divider().opacity(0.5)
                 }
+                if showingInput {
+                    inputDevicesSection
+                } else {
+                    outputDevicesSection
+                }
+                Divider().opacity(0.65).padding(.horizontal, 14)
             }
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { heightAboveList = $0 }
 
-            appsSection
-
+            VStack(spacing: 0) { appsSection }
+                #if SCREENSHOT_MODE
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { Snapshot.appsHeight = $0 }
+                #endif
         }
-        .padding(.bottom, 4)
+        .padding(.horizontal, 10)
+        .padding(.bottom, 10)
         .frame(width: 460)
+        .panelSurface(dark: colorScheme == .dark)
         #if SCREENSHOT_MODE
         // Only set by scripts/snapshots.sh. The real background shows what's behind the
         // window, and there's nothing behind an off-screen render.
@@ -142,7 +138,7 @@ struct MenuContentView: View {
         VStack(spacing: 2) {
             ForEach(apps) { app in
                 AppRow(app: app, devices: systemAudio.devices) {
-                    listedIDs.remove(app.id)
+                    appList.listedIDs.remove(app.id)
                     routing.forget(app.id)
                 }
             }
@@ -152,15 +148,13 @@ struct MenuContentView: View {
 
     private var outputDevicesSection: some View {
         VStack(alignment: .leading, spacing: 2) {
-            sectionLabel("OUTPUT DEVICES")
-
             ForEach(systemAudio.devices) { device in
                 OutputDeviceRow(device: device)
             }
 
-            Divider().opacity(0.4).padding(.vertical, 6).padding(.horizontal, 14)
+            Divider().opacity(0.5).padding(.vertical, 5).padding(.horizontal, 14)
 
-            SystemVolumeRow(symbolName: "bolt.fill", label: Text("Sound Effects"), value: Binding(
+            SystemVolumeRow(symbolName: "bell.fill", label: Text("Sound Effects"), value: Binding(
                 get: { systemAudio.alertVolume },
                 set: { systemAudio.setAlertVolume($0) }
             ))
@@ -171,94 +165,125 @@ struct MenuContentView: View {
     }
 
     private var header: some View {
-        HStack(spacing: 6) {
-            Image(systemName: "hifispeaker.fill")
-                .foregroundStyle(.secondary)
-                .accessibilityHidden(true)
-            Text("AudioRouter")
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(.secondary)
-            Spacer()
-            settingsMenu
+        HStack(spacing: 7) {
+            HStack(spacing: 2) {
+                tab(input: false, symbol: "speaker.wave.2.fill", title: "Output")
+                tab(input: true, symbol: microphone.muted == true ? "mic.slash.fill" : "mic.fill", title: "Microphone")
+            }
+            .padding(2)
+            .background(Color.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 10))
+
+            summary
+            settingsButton
         }
-        .padding(.leading, 14)
-        .padding(.trailing, 8)
-        .padding(.vertical, 5)
+        .padding(.horizontal, 10)
+        .padding(.top, 9)
+        .padding(.bottom, 6)
     }
 
-    private var settingsMenu: some View {
-        Menu {
-            Button {
-                launchAtLogin.toggle()
-            } label: {
-                if launchAtLogin.isEnabled {
-                    Label("Launch at Login", systemImage: "checkmark")
-                } else {
-                    Text("Launch at Login")
-                }
-            }
+    private var microphoneWarning: Bool {
+        switch microphone.lockState {
+        case .disconnected, .paused, .stopped: true
+        default: microphone.muteFailed || microphone.shortcutUnavailable
+        }
+    }
 
-            Menu("Microphone Mute Shortcut") {
-                Picker("Microphone Mute Shortcut", selection: Binding(
-                    get: { microphone.preference.shortcut }, set: { microphone.setShortcut($0) }
-                )) {
-                    ForEach(MicrophoneShortcut.allCases, id: \.self) { shortcut in
-                        if shortcut == .off {
-                            Text("Off").tag(shortcut)
-                        } else {
-                            Text(verbatim: shortcut.keys).tag(shortcut)
-                        }
+    private func tab(input: Bool, symbol: String, title: LocalizedStringKey) -> some View {
+        Button { showingInput = input } label: {
+            Image(systemName: symbol)
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(input && microphone.muted == true ? Color.red :
+                                    showingInput == input ? Color.primary : Color.secondary)
+                .frame(width: 29, height: 25)
+                .background(Color.primary.opacity(showingInput == input ? 0.11 : 0), in: RoundedRectangle(cornerRadius: 8))
+                .overlay(alignment: .topTrailing) {
+                    if input && (microphone.preference.enabled || microphoneWarning) {
+                        Image(systemName: microphoneWarning ? "exclamationmark.circle.fill" : "lock.fill")
+                            .font(.system(size: 8, weight: .bold))
+                            .foregroundStyle(microphoneWarning ? Color.orange : Color.accentColor)
                     }
                 }
-                .pickerStyle(.inline)
-                .labelsHidden()
-            }
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(title)
+        .accessibilityLabel(title)
+        .accessibilityValue(input ? microphoneStatus : Text(verbatim: ""))
+        .accessibilityAddTraits(showingInput == input ? .isSelected : [])
+    }
 
-            Menu("When a Device Is Disconnected") {
-                Picker("When a Device Is Disconnected", selection: Binding(get: { routing.fallback }, set: { routing.setFallback($0) })) {
-                    Text("Play on the System Default").tag(FallbackOutput.systemDefault)
-                    Text("Stay Silent Until It's Back").tag(FallbackOutput.silence)
-                    ForEach(fallbackDevices, id: \.self) { choice in
-                        if case .device(_, let name) = choice { Text("Play on \(name)").tag(choice) }
+    private var microphoneStatus: Text {
+        if microphoneWarning { return Text("Check microphone settings") }
+        if microphone.muted == true { return Text("Microphone muted") }
+        if microphone.lockState == .locked { return Text("Locked") }
+        return Text(verbatim: "")
+    }
+
+    private var summary: some View {
+        let output = systemAudio.devices.first { $0.uid == systemAudio.defaultDeviceUID }?.name
+            ?? String(localized: "System Default")
+        let input = microphone.current?.name ?? String(localized: "No input device")
+        return HStack(spacing: 4) {
+            Image(systemName: "speaker.wave.2.fill").accessibilityHidden(true)
+            Text(output)
+            Text(verbatim: "·").accessibilityHidden(true)
+            Image(systemName: "mic.fill").accessibilityHidden(true)
+            Text(input)
+        }
+        .font(.system(size: 10.5, weight: .medium))
+        .foregroundStyle(.secondary)
+        .lineLimit(1)
+        .truncationMode(.middle)
+        .minimumScaleFactor(0.9)
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .combine)
+        .help(Text(verbatim: "\(output) · \(input)"))
+    }
+
+    private var inputDevicesSection: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            MicrophoneRow(microphone: microphone)
+                .padding(.top, 6)
+            ForEach(microphone.devices) { device in
+                let current = microphone.current?.uid == device.uid
+                let locked = microphone.preference.enabled && microphone.preference.uid == device.uid
+                Button { microphone.lock(to: locked ? nil : device) } label: {
+                    HStack(spacing: 9) {
+                        Image(systemName: "mic.fill")
+                            .foregroundStyle(current ? Color.white : Color.primary)
+                            .frame(width: 28, height: 28)
+                            .background(current ? Color.accentColor : Color.primary.opacity(0.08), in: Circle())
+                        Text(device.name).lineLimit(1).truncationMode(.middle)
+                        Spacer()
+                        Image(systemName: locked ? "lock.fill" : "lock.open")
+                            .foregroundStyle(locked ? Color.accentColor : Color.secondary)
                     }
+                    .padding(.vertical, 4)
+                    .padding(.horizontal, 14)
+                    .contentShape(Rectangle())
                 }
-                .pickerStyle(.inline)
-                .labelsHidden()
+                .buttonStyle(.plain)
+                .accessibilityLabel(device.name)
+                .accessibilityHint(locked ? "Follow System Input" : "Lock to \(device.name)")
+                .accessibilityAddTraits(current ? .isSelected : [])
+                .help(locked ? "Follow System Input" : "Lock to \(device.name)")
             }
+        }
+        .padding(.bottom, 8)
+    }
 
-            Divider()
-
-            Button("Privacy Settings…") {
-                SystemSettings.openAudioCapturePrivacy()
-            }
-            Button("Check for Updates…") { updater.checkForUpdates() }
-                .disabled(!updater.canCheckForUpdates)
-            Button("AudioRouter Help") { SystemSettings.openHelp() }
-
-            Divider()
-
-            Button("Quit AudioRouter") { NSApplication.shared.terminate(nil) }
-                .keyboardShortcut("q")
+    private var settingsButton: some View {
+        Button {
+            SettingsWindow.show(services: services, updater: updater, login: launchAtLogin, appList: $appList)
         } label: {
             Image(systemName: "gearshape.fill")
-                .frame(width: 26, height: 26)
-                .accessibilityLabel("Settings")
+                .frame(width: 28, height: 28)
+                .contentShape(Rectangle())
         }
-        .menuStyle(.borderlessButton)
-        .menuIndicator(.hidden)
-        .fixedSize()
+        .buttonStyle(.plain)
+        .accessibilityLabel("Settings")
         .help("Settings")
-    }
-
-    /// The connected devices, plus the chosen one even if it's away.
-    private var fallbackDevices: [FallbackOutput] {
-        var choices = systemAudio.devices.map { FallbackOutput.device(uid: $0.uid, name: $0.name) }
-        if case .device(let uid, _) = routing.fallback {
-            // Same device, maybe renamed since: keep the saved value so it shows as selected.
-            choices.removeAll { if case .device(uid, _) = $0 { true } else { false } }
-            choices.append(routing.fallback)
-        }
-        return choices
+        .keyboardShortcut(",")
     }
 }
 
@@ -274,7 +299,7 @@ private struct UpdateRow: View {
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 1) {
                     Text("Update Available")
-                        .font(.system(size: 13, weight: .medium))
+                        .font(.system(size: 14, weight: .medium))
                     Text("Version \(version)")
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -293,7 +318,7 @@ private struct UpdateRow: View {
     }
 }
 
-private struct MicrophoneRow: View {
+struct MicrophoneRow: View {
     @ObservedObject var microphone: MicrophoneController
 
     var body: some View {
@@ -433,20 +458,18 @@ private struct OutputDeviceRow: View {
                 systemAudio.setDefaultDevice(device)
             } label: {
                 HStack(spacing: 9) {
-                    Image(systemName: isDefault ? "checkmark.circle.fill" : "circle")
-                        .font(.system(size: 13))
-                        .foregroundStyle(isDefault ? Color.accentColor : Color.secondary.opacity(0.5))
-
                     Image(systemName: device.symbolName)
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
-                        .frame(width: 15)
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(isDefault ? Color.white : Color.primary)
+                        .frame(width: 28, height: 28)
+                        .background(isDefault ? Color.accentColor : Color.primary.opacity(0.08), in: Circle())
 
                     Text(device.name)
-                        .font(.system(size: 12.5))
+                        .font(.system(size: 12.5, weight: .medium))
                         .lineLimit(1)
                         .truncationMode(.middle)
-                        .frame(maxWidth: 170, alignment: .leading)
+                        .minimumScaleFactor(0.85)
+                        .frame(width: systemAudio.deviceVolumes[device.uid] == nil ? 150 : 166, alignment: .leading)
                 }
                 .contentShape(Rectangle())
             }
@@ -457,13 +480,11 @@ private struct OutputDeviceRow: View {
             .accessibilityAddTraits(isDefault ? .isSelected : [])
             .layoutPriority(1) // The slider takes what the name leaves, not half each.
 
-            Spacer(minLength: 6)
-
             if let volume = systemAudio.deviceVolumes[device.uid] {
                 MuteButton(name: device.name, isMuted: isMuted) { systemAudio.toggleMute(for: device) }
                     .disabled(systemAudio.deviceMutes[device.uid] == nil)
 
-                FlatSlider(value: Binding(get: { volume }, set: { systemAudio.setVolume($0, for: device) }),
+                FlatSlider(value: Binding(get: { systemAudio.deviceVolumes[device.uid] ?? volume }, set: { systemAudio.setVolume($0, for: device) }),
                            label: Text("Volume of \(device.name)"), range: 0...1)
                     .disabled(isMuted)
                     .opacity(isMuted ? 0.35 : 1)
@@ -475,6 +496,7 @@ private struct OutputDeviceRow: View {
                     .frame(width: 32, alignment: .trailing)
                     .accessibilityHidden(true)
             } else {
+                Spacer(minLength: 0)
                 Text("Volume is set on the device")
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
@@ -515,7 +537,10 @@ private struct AppRow: View {
 
     @EnvironmentObject var routing: RoutingManager
     @State private var isHovering = false
-    private static let iconWidth: CGFloat = 24
+    #if SCREENSHOT_MODE
+    @Environment(\.snapshotHoveredApp) private var snapshotHoveredApp
+    #endif
+    private static let iconWidth: CGFloat = 28
 
     private var preference: AppPreference { routing.preference(for: app.id) }
     private var isMuted: Bool { preference.gain <= 0 }
@@ -525,28 +550,49 @@ private struct AppRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 10) {
+            HStack(spacing: 7) {
+                LevelMeter { [routing, id = app.id] in routing.meterSample(for: id) }
+                    .frame(width: 7, height: 28)
                 Image(nsImage: AppIcons.icon(for: app.bundleURL))
                     .resizable()
                     .frame(width: Self.iconWidth, height: Self.iconWidth)
-                    .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
                     .accessibilityHidden(true)
 
-                Text(app.name)
-                    .font(.system(size: 13))
-                    .lineLimit(1)
-
-                if !app.isPlaying {
-                    Text("Not playing")
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
-                        .fixedSize()
+                VStack(alignment: .leading, spacing: 1) {
+                    HStack(spacing: 3) {
+                        Text(app.name).fontWeight(.medium)
+                        if !app.isPlaying {
+                            Image(systemName: "pause.fill").font(.caption2)
+                                .foregroundStyle(.secondary)
+                                .accessibilityLabel("Not playing")
+                                .help("Not playing")
+                        }
+                    }
+                    if preference.deviceUID != nil {
+                        Text(outputName).font(.caption).foregroundStyle(.secondary)
+                            .minimumScaleFactor(0.85)
+                            .help(outputName)
+                    }
                 }
+                .lineLimit(1)
+                .frame(width: 124, alignment: .leading)
 
-                Spacer(minLength: 8)
+                MuteButton(name: app.name, isMuted: isMuted, width: 20) { routing.toggleMute(for: app.id) }
+                FlatSlider(value: volumeBinding, label: Text("Volume of \(app.name)"), horizontalScrollOnly: true)
+                    #if SCREENSHOT_MODE
+                    .environment(\.snapshotHover, snapshotHoveredApp == app.id)
+                    #endif
+                    .help("The mark is 100%, the app's own volume")
+
+                Text("\(Int((preference.gain * 100).rounded()))%")
+                    .font(.system(size: 11, weight: preference.gain > 1 ? .bold : .regular))
+                    .foregroundStyle(preference.gain > 1 ? Color.primary : Color.secondary)
+                    .monospacedDigit()
+                    .frame(width: 39, height: 21)
+                    .background(preference.gain > 1 ? Color.orange.opacity(0.24) : .clear, in: Capsule())
+                    .accessibilityHidden(true)
 
                 deviceMenu
-
                 if !app.isPlaying {
                     Button(action: onRemove) {
                         Image(systemName: "xmark")
@@ -559,24 +605,6 @@ private struct AppRow: View {
                     .help("Remove \(app.name) and its settings")
                     .accessibilityLabel("Remove \(app.name) and its settings")
                 }
-            }
-
-            HStack(spacing: 10) {
-                // As wide as the icon above, so the slider starts where the name does.
-                MuteButton(name: app.name, isMuted: isMuted, width: Self.iconWidth) { routing.toggleMute(for: app.id) }
-
-                FlatSlider(value: volumeBinding, label: Text("Volume of \(app.name)"))
-                    .help("The mark is 100%, the app's own volume")
-
-                Text("\(Int((preference.gain * 100).rounded()))%")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-                    .monospacedDigit()
-                    .frame(width: 34, alignment: .trailing)
-                    .accessibilityHidden(true)
-
-                LevelMeter { [routing, id = app.id] in routing.level(for: id) }
-                    .frame(width: 7, height: 14)
             }
 
             if let notice {
@@ -636,9 +664,15 @@ private struct AppRow: View {
 
     private func displayName(_ name: String?) -> String { name ?? String(localized: "The chosen device") }
 
+    private var outputName: String {
+        guard let uid = preference.deviceUID else { return String(localized: "System Default") }
+        return devices.first { $0.uid == uid }?.name ?? displayName(preference.deviceName)
+    }
+
     private var deviceMenu: some View {
         DevicePicker(
             appName: app.name,
+            outputName: outputName,
             devices: devices,
             missingDevice: preference.deviceUID.flatMap { uid in
                 devices.contains { $0.uid == uid } ? nil : (uid, preference.deviceName)
@@ -654,34 +688,81 @@ private struct AppRow: View {
     }
 }
 
-/// Plain, native macOS pop-up button (`NSPopUpButton` under the hood) — no custom
-/// drawing at all, so it renders exactly like every other dropdown in the system.
 private struct DevicePicker: View {
     let appName: String
+    let outputName: String
     let devices: [OutputDevice]
     let missingDevice: (uid: String, name: String?)?
     @Binding var selectedUID: String?
 
+    @EnvironmentObject private var systemAudio: SystemAudioController
+    @State private var presented = false
+    @State private var hovering = false
+
     var body: some View {
-        Picker("Output for \(appName)", selection: $selectedUID) {
-            Text("System Default").tag(String?.none)
-            if let missingDevice {
-                Text("\(missingDevice.name ?? String(localized: "Unknown device")) (not connected)").tag(Optional(missingDevice.uid))
-            }
-            ForEach(devices) { device in
-                Text(device.name).tag(Optional(device.uid))
-            }
+        let symbol = devices.first { $0.uid == (selectedUID ?? systemAudio.defaultDeviceUID) }?.symbolName
+        Button { presented.toggle() } label: {
+            Image(systemName: symbol ?? "exclamationmark.triangle")
+                .font(.system(size: 14, weight: .medium))
+                .foregroundStyle(Color.primary.opacity(0.9))
+                .frame(width: 29, height: 29)
+                .background(Color.primary.opacity(hovering || presented ? 0.09 : 0), in: Circle())
+                .contentShape(Rectangle())
         }
-        .pickerStyle(.menu)
-        .labelsHidden()
-        .controlSize(.small)
-        // As wide as the name needs, up to what leaves room for the app's.
-        .frame(maxWidth: 220, alignment: .trailing)
-        .fixedSize(horizontal: !hasLongName, vertical: true)
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .accessibilityValue(Text(verbatim: outputName))
+        .help("Output for \(appName)")
+        .accessibilityLabel("Output for \(appName)")
+        .popover(isPresented: $presented, arrowEdge: .trailing) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Output for \(appName)").font(.headline).padding(6)
+                option(nil, "speaker.wave.2", String(localized: "System Default"))
+                Divider()
+                ViewThatFits(in: .vertical) {
+                    choices
+                    ScrollView { choices }
+                }
+                .frame(maxHeight: 300)
+            }
+            .padding(10)
+            .frame(width: 260)
+            #if SCREENSHOT_MODE
+            .background(ScreenshotBackground())
+            #endif
+        }
     }
 
-    private var hasLongName: Bool {
-        (devices.first { $0.uid == selectedUID }?.name ?? missingDevice?.name ?? "").count > 24
+    private var choices: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            if let missingDevice {
+                Text("\(missingDevice.name ?? String(localized: "Unknown device")) (not connected)")
+                    .font(.callout).foregroundStyle(.secondary).padding(6)
+            }
+            ForEach(devices) { device in
+                option(device.uid, device.symbolName, device.name)
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func option(_ uid: String?, _ symbol: String, _ name: String) -> some View {
+        Button {
+            selectedUID = uid
+            presented = false
+        } label: {
+            HStack {
+                Image(systemName: symbol).frame(width: 20)
+                Text(name).lineLimit(2)
+                Spacer()
+                if uid == selectedUID { Image(systemName: "checkmark").foregroundStyle(.tint) }
+            }
+            .padding(7)
+            .background(Color.accentColor.opacity(uid == selectedUID ? 0.13 : 0), in: RoundedRectangle(cornerRadius: 9))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(uid == selectedUID ? .isSelected : [])
     }
 }
 
@@ -691,20 +772,20 @@ private struct SystemVolumeRow: View {
     @Binding var value: Float
 
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 9) {
             Image(systemName: symbolName)
                 .font(.system(size: 12))
-                .frame(width: 15)
+                .frame(width: 28)
                 .foregroundStyle(.secondary)
                 .accessibilityHidden(true)
 
             label
-                .font(.system(size: 12.5))
+                .font(.system(size: 12, weight: .medium))
                 .lineLimit(1)
-                .frame(maxWidth: 130, alignment: .leading)
+                .frame(width: 166, alignment: .leading)
                 .accessibilityHidden(true)
 
-            Spacer(minLength: 6)
+            Color.clear.frame(width: 16)
 
             FlatSlider(value: $value, label: label, range: 0...1)
 

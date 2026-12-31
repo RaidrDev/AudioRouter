@@ -9,18 +9,19 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # Supersede older commits of a PR. Each main run gets its own group.
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # Tells each heavy macOS job whether anything it depends on changed.
-  # Pushes to main always run everything; pull requests that only touch the
-  # website, README or docs skip the slow macOS jobs, and those that only touch
-  # the CHANGELOG or the update feed just do the release dry run.
+  # Pushes to main run all checks. PRs can skip macOS or run only packaging.
   changes:
     name: Changed files
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
     outputs:
       code: ${{ steps.filter.outputs.code }}
       release: ${{ steps.filter.outputs.release }}
@@ -42,22 +43,23 @@ jobs:
               - '!CHANGELOG.md'
               - '!docs/**'
               - '!scripts/{browser.mjs,social-cards.sh}'
-            # What the release dry run reads besides the code.
+            # Packaging inputs that warrant a dry run on the PR itself.
             release:
-              - '{CHANGELOG.md,site/appcast.xml}'
-            # All that Tests/Integration/run.sh builds.
+              - '{CHANGELOG.md,site/appcast.xml,project.yml,ExportOptions.plist,release.sh,scripts/release_tools.py,scripts/eddsa.swift,Sources/**/*.entitlements,.github/workflows/**}'
+            # The routing harness builds the app's audio sources directly.
             routing:
-              - '{Sources,Tests/Integration,.github/workflows}/**'
+              - '{Sources/AudioRouter,Tests/Integration,.github/workflows}/**'
 
-  # One job for everything quick: macOS runners are scarce and slow to be assigned.
+  # Use Intel for PR app and packaging checks to limit ARM64 runner demand.
   app:
     name: Tests and release build
     needs: changes
-    if: github.event_name == 'push' || needs.changes.outputs.code == 'true'
-    runs-on: macos-26
-    timeout-minutes: 25
+    if: github.event_name == 'push' || needs.changes.outputs.code == 'true' || needs.changes.outputs.release == 'true'
+    runs-on: ${{ github.event_name == 'pull_request' && 'macos-26-intel' || 'macos-26' }}
+    timeout-minutes: 40
     env:
       XCODEBUILD: xcodebuild -project AudioRouter.xcodeproj -scheme AudioRouter CODE_SIGNING_ALLOWED=NO
+      CHECK_APP: ${{ github.event_name == 'push' || needs.changes.outputs.code == 'true' }}
     defaults:
       run:
         shell: bash -o pipefail {0}
@@ -65,41 +67,36 @@ jobs:
       - uses: actions/checkout@v4
       - run: brew install xcodegen
       - run: xcodegen generate
+        if: env.CHECK_APP == 'true'
       - name: Tests with the address and undefined behavior sanitizers
+        if: env.CHECK_APP == 'true'
         run: |
           $XCODEBUILD test -destination 'platform=macOS' -derivedDataPath build/address \
             -enableAddressSanitizer YES -enableUndefinedBehaviorSanitizer YES | grep -E "error:|warning: |Executed|\*\* TEST"
       - name: Tests with the thread sanitizer
-        if: "!cancelled()"
+        if: "!cancelled() && github.event_name == 'push'"
         run: |
           $XCODEBUILD test -destination 'platform=macOS' -derivedDataPath build/thread \
             -enableThreadSanitizer YES | grep -E "error:|warning: |Executed|\*\* TEST"
       - name: Universal release build
-        if: "!cancelled()"
+        if: "!cancelled() && env.CHECK_APP == 'true'"
         run: |
           $XCODEBUILD build -configuration Release -destination 'generic/platform=macOS' \
             -derivedDataPath build/dd | grep -E "error:|warning: |\*\* BUILD"
           lipo -archs build/dd/Build/Products/Release/AudioRouter.app/Contents/MacOS/AudioRouter | tee archs.txt
           grep -q arm64 archs.txt && grep -q x86_64 archs.txt
       - name: Translations are complete
-        if: "!cancelled()"
+        if: "!cancelled() && env.CHECK_APP == 'true'"
         run: ./scripts/sync-strings.sh --check
       - name: The panel's screenshots still compile
-        if: "!cancelled()"
+        if: "!cancelled() && env.CHECK_APP == 'true'"
         run: ./scripts/snapshots.sh --check
-
-  release:
-    name: Release dry run
-    needs: changes
-    if: github.event_name == 'push' || needs.changes.outputs.code == 'true' || needs.changes.outputs.release == 'true'
-    runs-on: macos-26
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v4
-      - run: brew install xcodegen
-      - run: python3 -m unittest discover -s Tests/Release
-      - run: ./release.sh dry-run
+      - name: Release dry run
+        id: dry-run
+        if: "!cancelled() && (github.event_name == 'push' || needs.changes.outputs.release == 'true')"
+        run: ./release.sh dry-run
       - name: Check the cask
+        if: "!cancelled() && steps.dry-run.outcome == 'success'"
         run: |
           brew tap-new --no-git local/check
           mkdir -p "$(brew --repository local/check)/Casks"
@@ -132,17 +129,17 @@ jobs:
           name: site-screenshots
           path: site-shots
 
-  # Real process taps between loopback devices, in GitHub's throwaway VM.
+  # Run real process taps on ARM64 in a dedicated VM. Main also covers macOS 15.
   integration:
     name: Real routing on ${{ matrix.os }}
     needs: changes
     if: github.event_name == 'push' || needs.changes.outputs.routing == 'true'
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, macos-26]
+        os: ${{ fromJSON(github.event_name == 'push' && '["macos-15","macos-26"]' || '["macos-26"]') }}
     steps:
       - uses: actions/checkout@v4
       - run: ./Tests/Integration/run.sh

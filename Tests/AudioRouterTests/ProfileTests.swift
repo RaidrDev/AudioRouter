@@ -20,6 +20,12 @@ final class ProfileTests: XCTestCase {
     private var store: AppPreferenceStore { AppPreferenceStore(defaults: defaults) }
     private func route(_ app: String) -> FakeRoute? { routes.last { $0.process.id == app && !$0.isStopped } }
 
+    /// What the panel would show, having listed `keeping` since it opened.
+    private func panelList(keeping: Set<String> = []) -> [AppEntry] {
+        AppEntry.list(processes: services.processStore.processes, preferences: routing.preferences, keeping: keeping) { _ in nil }
+    }
+    private var list: [AppEntry] { panelList() }
+
     override func setUp() async throws {
         devices.list = [.speakers, .headphones]
         devices.defaultUID = "speakers"
@@ -69,7 +75,7 @@ final class ProfileTests: XCTestCase {
         routing.setVolume(0.3, for: "music")
         routing.toggleMute(for: "chat")
         microphone.lock(to: usb)
-        profiles.saveCurrent(as: "  Work ")
+        profiles.saveCurrent(as: "  Work ", apps: list)
         let id = try XCTUnwrap(profiles.profiles.first?.id)
         profiles.setTrigger(.init(uid: "monitor", name: "Monitor"), for: id)
         let saved = profiles.profiles
@@ -90,7 +96,7 @@ final class ProfileTests: XCTestCase {
         processes.add(103, pid: 4, app: "quiet", playing: false)
         launch()
         routing.toggleMute(for: "pid:3")
-        profiles.saveCurrent(as: "All")
+        profiles.saveCurrent(as: "All", apps: list)
         XCTAssertEqual(Set(profiles.profiles[0].apps.keys), ["music", "chat"])
         XCTAssertNil(profiles.profiles[0].microphone)
     }
@@ -98,16 +104,16 @@ final class ProfileTests: XCTestCase {
     func testNothingToSave() {
         processes.entries = [:]
         launch()
-        XCTAssertFalse(profiles.canSave)
+        XCTAssertFalse(profiles.canSave(list))
         microphone.lock(to: usb)
-        XCTAssertTrue(profiles.canSave)
+        XCTAssertTrue(profiles.canSave(list))
     }
 
     func testNamesAreNeverBlankOrRepeated() {
         launch()
-        profiles.saveCurrent(as: " \n")
+        profiles.saveCurrent(as: " \n", apps: list)
         XCTAssertTrue(profiles.profiles.isEmpty)
-        for name in ["Work", "work", "Work", "Home"] { profiles.saveCurrent(as: name) }
+        for name in ["Work", "work", "Work", "Home"] { profiles.saveCurrent(as: name, apps: list) }
         XCTAssertEqual(profiles.profiles.map(\.name), ["Work", "work 2", "Work 3", "Home"])
         let home = profiles.profiles[3].id
         profiles.rename(home, to: "WORK")
@@ -122,7 +128,7 @@ final class ProfileTests: XCTestCase {
         launchWithLinkedProfile()
         let id = profiles.profiles[0].id
         routing.setVolume(0.7, for: "chat")
-        profiles.update(id)
+        profiles.update(id, apps: list)
         XCTAssertEqual(profiles.profiles[0].name, "Desk")
         XCTAssertEqual(profiles.profiles[0].trigger?.uid, "monitor")
         XCTAssertEqual(profiles.profiles[0].apps["chat"]?.volume, 0.7)
@@ -142,8 +148,8 @@ final class ProfileTests: XCTestCase {
         launch()
         XCTAssertEqual(profiles.profiles.map(\.name), ["Good"])
         XCTAssertNil(defaults.data(forKey: AppPreferenceStore.unreadableProfilesKey), "reading changes nothing")
-        profiles.saveCurrent(as: "New")
-        profiles.saveCurrent(as: "Newer")
+        profiles.saveCurrent(as: "New", apps: list)
+        profiles.saveCurrent(as: "Newer", apps: list)
         XCTAssertEqual(defaults.data(forKey: AppPreferenceStore.unreadableProfilesKey), data)
         XCTAssertEqual(store.loadProfiles().profiles.map(\.name), ["Good", "New", "Newer"])
     }
@@ -152,7 +158,7 @@ final class ProfileTests: XCTestCase {
         defaults.set(Data("broken".utf8), forKey: AppPreferenceStore.profilesKey)
         launch()
         XCTAssertTrue(profiles.profiles.isEmpty)
-        profiles.saveCurrent(as: "One")
+        profiles.saveCurrent(as: "One", apps: list)
         let data = try XCTUnwrap(defaults.data(forKey: AppPreferenceStore.profilesKey))
         let json = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
         XCTAssertEqual(json["version"] as? Int, 1)
@@ -166,7 +172,7 @@ final class ProfileTests: XCTestCase {
         routing.setDevice(.headphones, for: "music")
         routing.setVolume(0.3, for: "music")
         microphone.lock(to: usb)
-        profiles.saveCurrent(as: "Work")
+        profiles.saveCurrent(as: "Work", apps: list)
         let work = profiles.profiles[0].id
 
         routing.setDevice(.speakers, for: "music")
@@ -367,7 +373,8 @@ final class ProfileTests: XCTestCase {
     func testADeviceConnectedDuringSleepAppliesOnWaking() {
         launchWithLinkedProfile()
         services.willSleep()
-        connect([.speakers, .headphones, .monitor], wait: 30)
+        connect([.speakers, .headphones, .monitor], wait: 5)
+        scheduler.sleep(for: 3600)
         XCTAssertFalse(deskIsApplied)
         services.didWake()
         scheduler.advance(by: 3)
@@ -378,10 +385,159 @@ final class ProfileTests: XCTestCase {
         launchWithLinkedProfile()
         connect([.speakers, .headphones, .monitor])
         services.willSleep()
-        scheduler.advance(by: 30)
+        scheduler.advance(by: 5)
+        scheduler.sleep(for: 3600)
         XCTAssertFalse(deskIsApplied)
         services.didWake()
         scheduler.advance(by: 3)
         XCTAssertTrue(deskIsApplied)
+    }
+
+    func testReconnectingAfterANightAsleepApplies() {
+        launchWithLinkedProfile()
+        connect([.speakers, .headphones, .monitor], wait: 3)
+        routing.setDevice(.headphones, for: "music")
+        connect([.speakers, .headphones])
+        services.willSleep()
+        scheduler.sleep(for: 8 * 3600)
+        services.didWake()
+        connect([.speakers, .headphones, .monitor], wait: 3)
+        XCTAssertTrue(deskIsApplied)
+    }
+
+    func testALostWakeNotificationDoesNotBlockProfiles() {
+        launchWithLinkedProfile()
+        services.willSleep()
+        connect([.speakers, .headphones, .monitor])
+        scheduler.advance(by: ProfileController.missedWakeTimeout + 2)
+        XCTAssertTrue(deskIsApplied, "connected during sleep")
+
+        routing.setDevice(.headphones, for: "music")
+        connect([.speakers, .headphones], wait: 11)
+        connect([.speakers, .headphones, .monitor], wait: 3)
+        XCTAssertTrue(deskIsApplied, "connected afterwards")
+    }
+
+    func testAWakeInTheBackgroundDoesNotMakeDevicesLookNew() {
+        launchWithLinkedProfile()
+        connect([.speakers, .headphones, .monitor], wait: 3)
+        routing.setDevice(.headphones, for: "music")
+        for returnsFirst in [false, true] {
+            services.willSleep()
+            connect([.speakers, .headphones], wait: ProfileController.missedWakeTimeout + 1)
+            scheduler.sleep(for: 3600)
+            if returnsFirst { connect([.speakers, .headphones, .monitor]) }
+            services.didWake()
+            connect([.speakers, .headphones, .monitor], wait: 5)
+            XCTAssertFalse(deskIsApplied)
+        }
+    }
+
+    // MARK: Microphone
+
+    private func launchWithLinkedMicrophone(_ choice: AudioProfile.Microphone) {
+        inputs.mutes = [builtIn.uid: false, usb.uid: false]
+        launchWithLinkedProfile()
+        profiles.setMicrophone(choice, for: profiles.profiles[0].id)
+    }
+
+    func testApplyingByItselfNeverUnmutes() {
+        launchWithLinkedMicrophone(.locked(.init(uid: usb.uid, name: usb.name)))
+        microphone.toggleMute()
+        scheduler.advance(by: 1)
+        connect([.speakers, .headphones, .monitor], wait: 3)
+        XCTAssertTrue(deskIsApplied, "the apps are")
+        XCTAssertEqual(microphone.current, builtIn)
+        XCTAssertEqual(microphone.muted, true)
+        XCTAssertFalse(microphone.preference.enabled)
+        XCTAssertEqual(profiles.keptMuted?.name, "Desk")
+
+        profiles.apply(profiles.profiles[0].id)
+        XCTAssertEqual(microphone.current, usb, "by hand it's what was asked for")
+        XCTAssertNil(profiles.keptMuted)
+    }
+
+    func testApplyingByItselfRemembersTheMuteAfterMacOSChangesTheInput() {
+        launchWithLinkedMicrophone(.locked(.init(uid: usb.uid, name: usb.name)))
+        microphone.toggleMute()
+        let headset = InputDevice(objectID: 80, uid: "headset", name: "Headset")
+        inputs.list.append(headset)
+        inputs.currentID = headset.objectID
+        inputs.changes.fire()
+        connect([.speakers, .headphones, .monitor], wait: 3)
+        XCTAssertEqual(inputs.writes, [])
+        XCTAssertEqual(profiles.keptMuted?.name, "Desk")
+    }
+
+    func testApplyingByItselfDoesNotUnlockWhileMuted() {
+        launchWithLinkedMicrophone(.followSystem)
+        microphone.lock(to: builtIn)
+        microphone.toggleMute()
+        connect([.speakers, .headphones, .monitor], wait: 3)
+        XCTAssertEqual(microphone.lockState, .locked)
+    }
+
+    func testApplyingByItselfChangesTheMicrophoneIfNobodyIsUnmuted() {
+        launchWithLinkedMicrophone(.locked(.init(uid: usb.uid, name: usb.name)))
+        connect([.speakers, .headphones, .monitor], wait: 3)
+        XCTAssertEqual(microphone.current, usb)
+
+        // Going from one muted microphone to another that is muted too opens nothing.
+        microphone.lock(to: builtIn)
+        inputs.mutes = [builtIn.uid: true, usb.uid: true]
+        inputs.muteChanges.fire()
+        connect([.speakers], wait: 12)
+        connect([.speakers, .monitor], wait: 3)
+        XCTAssertEqual(microphone.current, usb)
+        XCTAssertNil(profiles.keptMuted)
+    }
+
+    func testUpdatingWithoutALockKeepsWhatTheProfileDoesWithTheMicrophone() {
+        launchWithLinkedMicrophone(.followSystem)
+        let id = profiles.profiles[0].id
+        profiles.update(id, apps: list)
+        XCTAssertEqual(profiles.profiles[0].microphone, .followSystem)
+        microphone.lock(to: usb)
+        profiles.update(id, apps: list)
+        XCTAssertEqual(profiles.profiles[0].microphone, .locked(.init(uid: usb.uid, name: usb.name)))
+    }
+
+    func testOnlyTheLockCountsAsChangingTheMicrophoneWhileItSettles() {
+        launchWithLinkedMicrophone(.locked(.init(uid: builtIn.uid, name: builtIn.name)))
+        connect([.speakers, .headphones, .monitor])
+        microphone.setShortcut(.controlShiftCommandM)
+        scheduler.advance(by: 3)
+        XCTAssertTrue(deskIsApplied)
+
+        routing.setDevice(.headphones, for: "music")
+        connect([.speakers, .headphones], wait: 12)
+        connect([.speakers, .headphones, .monitor])
+        microphone.lock(to: usb)
+        scheduler.advance(by: 3)
+        XCTAssertFalse(deskIsApplied)
+    }
+
+    // MARK: The panel's list and applying by hand
+
+    func testAppsPausedWhileThePanelIsOpenAreSavedAndUpdated() {
+        launch()
+        let listed = Set(list.map(\.id))
+        processes.entries[101]?.playing = false
+        processes.activity.fire()
+        scheduler.advance(by: 0.5)
+        let shown = panelList(keeping: listed)
+        XCTAssertEqual(Set(list.map(\.id)), ["music"])
+        profiles.saveCurrent(as: "Open", apps: shown)
+        XCTAssertEqual(Set(profiles.profiles[0].apps.keys), ["music", "chat"])
+        profiles.update(profiles.profiles[0].id, apps: shown)
+        XCTAssertEqual(Set(profiles.profiles[0].apps.keys), ["music", "chat"])
+    }
+
+    func testApplyingByHandUsesADeviceThatHasJustConnected() {
+        launchWithLinkedProfile()
+        connect([.speakers, .headphones, .monitor])
+        profiles.apply(profiles.profiles[0].id)
+        XCTAssertEqual(route("music")?.device?.uid, "monitor")
+        XCTAssertEqual(routes.filter { $0.process.id == "music" }.count, 1, "never on the previous output")
     }
 }

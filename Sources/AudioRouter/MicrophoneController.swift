@@ -34,7 +34,7 @@ final class MicrophoneController: ObservableObject {
     private var deviceListener: AnyObject?
     private var muteListeners: [AudioObjectID: AnyObject] = [:]
     private var mutedHere = Set<String>()
-    private var verifications: [String: ScheduledAction] = [:]
+    private var verifications: [String: (muted: Bool, check: ScheduledAction)] = [:]
     private var dismissWarning: ScheduledAction?
     private var muteDuringRestore = false
     private var onSettled: (() -> Void)?
@@ -272,7 +272,7 @@ final class MicrophoneController: ObservableObject {
         readCurrent()
         // Check the device we wrote to, even if the default has changed.
         // A newer toggle on the same input supersedes this check.
-        verifications[uid] = scheduler.schedule(after: 0.3) { [weak self] in
+        let check = scheduler.schedule(after: 0.3) { [weak self] in
             guard let self else { return }
             verifications[uid] = nil
             readInputs()
@@ -291,6 +291,18 @@ final class MicrophoneController: ObservableObject {
                 completion?()
             }
         }
+        verifications[uid] = (value, check)
+    }
+
+    /// Whether someone who is muted now could be heard after changing the lock without asking.
+    /// Not every microphone can be muted, so the only sure way is not to change it. nil unlocks,
+    /// which leaves macOS free to choose any.
+    func couldUnmute(byLockingTo uid: String?) -> Bool {
+        readInputs()
+        if let target = devices.first(where: { $0.uid == uid }), source.isMuted(target) == true { return false }
+        // Connecting a headset can already have moved the input away from the muted one.
+        return muted == true || preferred.flatMap { source.isMuted($0) } == true
+            || verifications.values.contains(where: \.muted) || !mutedByAudioRouter().isEmpty
     }
 
     var hasMuteChanges: Bool { !mutedHere.isEmpty || !verifications.isEmpty }

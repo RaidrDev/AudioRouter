@@ -23,8 +23,7 @@ final class AppServices {
         self.systemAudio = systemAudio
         self.microphone = microphone
         self.routing = routing
-        profiles = ProfileController(store: profileStore, scheduler: scheduler, processStore: processStore,
-                                     routing: routing, microphone: microphone)
+        profiles = ProfileController(store: profileStore, scheduler: scheduler, routing: routing, microphone: microphone)
     }
 
     /// Safe to call any number of times; only the first does anything.

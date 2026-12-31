@@ -52,7 +52,7 @@ struct MenuContentView: View {
 
                 Divider().opacity(0.5)
 
-                ProfilesSection(profiles: services.profiles, microphone: microphone)
+                ProfilesSection(profiles: services.profiles, microphone: microphone, apps: apps)
 
                 Divider().opacity(0.5)
 

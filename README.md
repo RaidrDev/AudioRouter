@@ -76,7 +76,8 @@ or pick an output under **Apply When Connected**. The profile is then applied on
 been connected for a second and a half, unless you change an app or the microphone lock in the
 meantime. A device that comes back within ten seconds, or after the Mac wakes, doesn't apply it
 again, so your later changes stay. Neither does one that was already connected when AudioRouter
-started.
+started. If you're muted, a profile that applies by itself leaves the microphone as it is and the
+panel says so. Click the profile to change it.
 
 ## Two things to try first
 

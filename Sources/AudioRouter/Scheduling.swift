@@ -4,6 +4,8 @@ import Foundation
 @MainActor
 protocol Scheduling: AnyObject {
     var now: TimeInterval { get }
+    /// Like `now`, but it also counts the time the Mac spends asleep. Never for timers.
+    var nowIncludingSleep: TimeInterval { get }
     /// Runs `action` once after `delay`, unless the returned token is released or cancelled.
     func schedule(after delay: TimeInterval, _ action: @escaping @MainActor () -> Void) -> ScheduledAction
 }
@@ -19,6 +21,7 @@ final class ScheduledAction {
 final class SystemScheduler: Scheduling {
     /// Keeps counting while the Mac is awake only, like the timers themselves.
     var now: TimeInterval { ProcessInfo.processInfo.systemUptime }
+    var nowIncludingSleep: TimeInterval { TimeInterval(clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW)) / 1e9 }
 
     func schedule(after delay: TimeInterval, _ action: @escaping @MainActor () -> Void) -> ScheduledAction {
         let timer = Timer(timeInterval: delay, repeats: false) { _ in MainActor.assumeIsolated { action() } }

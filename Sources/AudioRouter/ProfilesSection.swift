@@ -4,10 +4,11 @@ import SwiftUI
 struct ProfilesSection: View {
     @ObservedObject var profiles: ProfileController
     @ObservedObject var microphone: MicrophoneController
+    /// The panel's list, with the apps that have paused since it opened.
+    let apps: [AppEntry]
     // Not used directly: whether a profile is active, and what it's missing, depends on them.
     @EnvironmentObject private var routing: RoutingManager
     @EnvironmentObject private var systemAudio: SystemAudioController
-    @EnvironmentObject private var processStore: AudioProcessStore
     @Environment(\.isPanelVisible) private var isPanelVisible
 
     /// Edited in the panel itself, because opening another window closes it.
@@ -35,7 +36,7 @@ struct ProfilesSection: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .disabled(!profiles.canSave)
+                .disabled(!profiles.canSave(apps))
                 .help("Save the apps' outputs and volumes, and the locked microphone, as a profile")
             }
 
@@ -50,15 +51,25 @@ struct ProfilesSection: View {
             editor
 
             if let active, case let missing = profiles.missingDevices(in: active), !missing.isEmpty {
-                Text("Not connected: \(missing.joined(separator: ", ")). The rest of “\(active.name)” is applied.")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                notice("Not connected: \(missing.joined(separator: ", ")). The rest of “\(active.name)” is applied.")
+            } else if let profile = profiles.keptMuted {
+                notice("“\(profile.name)” didn't change the microphone because it was muted. Click the profile to change it.")
             }
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 9)
-        .onChange(of: isPanelVisible) { _, visible in if !visible { editing = nil } }
+        .onChange(of: isPanelVisible) { _, visible in
+            guard !visible else { return }
+            editing = nil
+            profiles.dismissNotice()
+        }
+    }
+
+    private func notice(_ text: LocalizedStringKey) -> some View {
+        Text(text)
+            .font(.system(size: 11))
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     private func button(for profile: AudioProfile, isActive: Bool) -> some View {
@@ -103,8 +114,8 @@ struct ProfilesSection: View {
     }
 
     @ViewBuilder private func actions(for profile: AudioProfile) -> some View {
-        Button("Update with Current Settings") { profiles.update(profile.id) }
-            .disabled(!profiles.canSave)
+        Button("Update with Current Settings") { profiles.update(profile.id, apps: apps) }
+            .disabled(!profiles.canSave(apps))
         Button("Rename…") { edit(.renaming(profile.id), name: profile.name) }
 
         Divider()
@@ -194,7 +205,7 @@ struct ProfilesSection: View {
     private func commit() {
         guard !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
         switch editing {
-        case .new: profiles.saveCurrent(as: name)
+        case .new: profiles.saveCurrent(as: name, apps: apps)
         case .renaming(let id): profiles.rename(id, to: name)
         case .deleting, nil: break
         }

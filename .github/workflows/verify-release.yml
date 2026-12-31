@@ -10,8 +10,9 @@ permissions:
 
 jobs:
   verify:
+    # Published DMGs require Apple's signature, notarization and mount tools.
     runs-on: macos-26
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:

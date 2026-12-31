@@ -143,11 +143,9 @@ final class RoutingManager: ObservableObject {
         /// Made because the tap of the one before lost its place, and nothing has come through it
         /// yet.
         var isRepair = false
-        /// How many repairs were forgotten when the app was heard through this one. If the first check
-        /// for holes finds them, however long it takes, this repair was no use either.
-        var forgiven: Int?
-        /// The same for holes in only some buffers, which take longer to find.
-        var forgivenUnlessScattered: Int?
+        /// Repairs were forgotten when the app was heard through this one, and its first check for holes
+        /// in every buffer isn't over.
+        var isOnTrial = false
         /// There should be sound and there isn't, not even after making the tap again.
         var isMute = false
 
@@ -184,6 +182,12 @@ final class RoutingManager: ObservableObject {
     private struct Repairs {
         /// How many in a row were no use, for a tap that was heard or after a pause.
         var count = 0
+        /// How many were forgotten when the app was heard again. If the first check for holes finds them,
+        /// however long it takes, the last repair was no use either. Holes in only some buffers can take
+        /// many seconds to find, so for them it lasts as long as the memory of any trouble. It has its own
+        /// time, because a long silence is trouble too.
+        var forgiven = 0
+        var forgivenAt: TimeInterval = 0
         /// How many more were made in this silence, with nothing heard since the one before.
         var unheard = 0
         var lastRepair: TimeInterval = 0
@@ -549,8 +553,7 @@ final class RoutingManager: ObservableObject {
         var needsReconciling = false
         for (id, active) in routes where isAudible(id, active) {
             let route = active.route, now = scheduler.now
-            // Before the cuts, that include what they found.
-            let holeChecks = route.holeCheckCount, scatteredChecks = route.scatteredHoleCheckCount
+            let holeChecks = route.holeCheckCount // Before the cuts, that include what it found.
             // Read before the level: a cut that comes in between is left for the next look.
             let cutCount = route.cutCount
             var cuts = cutCount &- active.knownCuts
@@ -576,17 +579,14 @@ final class RoutingManager: ObservableObject {
             let isUnheard = active.isRepair && !route.hasSounded
             if active.isRepair, !isUnheard {
                 routes[id]?.isRepair = false
-                if cutCount == 0, let count = repairs[id]?.count { // It was worth it.
-                    routes[id]?.forgiven = count
-                    routes[id]?.forgivenUnlessScattered = count
-                    repairs[id]?.count = 0
+                if cutCount == 0, var history = repairs[id], history.count > 0 { // It was worth it.
+                    (history.forgiven, history.forgivenAt, history.count) = (history.count, now, 0)
+                    repairs[id] = history
+                    routes[id]?.isOnTrial = true
                 }
             }
             if !isUnheard { repairs[id]?.unheard = 0 }
-            defer {
-                if holeChecks > 0 { routes[id]?.forgiven = nil }
-                if scatteredChecks > 0 { routes[id]?.forgivenUnlessScattered = nil }
-            }
+            defer { if holeChecks > 0 { routes[id]?.isOnTrial = false } }
             let isSilent = isUnheard || route.isSilent
             let isLongSilence = isUnheard || isMuteSinceResume || active.lastSound.map { now - $0 >= Self.suspiciousSilence } ?? false
             var isMute = false
@@ -607,11 +607,11 @@ final class RoutingManager: ObservableObject {
 
             var history = repairs[id] ?? Repairs(lastTrouble: now)
             if now - history.lastTrouble > Self.repairMemory { history.count = 0 }
+            if now - history.forgivenAt > Self.repairMemory { history.forgiven = 0 }
             history.lastTrouble = now
-            if !isSilent, let forgiven = active.forgiven ?? (route.scatteredHoleCount > 0 ? active.forgivenUnlessScattered : nil) {
-                history.count = max(history.count, forgiven)
-                routes[id]?.forgiven = nil
-                routes[id]?.forgivenUnlessScattered = nil
+            if !isSilent, active.isOnTrial || route.scatteredHoleCount > 0 {
+                history.count = max(history.count, history.forgiven)
+                history.forgiven = 0
             }
             let canGoOn = isSilent && routes[id]?.resume == nil
             let isWorthIt = canGoOn || history.count < Self.repairDelays.count
@@ -779,9 +779,11 @@ final class RoutingManager: ObservableObject {
             // look the same. Started at once, it has to answer in time whatever the app does.
             let new = try makeRoute(target.process, target.signature.device, target.signature.source, target.gain, repairs[id] != nil)
             var active = ActiveRoute(route: new, signature: target.signature)
+            if let old, old.signature.device?.uid != target.signature.device?.uid { repairs[id]?.forgiven = 0 }
             if let old, old.signature.device?.uid == target.signature.device?.uid {
                 active.isRepair = old.isRepair
                 active.isMute = old.isMute
+                active.isOnTrial = old.isOnTrial && !old.isRepair // Made again for something else.
                 active.resume = old.resume.map { _ in Resume(since: now) }
             }
             routes[id] = active
@@ -822,7 +824,11 @@ final class RoutingManager: ObservableObject {
         // The pause explains any cut before it, and a tap that comes back mute is found anyway.
         active.knownCuts = active.route.cutCount
         active.soundsAtCut = nil
-        if let count = repairs[id]?.count { repairs[id]?.count = min(count, Self.repairDelays.count - 1) }
+        if var history = repairs[id] {
+            history.count = min(history.count, Self.repairDelays.count - 1)
+            history.forgiven = min(history.forgiven, Self.repairDelays.count - 1)
+            repairs[id] = history
+        }
     }
 
     private func deviceResponded(_ id: String, _ active: inout ActiveRoute) {

@@ -5,7 +5,7 @@ import XCTest
 /// buffers at a low rate, or minutes of sound would take too long.
 @MainActor
 private final class SimulatedAudio {
-    static let rate = 3000.0
+    static var rate = 3000.0
     static var frames = 32
     static var step: Double { Double(frames) / rate }
 
@@ -89,7 +89,6 @@ private final class SimulatedRoute: AppRoute {
     var isSilent: Bool { renderer.isSilent }
     var holeCheckCount: UInt32 { renderer.holeChecks.count }
     var scatteredHoleCount: UInt32 { renderer.scatteredHoles.count }
-    var scatteredHoleCheckCount: UInt32 { renderer.scatteredHoleChecks.count }
     var soundCount: UInt32 { renderer.soundCount }
     private var starts = 0
     private var startedAt = 0.0
@@ -425,7 +424,7 @@ final class BrokenTapTests: XCTestCase {
             audio.live[0].tap = .someHoles
             XCTAssertEqual(run(6).released, 0)
             XCTAssertEqual(audio.routes.count, 1 + times)
-            XCTAssertEqual(run(30).sound, 30, accuracy: 0.1)
+            XCTAssertEqual(run(RoutingManager.repairMemory + 1).sound, RoutingManager.repairMemory + 1, accuracy: 0.1)
             XCTAssertEqual(audio.routes.count, 1 + times)
         }
         XCTAssertEqual(routing.states["music"], active)
@@ -446,6 +445,103 @@ final class BrokenTapTests: XCTestCase {
             XCTAssertEqual(routing.states["music"], active, "\(frames)")
             routing.shutDown()
         }
+    }
+
+    /// With the buffers and holes per second of real audio, 3 in 100 and in bursts of any length, finding
+    /// them takes longer than it looks back. That's no reason to forget the repairs.
+    func testAppWithFewHolesInBurstsIsLeftAlone() {
+        defer { (SimulatedAudio.frames, SimulatedAudio.rate) = (32, 3000) }
+        (SimulatedAudio.frames, SimulatedAudio.rate) = (64, 6000)
+        var random: UInt32 = 1
+        func next(_ range: ClosedRange<Int>) -> Int {
+            random = random &* 1_664_525 &+ 1_013_904_223
+            return range.lowerBound + Int(random >> 8) % range.count
+        }
+        var isHoled: [Bool] = []
+        while isHoled.count < 40_000 {
+            let burst = next(1...12)
+            isHoled += Array(repeating: false, count: burst * next(16...48)) + Array(repeating: true, count: burst)
+        }
+        launch()
+        audio.sound = {
+            let frame = Int(($0 * SimulatedAudio.rate).rounded())
+            return SimulatedAudio.tone($0) * (frame % 64 >= 48 && isHoled[frame / 64] ? 0.01 : 1)
+        }
+        run(300)
+        XCTAssertEqual(audio.routes.count, 1 + RoutingManager.repairDelays.count)
+        // It does take that long: more than the 5 s it looks back.
+        let waits = zip(audio.routes, audio.routes.dropFirst()).map { $1.created - $0.created }
+        XCTAssertGreaterThan(waits.max() ?? 0, 5)
+        XCTAssertEqual(routing.states["music"], active)
+    }
+
+    /// The last repair worked, and the app pauses before that's certain. An hour later nothing of that
+    /// counts any more, and after a short pause there's one more attempt, as with any other repair.
+    func testRepairsBeforeAPauseDoNotStopTheOnesAfterIt() {
+        defer { SimulatedAudio.frames = 32 }
+        SimulatedAudio.frames = 128
+        for (duration, more) in [(3600.0, RoutingManager.repairDelays.count), (10, 1)] {
+            launch()
+            while audio.routes.count <= RoutingManager.repairDelays.count, audio.time < 120 {
+                audio.live[0].tap = .someHoles
+                audio.step()
+            }
+            let before = audio.routes.count
+            XCTAssertEqual(before, 1 + RoutingManager.repairDelays.count)
+            run(3)
+            pause(for: duration)
+            XCTAssertEqual(audio.routes.count, before, "\(duration) s")
+            resume()
+            let start = audio.time
+            while audio.time < start + 120 {
+                audio.live[0].tap = .someHoles
+                audio.step()
+                if duration > 60, audio.time < start + 7, audio.time > start + 6 { XCTAssertEqual(audio.routes.count, before + 1) }
+            }
+            XCTAssertEqual(audio.routes.count, before + more, "\(duration) s")
+            routing.shutDown()
+        }
+    }
+
+    /// The same without pausing: many apps play silence instead, and looking after it is trouble too.
+    func testRepairsBeforeALongSilenceDoNotStopTheOnesAfterIt() {
+        defer { SimulatedAudio.frames = 32 }
+        SimulatedAudio.frames = 128
+        launch()
+        while audio.routes.count <= RoutingManager.repairDelays.count, audio.time < 120 {
+            audio.live[0].tap = .someHoles
+            audio.step()
+        }
+        run(3)
+        _ = beQuiet(for: 600, fading: true)
+        let before = audio.routes.count
+        audio.live[0].tap = .someHoles
+        run(6)
+        XCTAssertEqual(audio.routes.count, before + 1)
+    }
+
+    /// A helper of the app joins after each repair, and its route is made again for that.
+    func testRebuildingTheRouteDoesNotForgetTheRepairs() {
+        defer { SimulatedAudio.frames = 32 }
+        SimulatedAudio.frames = 128
+        launch()
+        audio.sound = {
+            let frame = Int(($0 * SimulatedAudio.rate).rounded())
+            return SimulatedAudio.isInSomeHole(Double(frame / 128) * SimulatedAudio.step, frame % 128) ? SimulatedAudio.tone($0) * 0.01 : SimulatedAudio.tone($0)
+        }
+        var helpers: [AudioObjectID] = [], count = 1
+        let start = audio.time
+        while audio.time < start + 300 {
+            run(1)
+            guard audio.routes.count > count, helpers.count < 10 else { continue }
+            helpers.append(101 + AudioObjectID(helpers.count))
+            run(1)
+            setPlaying(true, processes: [100] + helpers)
+            count = audio.routes.count
+        }
+        XCTAssertEqual(helpers.count, RoutingManager.repairDelays.count)
+        XCTAssertEqual(audio.routes.count, 1 + 2 * RoutingManager.repairDelays.count)
+        XCTAssertEqual(routing.states["music"], active)
     }
 
     /// A repair that worked doesn't count against the next one.

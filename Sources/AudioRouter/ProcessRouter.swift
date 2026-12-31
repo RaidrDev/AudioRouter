@@ -18,9 +18,8 @@ protocol AppRoute: AnyObject {
     var isSilent: Bool { get }
     /// Times it has checked whether every buffer has a hole. If they do, they're already in the cuts.
     var holeCheckCount: UInt32 { get }
-    /// The same for holes in only some buffers: times it has found them, and times it has checked.
+    /// Times it has found holes in only some buffers. They're in the cuts too.
     var scatteredHoleCount: UInt32 { get }
-    var scatteredHoleCheckCount: UInt32 { get }
     /// Buffers with something audible that have come through it so far.
     var soundCount: UInt32 { get }
     func start() throws
@@ -93,7 +92,6 @@ final class ProcessRouter: AppRoute {
     var isSilent: Bool { renderer?.isSilent ?? true }
     var holeCheckCount: UInt32 { renderer?.holeChecks.count ?? 0 }
     var scatteredHoleCount: UInt32 { renderer?.scatteredHoles.count ?? 0 }
-    var scatteredHoleCheckCount: UInt32 { renderer?.scatteredHoleChecks.count ?? 0 }
     var soundCount: UInt32 { renderer?.soundCount ?? 0 }
 
     /// Creates the tap, which silences the app everywhere else, without starting the device.

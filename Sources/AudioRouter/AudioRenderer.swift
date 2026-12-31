@@ -233,22 +233,22 @@ struct ScatteredHoleDetector {
     private static let shortestWindow = 400
     /// The ringing moves the ends of the hole a little.
     private static let samePlace = 3
-    private static let sameLength = 4
     private static let capacity = 512
 
     private struct Hole {
         var time = 0
-        var place = 0
-        var length = 0
+        /// Where in the buffer the sound comes back, and where it had stopped. Before the first sample,
+        /// it was in the buffer before.
+        var end = 0
+        var start = 0
     }
     /// The last ones, the oldest being overwritten.
     private let holes: UnsafeMutablePointer<Hole>
     private var found = 0
     private let sampleRate: Double
     private var frames = 0
-    /// Frames so far, up to the current buffer, and how many with sound are left to complete a check.
+    /// Frames so far, up to the current buffer.
     private var time = 0
-    private var missing = 0
 
     /// The last three samples, the latest first, and the quiet stretch they lead to.
     private var recent: (Float, Float, Float) = (0, 0, 0)
@@ -285,7 +285,7 @@ struct ScatteredHoleDetector {
             quietFrames += 1
         } else {
             if awaited == 0, Self.holeLengths.contains(quietFrames) {
-                candidate = Hole(time: time + frame, place: frame, length: quietFrames)
+                candidate = Hole(time: time + frame, end: frame, start: frame - quietFrames)
                 (after, awaited) = (sample, 2)
             }
             quietFrames = 0
@@ -293,19 +293,17 @@ struct ScatteredHoleDetector {
         return isBroken
     }
 
-    /// Ends a buffer. Returns whether that makes a whole window of sound, with holes or without.
-    mutating func endBuffer(frames count: Int, isSounding: Bool) -> Bool {
+    mutating func endBuffer(frames count: Int) {
         if count != frames {
             frames = count
             (found, awaited) = (0, 0)
-            missing = windowFrames
         }
         time += count
-        guard isSounding else { return false }
-        missing -= count
-        guard missing <= 0 else { return false }
-        missing = windowFrames
-        return true
+    }
+
+    private func isSamePlace(_ one: Int, _ other: Int) -> Bool {
+        let distance = abs(one - other) % frames
+        return min(distance, frames - distance) <= Self.samePlace
     }
 
     private mutating func record(_ hole: Hole) -> Bool {
@@ -321,8 +319,8 @@ struct ScatteredHoleDetector {
             let other = holes[(found - 1 - all) % Self.capacity]
             guard other.time >= oldest else { break }
             all += 1
-            let distance = abs(other.place - hole.place)
-            guard min(distance, frames - distance) <= Self.samePlace, abs(other.length - hole.length) <= Self.sameLength else { continue }
+            // One end is enough: how much arrives late can change.
+            guard isSamePlace(other.end, hole.end) || isSamePlace(other.start, hole.start) else { continue }
             same += 1
             if same >= Self.enough, same * 3 >= all * 2, hole.time - other.time >= span {
                 found = 0
@@ -355,10 +353,8 @@ final class AudioRenderer: @unchecked Sendable {
     let cuts = AtomicCell(UInt32(0))
     /// Times it has looked for a hole in every buffer: how long that takes depends on their size.
     let holeChecks = AtomicCell(UInt32(0))
-    /// Times it has found holes in only some of the buffers, and how many times it has listened for long
-    /// enough to find them.
+    /// Times it has found holes in only some of the buffers.
     let scatteredHoles = AtomicCell(UInt32(0))
-    let scatteredHoleChecks = AtomicCell(UInt32(0))
     /// How long the app has been silent, in samples.
     private let silence = AtomicCell(Float(0))
     var isSilent: Bool { silence.float >= silenceLimit }
@@ -546,7 +542,7 @@ final class AudioRenderer: @unchecked Sendable {
             if holed > 0 { cuts.add(holed) }
             holeChecks.increment()
         }
-        if scattered.endBuffer(frames: frames, isSounding: peak > Self.audibleCut) { scatteredHoleChecks.increment() }
+        scattered.endBuffer(frames: frames)
         level.float = peak
         if peak > Self.inaudible { sounded.increment() }
         silence.float = Float(zeros)

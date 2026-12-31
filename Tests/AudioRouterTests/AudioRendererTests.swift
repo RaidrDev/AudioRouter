@@ -265,6 +265,20 @@ final class AudioRendererTests: XCTestCase {
         }
     }
 
+    /// How much of the buffer arrives late changes, and with it one end of the hole.
+    func testHolesOfDifferentLengthsAreCounted() {
+        let samples = (0..<400_000).map(chord), frames = framesPerBuffer, seconds = 2.0
+        for isEndFixed in [true, false] {
+            let broken = holed(samples, seconds: seconds) { frame in
+                let buffer = frame / frames, place = frame % frames
+                guard buffer % 10 == 0 else { return false }
+                let length = 28 + buffer / 10 * 7 % 11 // 28 to 38, in no order.
+                return isEndFixed ? place >= frames - length : (470..<470 + length).contains(place)
+            }
+            XCTAssertGreaterThanOrEqual(cuts(broken, seconds: seconds), RoutingManager.brokenTapCuts, "the end stays: \(isEndFixed)")
+        }
+    }
+
     /// A stall now and then isn't a broken tap, nor are holes that move about, as in a chopped sound.
     func testFewHolesOrHolesAnywhereAreNotABrokenTap() {
         let samples = (0..<400_000).map(chord), seconds = 6.0

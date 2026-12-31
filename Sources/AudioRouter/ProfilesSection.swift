@@ -23,7 +23,7 @@ struct ProfilesSection: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 10) {
                 Text("PROFILES")
-                    .font(.system(size: 10, weight: .bold))
+                    .font(.system(size: 10, weight: .semibold))
                     .tracking(0.6)
                     .foregroundStyle(.secondary)
                     .accessibilityAddTraits(.isHeader)
@@ -33,7 +33,7 @@ struct ProfilesSection: View {
                     edit(.new)
                 } label: {
                     Label("Save Current…", systemImage: "plus")
-                        .font(.system(size: 11))
+                        .font(.system(size: 11, weight: .medium))
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -61,7 +61,7 @@ struct ProfilesSection: View {
             }
         }
         .padding(.horizontal, 14)
-        .padding(.vertical, 9)
+        .padding(.vertical, 8)
         .onChange(of: isPanelVisible) { _, visible in
             guard !visible else { return }
             editing = nil

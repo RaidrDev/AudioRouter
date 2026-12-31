@@ -433,7 +433,10 @@ final class RoutingManager: ObservableObject {
 
     /// Current level for the meter. Read straight from the route, on purpose not published:
     /// publishing it would redraw the whole panel many times per second.
-    func level(for id: String) -> Float { routes[id]?.route.level ?? 0 }
+    func meterSample(for id: String) -> (peak: Float, callbacks: UInt32)? {
+        guard let active = routes[id], !active.isStale, active.route.isRunning else { return nil }
+        return (active.route.level, active.route.callbackCount)
+    }
 
     // MARK: Reconciling
 

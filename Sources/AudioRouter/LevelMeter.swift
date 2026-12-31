@@ -7,7 +7,8 @@ import SwiftUI
 /// Updates layers directly instead of redrawing SwiftUI views. Doing this 20 times per second
 /// in SwiftUI made the whole panel lay out again each time.
 struct LevelMeter: NSViewRepresentable {
-    let level: @MainActor () -> Float
+    typealias Sample = (peak: Float, callbacks: UInt32)
+    let level: @MainActor () -> Sample?
     @Environment(\.isPanelVisible) private var isPanelVisible
 
     func makeNSView(context: Context) -> MeterView { MeterView() }
@@ -19,23 +20,43 @@ struct LevelMeter: NSViewRepresentable {
 
     static func dismantleNSView(_ view: MeterView, coordinator: ()) { view.isRunning = false }
 
+    // Four dB per segment, from -56 dBFS to full scale. Keep the logarithm on the UI thread.
+    static let segments = 14
     static func litCount(_ peak: Float) -> Int {
-        guard peak.isFinite, peak > 0.001 else { return 0 }
-        return Int(ceil(sqrt(min(peak, 1)) * 8))
+        guard peak.isFinite, peak > 0 else { return 0 }
+        let db = 20 * log10(min(peak, 1))
+        return max(0, segments + Int(ceil(db / 4)))
+    }
+
+    @MainActor struct Envelope {
+        private var lastCallback: UInt32?
+        private(set) var count = 0
+
+        mutating func update(_ sample: Sample?) {
+            guard let sample else {
+                lastCallback = nil
+                count = 0
+                return
+            }
+            // The last buffer can stay in memory indefinitely when the device stops asking for audio.
+            let fresh = lastCallback != nil && lastCallback != sample.callbacks
+            lastCallback = sample.callbacks
+            count = max(fresh ? LevelMeter.litCount(sample.peak) : 0, count - 1)
+        }
     }
 
     final class MeterView: NSView {
-        var level: @MainActor () -> Float = { 0 }
-        private let leds = (0..<8).map { _ in CALayer() }
+        var level: @MainActor () -> Sample? = { nil }
+        private let leds = (0..<LevelMeter.segments).map { _ in CALayer() }
         private var timer: Timer?
-        private var count = 0
+        private var envelope = Envelope()
 
         var isRunning = false {
             didSet {
                 guard isRunning != oldValue else { return }
                 timer?.invalidate()
                 timer = nil
-                guard isRunning else { return show(0) }
+                guard isRunning else { return update(nil) }
                 let timer = Timer(timeInterval: 1.0 / 20.0, repeats: true) { [weak self] _ in
                     MainActor.assumeIsolated { self?.tick() }
                 }
@@ -56,14 +77,18 @@ struct LevelMeter: NSViewRepresentable {
         @available(*, unavailable)
         required init?(coder: NSCoder) { fatalError("not used from a nib") }
 
-        private func tick() {
-            let next = max(LevelMeter.litCount(level()), count - 1)
-            if next != count { show(next) }
-        }
+        private func tick() { update(level()) }
 
-        private func show(_ value: Int) {
-            count = value
-            draw()
+        private func update(_ sample: Sample?) {
+            let previous = envelope.count
+            envelope.update(sample)
+            guard previous != envelope.count else { return }
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            for index in min(previous, envelope.count)..<max(previous, envelope.count) {
+                leds[index].opacity = index < envelope.count ? 1 : 0
+            }
+            CATransaction.commit()
         }
 
         override func layout() {
@@ -82,9 +107,10 @@ struct LevelMeter: NSViewRepresentable {
             effectiveAppearance.performAsCurrentDrawingAppearance {
                 let pitch = bounds.height / CGFloat(leds.count)
                 for (index, led) in leds.enumerated() {
-                    let color: NSColor = index == 7 ? .systemRed : index >= 5 ? .systemYellow : .systemGreen
-                    led.backgroundColor = (index < count ? color : NSColor.labelColor.withAlphaComponent(0.13)).cgColor
-                    led.cornerRadius = 0.7
+                    let color: NSColor = index == leds.count - 1 ? .systemRed : index >= 11 ? .systemYellow : .systemGreen
+                    led.backgroundColor = color.cgColor
+                    led.opacity = index < envelope.count ? 1 : 0
+                    led.cornerRadius = 0.4
                     led.frame = CGRect(x: 0, y: CGFloat(index) * pitch, width: bounds.width, height: max(0, pitch - 1))
                 }
             }

@@ -8,6 +8,7 @@ struct MenuContentView: View {
     @ObservedObject private var microphone: MicrophoneController
     @EnvironmentObject var updater: UpdaterController
     @EnvironmentObject var launchAtLogin: LaunchAtLoginController
+    @Environment(\.colorScheme) private var colorScheme
     @State private var showingInput = false
     @State private var isPanelVisible = false
     /// Apps listed since the panel opened. One back at 100% has nothing to remember, but its row
@@ -50,9 +51,9 @@ struct MenuContentView: View {
         VStack(spacing: 0) {
             VStack(spacing: 0) {
                 header
-                Divider().padding(.horizontal, 14)
+                Divider().opacity(0.65).padding(.horizontal, 14)
                 ProfilesSection(profiles: services.profiles, microphone: microphone, apps: apps)
-                Divider().padding(.horizontal, 14)
+                Divider().opacity(0.65).padding(.horizontal, 14)
                 if let version = updater.availableVersion {
                     UpdateRow(version: version) { updater.checkForUpdates() }
                 }
@@ -64,7 +65,7 @@ struct MenuContentView: View {
                 } else {
                     outputDevicesSection
                 }
-                Divider().padding(.horizontal, 14)
+                Divider().opacity(0.65).padding(.horizontal, 14)
             }
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { heightAboveList = $0 }
 
@@ -76,7 +77,7 @@ struct MenuContentView: View {
         .padding(.horizontal, 10)
         .padding(.bottom, 10)
         .frame(width: 460)
-        .panelSurface()
+        .panelSurface(dark: colorScheme == .dark)
         #if SCREENSHOT_MODE
         // Only set by scripts/snapshots.sh. The real background shows what's behind the
         // window, and there's nothing behind an off-screen render.
@@ -151,9 +152,9 @@ struct MenuContentView: View {
                 OutputDeviceRow(device: device)
             }
 
-            Divider().opacity(0.4).padding(.vertical, 6).padding(.horizontal, 14)
+            Divider().opacity(0.5).padding(.vertical, 5).padding(.horizontal, 14)
 
-            SystemVolumeRow(symbolName: "bolt.fill", label: Text("Sound Effects"), value: Binding(
+            SystemVolumeRow(symbolName: "bell.fill", label: Text("Sound Effects"), value: Binding(
                 get: { systemAudio.alertVolume },
                 set: { systemAudio.setAlertVolume($0) }
             ))
@@ -298,7 +299,7 @@ private struct UpdateRow: View {
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 1) {
                     Text("Update Available")
-                        .font(.system(size: 13, weight: .medium))
+                        .font(.system(size: 14, weight: .medium))
                     Text("Version \(version)")
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -458,13 +459,13 @@ private struct OutputDeviceRow: View {
             } label: {
                 HStack(spacing: 9) {
                     Image(systemName: device.symbolName)
-                        .font(.system(size: 13, weight: .medium))
+                        .font(.system(size: 14, weight: .medium))
                         .foregroundStyle(isDefault ? Color.white : Color.primary)
                         .frame(width: 28, height: 28)
                         .background(isDefault ? Color.accentColor : Color.primary.opacity(0.08), in: Circle())
 
                     Text(device.name)
-                        .font(.system(size: 12.5))
+                        .font(.system(size: 12.5, weight: .medium))
                         .lineLimit(1)
                         .truncationMode(.middle)
                         .minimumScaleFactor(0.85)
@@ -550,8 +551,8 @@ private struct AppRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 7) {
-                LevelMeter { [routing, id = app.id] in routing.level(for: id) }
-                    .frame(width: 5, height: 24)
+                LevelMeter { [routing, id = app.id] in routing.meterSample(for: id) }
+                    .frame(width: 7, height: 28)
                 Image(nsImage: AppIcons.icon(for: app.bundleURL))
                     .resizable()
                     .frame(width: Self.iconWidth, height: Self.iconWidth)
@@ -567,9 +568,11 @@ private struct AppRow: View {
                                 .help("Not playing")
                         }
                     }
-                    Text(outputName).font(.caption).foregroundStyle(.secondary)
-                        .minimumScaleFactor(0.85)
-                        .help(outputName)
+                    if preference.deviceUID != nil {
+                        Text(outputName).font(.caption).foregroundStyle(.secondary)
+                            .minimumScaleFactor(0.85)
+                            .help(outputName)
+                    }
                 }
                 .lineLimit(1)
                 .frame(width: 124, alignment: .leading)
@@ -669,6 +672,7 @@ private struct AppRow: View {
     private var deviceMenu: some View {
         DevicePicker(
             appName: app.name,
+            outputName: outputName,
             devices: devices,
             missingDevice: preference.deviceUID.flatMap { uid in
                 devices.contains { $0.uid == uid } ? nil : (uid, preference.deviceName)
@@ -686,22 +690,28 @@ private struct AppRow: View {
 
 private struct DevicePicker: View {
     let appName: String
+    let outputName: String
     let devices: [OutputDevice]
     let missingDevice: (uid: String, name: String?)?
     @Binding var selectedUID: String?
 
     @EnvironmentObject private var systemAudio: SystemAudioController
     @State private var presented = false
+    @State private var hovering = false
 
     var body: some View {
         let symbol = devices.first { $0.uid == (selectedUID ?? systemAudio.defaultDeviceUID) }?.symbolName
         Button { presented.toggle() } label: {
             Image(systemName: symbol ?? "exclamationmark.triangle")
-                .foregroundStyle(Color.primary)
+                .font(.system(size: 14, weight: .medium))
+                .foregroundStyle(Color.primary.opacity(0.9))
                 .frame(width: 29, height: 29)
-                .background(Color.primary.opacity(0.08), in: Circle())
+                .background(Color.primary.opacity(hovering || presented ? 0.09 : 0), in: Circle())
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .accessibilityValue(Text(verbatim: outputName))
         .help("Output for \(appName)")
         .accessibilityLabel("Output for \(appName)")
         .popover(isPresented: $presented, arrowEdge: .trailing) {
@@ -762,20 +772,20 @@ private struct SystemVolumeRow: View {
     @Binding var value: Float
 
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 9) {
             Image(systemName: symbolName)
                 .font(.system(size: 12))
-                .frame(width: 15)
+                .frame(width: 28)
                 .foregroundStyle(.secondary)
                 .accessibilityHidden(true)
 
             label
-                .font(.system(size: 12.5))
+                .font(.system(size: 12, weight: .medium))
                 .lineLimit(1)
-                .frame(maxWidth: 130, alignment: .leading)
+                .frame(width: 166, alignment: .leading)
                 .accessibilityHidden(true)
 
-            Spacer(minLength: 6)
+            Color.clear.frame(width: 16)
 
             FlatSlider(value: $value, label: label, range: 0...1)
 

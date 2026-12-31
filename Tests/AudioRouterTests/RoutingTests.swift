@@ -431,6 +431,20 @@ final class RoutingTests: XCTestCase {
         XCTAssertEqual(live[0].gain, 0.2)
     }
 
+    func testMeterUsesOnlyExistingRoutesIncludingOneKeptAtUnity() {
+        processes.add(100, pid: 1, app: "music", playing: true)
+        launch()
+        services.panelVisibilityChanged(true)
+        XCTAssertNil(routing.meterSample(for: "music"))
+        XCTAssertTrue(routes.isEmpty)
+        routing.setVolume(0.5, for: "music")
+        live[0].level = 0.025
+        routing.setVolume(1, for: "music")
+        XCTAssertEqual(routing.meterSample(for: "music")?.peak, 0.025)
+        setPlaying(false)
+        XCTAssertNil(routing.meterSample(for: "music"))
+    }
+
     func testDraggingPastFullVolumeDoesNotDropTheRoute() {
         processes.add(100, pid: 1, app: "music", playing: true)
         launch()
@@ -1249,7 +1263,28 @@ final class PanelControlTests: XCTestCase {
     func testLEDsIgnoreSilenceAndSaturateAtFullScale() {
         XCTAssertEqual(LevelMeter.litCount(0.001), 0)
         XCTAssertEqual(LevelMeter.litCount(.nan), 0)
-        XCTAssertEqual(LevelMeter.litCount(0.25), 4)
-        XCTAssertEqual(LevelMeter.litCount(2), 8)
+        XCTAssertEqual(LevelMeter.litCount(0.002), 1)
+        XCTAssertEqual(LevelMeter.litCount(0.01), 4)
+        XCTAssertEqual(LevelMeter.litCount(0.02), 6)
+        XCTAssertEqual(LevelMeter.litCount(0.05), 8)
+        XCTAssertEqual(LevelMeter.litCount(0.1), 9)
+        XCTAssertEqual(LevelMeter.litCount(0.25), 11)
+        XCTAssertEqual(LevelMeter.litCount(2), 14)
+    }
+
+    func testMeterAttacksImmediatelyAndDecaysWhenCallbacksStop() {
+        var meter = LevelMeter.Envelope()
+        meter.update((0.1, 1))
+        XCTAssertEqual(meter.count, 0)
+        meter.update((0.1, 2))
+        XCTAssertEqual(meter.count, 9)
+        meter.update((0.1, 2))
+        XCTAssertEqual(meter.count, 8)
+        for _ in 0..<10 { meter.update((0.1, 2)) }
+        XCTAssertEqual(meter.count, 0)
+        meter.update((1, 3))
+        XCTAssertEqual(meter.count, 14)
+        meter.update(nil)
+        XCTAssertEqual(meter.count, 0)
     }
 }

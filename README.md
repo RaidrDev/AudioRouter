@@ -24,6 +24,8 @@ Requires macOS 14.4 or later, on Apple Silicon or Intel.
   Mac's default output, which may be the speakers, at its volume but never above 100%.
   When the device is back, so is the app. To stay silent or use another output instead,
   choose it beforehand under "When a Device Is Disconnected", in **Settings → General**.
+- **Live level meters** show the signal before AudioRouter adjusts the volume. Apps playing
+  directly through macOS have no meter signal. Opening the panel never starts a capture.
 - **Your outputs in one place**: change the default one and the volume of each
   device that allows it.
 - **Updates itself**, with signed updates and after asking you.

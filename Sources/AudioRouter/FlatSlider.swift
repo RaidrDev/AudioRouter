@@ -45,12 +45,12 @@ struct FlatSlider: View {
                     .fill((value > 1 ? Color.orange : tint).gradient)
                     .frame(width: fillWidth, height: trackHeight)
 
-                if range.upperBound > 1 {
+                if range.upperBound > 1 && (showsKnob || value > 1) {
                     // Where 100% is: past it, the app is being boosted.
                     Capsule()
-                        .fill(Color.primary.opacity(0.35))
-                        .frame(width: 2, height: knobHeight - 2)
-                        .offset(x: CGFloat((1 - range.lowerBound) / (range.upperBound - range.lowerBound)) * usableWidth - 1)
+                        .fill(Color.primary.opacity(0.23))
+                        .frame(width: 1, height: 8)
+                        .offset(x: CGFloat((1 - range.lowerBound) / (range.upperBound - range.lowerBound)) * usableWidth - 0.5)
                 }
 
                 Capsule()

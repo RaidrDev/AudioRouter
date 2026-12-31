@@ -250,6 +250,14 @@ final class AudioRendererTests: XCTestCase {
         XCTAssertEqual(output[0].last!, 0.75, accuracy: 1e-5)
     }
 
+    func testPeakIsMeasuredBeforeGainAndMute() {
+        for gain: Float in [0, 0.1, 2] {
+            let renderer = makeRenderer(gain: gain)
+            _ = run(renderer, inputStreams: [2], streams: [2], left: { _ in 0.03 }, right: { _ in 0 }, microphone: nil, buffers: 4)
+            XCTAssertEqual(renderer.level.float, 0.03, accuracy: 1e-6)
+        }
+    }
+
     func testLevelSeesBothChannels() {
         let renderer = makeRenderer(gain: 1)
         _ = run(renderer, inputStreams: [2], streams: [2], left: { _ in 0 }, right: { _ in 0.8 }, microphone: nil, buffers: 1)

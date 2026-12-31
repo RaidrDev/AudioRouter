@@ -28,6 +28,10 @@ struct WindowVisibilityReader: NSViewRepresentable {
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
+            #if !SCREENSHOT_MODE
+            window?.isOpaque = false
+            window?.backgroundColor = .clear
+            #endif
             observer = window.map { window in
                 NotificationObserver(center: .default, names: [NSWindow.didChangeOcclusionStateNotification], object: window) { [weak self] in
                     self?.update()

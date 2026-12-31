@@ -3,6 +3,8 @@ import SwiftUI
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    private var wheelMonitor: Any?
+    private var scroll = MenuVolumeScroll()
     let services = AppServices()
     let updater = UpdaterController()
 
@@ -14,6 +16,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             ])
         }
         services.start()
+        wheelMonitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
+            guard let self, let content = event.window?.contentView else { return event }
+            var hit = content.hitTest(event.locationInWindow)
+            while let view = hit {
+                if view is NSStatusBarButton {
+                    let steps = scroll.steps(x: event.scrollingDeltaX, y: event.scrollingDeltaY,
+                                             inverted: event.isDirectionInvertedFromDevice,
+                                             precise: event.hasPreciseScrollingDeltas,
+                                             phase: event.phase, momentum: event.momentumPhase)
+                    services.systemAudio.adjustDefaultVolume(steps: steps)
+                    return nil
+                }
+                hit = view.superview
+            }
+            return event
+        }
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
@@ -57,6 +75,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        if let wheelMonitor { NSEvent.removeMonitor(wheelMonitor) }
         services.routing.shutDown()
     }
 }
@@ -79,6 +98,7 @@ struct AudioRouterApp: App {
 }
 
 private struct MenuBarIcon: View {
+    @AppStorage("menuIcon") private var icon = MenuIcon.hifi
     @ObservedObject var microphone: MicrophoneController
     @ObservedObject var updater: UpdaterController
 
@@ -88,18 +108,18 @@ private struct MenuBarIcon: View {
         } else if microphone.muted == true {
             Label("Microphone muted", systemImage: "mic.slash.fill")
         } else if updater.availableVersion != nil {
-            Image(nsImage: .updateBadge)
+            Image(nsImage: .updateBadge(icon))
                 .accessibilityLabel("AudioRouter, update available")
         } else {
-            Label("AudioRouter", systemImage: "hifispeaker.fill")
+            Label("AudioRouter", systemImage: icon.rawValue)
         }
     }
 }
 
 private extension NSImage {
     /// The usual icon with a dot in its corner. A template, so the menu bar still tints it.
-    static let updateBadge: NSImage = {
-        let symbol = NSImage(systemSymbolName: "hifispeaker.fill", accessibilityDescription: nil)!
+    static func updateBadge(_ icon: MenuIcon) -> NSImage {
+        let symbol = NSImage(systemSymbolName: icon.rawValue, accessibilityDescription: nil)!
         let size = NSSize(width: symbol.size.width + 4, height: symbol.size.height + 2)
         let image = NSImage(size: size, flipped: false) { _ in
             symbol.draw(in: NSRect(origin: .zero, size: symbol.size))
@@ -113,5 +133,5 @@ private extension NSImage {
         }
         image.isTemplate = true
         return image
-    }()
+    }
 }

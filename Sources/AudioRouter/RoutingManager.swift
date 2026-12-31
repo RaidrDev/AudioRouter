@@ -61,7 +61,7 @@ final class RoutingManager: ObservableObject {
     nonisolated static let tapsLoseTheirPlace = ProcessInfo.processInfo.isOperatingSystemAtLeast(
         OperatingSystemVersion(majorVersion: 26, minorVersion: 0, patchVersion: 0))
     /// On macOS 26, if the app or the audio server freezes for a tenth of a second, the tap can lose
-    /// its place: from then on it delivers silence, bits of sound, or a hole in every buffer, until
+    /// its place: from then on it delivers silence, bits of sound, or a hole in every buffer or in some, until
     /// it's created again. macOS doesn't say so, and with the route running it's just a few numbers to look at.
     static let tapCheckInterval: TimeInterval = 1
     /// This many cuts between two looks is a broken tap. One can happen to anyone.
@@ -146,6 +146,8 @@ final class RoutingManager: ObservableObject {
         /// How many repairs were forgotten when the app was heard through this one. If the first check
         /// for holes finds them, however long it takes, this repair was no use either.
         var forgiven: Int?
+        /// The same for holes in only some buffers, which take longer to find.
+        var forgivenUnlessScattered: Int?
         /// There should be sound and there isn't, not even after making the tap again.
         var isMute = false
 
@@ -547,7 +549,8 @@ final class RoutingManager: ObservableObject {
         var needsReconciling = false
         for (id, active) in routes where isAudible(id, active) {
             let route = active.route, now = scheduler.now
-            let holeChecks = route.holeCheckCount // Before the cuts, that include what it found.
+            // Before the cuts, that include what they found.
+            let holeChecks = route.holeCheckCount, scatteredChecks = route.scatteredHoleCheckCount
             // Read before the level: a cut that comes in between is left for the next look.
             let cutCount = route.cutCount
             var cuts = cutCount &- active.knownCuts
@@ -575,11 +578,15 @@ final class RoutingManager: ObservableObject {
                 routes[id]?.isRepair = false
                 if cutCount == 0, let count = repairs[id]?.count { // It was worth it.
                     routes[id]?.forgiven = count
+                    routes[id]?.forgivenUnlessScattered = count
                     repairs[id]?.count = 0
                 }
             }
             if !isUnheard { repairs[id]?.unheard = 0 }
-            defer { if holeChecks > 0 { routes[id]?.forgiven = nil } }
+            defer {
+                if holeChecks > 0 { routes[id]?.forgiven = nil }
+                if scatteredChecks > 0 { routes[id]?.forgivenUnlessScattered = nil }
+            }
             let isSilent = isUnheard || route.isSilent
             let isLongSilence = isUnheard || isMuteSinceResume || active.lastSound.map { now - $0 >= Self.suspiciousSilence } ?? false
             var isMute = false
@@ -601,9 +608,10 @@ final class RoutingManager: ObservableObject {
             var history = repairs[id] ?? Repairs(lastTrouble: now)
             if now - history.lastTrouble > Self.repairMemory { history.count = 0 }
             history.lastTrouble = now
-            if !isSilent, let forgiven = active.forgiven {
+            if !isSilent, let forgiven = active.forgiven ?? (route.scatteredHoleCount > 0 ? active.forgivenUnlessScattered : nil) {
                 history.count = max(history.count, forgiven)
                 routes[id]?.forgiven = nil
+                routes[id]?.forgivenUnlessScattered = nil
             }
             let canGoOn = isSilent && routes[id]?.resume == nil
             let isWorthIt = canGoOn || history.count < Self.repairDelays.count

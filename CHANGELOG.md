@@ -19,7 +19,7 @@ Versions follow [Semantic Versioning](https://semver.org). Dates are year-month-
   half a minute when its sound came back. After silences of up to about 25 seconds,
   AudioRouter now tries to bring it back within about 10.
 - On macOS 26, after a very short freeze, a routed app could crackle until its route was made
-  again. AudioRouter now notices within a few seconds and fixes it.
+  again, all the time or on and off. AudioRouter now notices within a few seconds and fixes it.
 
 ## [0.4.1] - 2026-12-30
 

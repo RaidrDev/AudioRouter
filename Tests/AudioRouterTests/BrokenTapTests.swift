@@ -34,6 +34,11 @@ private final class SimulatedAudio {
 
     nonisolated static func tone(_ time: Double) -> Float { Float(sin(time * 2 * .pi * 440)) * 0.3 }
 
+    /// In one buffer out of eight: it takes longer to find than the first check for holes in all of them.
+    static func isInSomeHole(_ time: Double, _ frame: Int) -> Bool {
+        Int((time / step).rounded()) % 8 == 0 && frame >= frames - 16
+    }
+
     func makeRoute(_ process: AudioProcess, _ device: OutputDevice?, _ gain: Float, _ startsAtOnce: Bool) throws -> SimulatedRoute {
         if creationFails || (failingDevice != nil && device?.uid == failingDevice) { throw CoreAudioError.osStatus("test", -50) }
         let route = SimulatedRoute(self, device, gain, startsAtOnce: startsAtOnce && startingAtOnceWorks)
@@ -55,7 +60,7 @@ private final class SimulatedAudio {
 
 @MainActor
 private final class SimulatedRoute: AppRoute {
-    enum Tap { case good, silent, residue, pieces, holes }
+    enum Tap { case good, silent, residue, pieces, holes, someHoles }
 
     private unowned let audio: SimulatedAudio
     private let renderer: AudioRenderer
@@ -83,6 +88,8 @@ private final class SimulatedRoute: AppRoute {
     var cutCount: UInt32 { renderer.cuts.count }
     var isSilent: Bool { renderer.isSilent }
     var holeCheckCount: UInt32 { renderer.holeChecks.count }
+    var scatteredHoleCount: UInt32 { renderer.scatteredHoles.count }
+    var scatteredHoleCheckCount: UInt32 { renderer.scatteredHoleChecks.count }
     var soundCount: UInt32 { renderer.soundCount }
     private var starts = 0
     private var startedAt = 0.0
@@ -102,7 +109,8 @@ private final class SimulatedRoute: AppRoute {
             guard !audio.isFrozen(at: time) else { continue }
             let sample = audio.sound(time)
             let delivered = switch tap { case .good: sample; case .silent: Float(0); case .residue: sample * 1e-8; case .pieces: Int(time * 10).isMultiple(of: 2) ? sample : 0
-            case .holes: frame < SimulatedAudio.frames - 6 ? sample : sample * 0.01 }
+            case .holes: frame < SimulatedAudio.frames - 6 ? sample : sample * 0.01
+            case .someHoles: SimulatedAudio.isInSomeHole(audio.time, frame) ? sample * 0.01 : sample }
             (input[2 * frame], input[2 * frame + 1]) = (delivered, delivered)
         }
         if !hasStarted {
@@ -400,6 +408,39 @@ final class BrokenTapTests: XCTestCase {
             SimulatedAudio.frames = frames
             launch()
             audio.sound = { Int(($0 * SimulatedAudio.rate).rounded()) % frames < frames - 6 ? SimulatedAudio.tone($0) : 0 }
+            run(300)
+            XCTAssertEqual(audio.routes.count, 1 + RoutingManager.repairDelays.count, "\(frames)")
+            XCTAssertEqual(routing.states["music"], active, "\(frames)")
+            routing.shutDown()
+        }
+    }
+
+    /// Only some buffers have the hole, as in a real minute that got 243 cuts and no repair.
+    func testTapWithHolesInSomeBuffersIsMadeAgain() {
+        defer { SimulatedAudio.frames = 32 }
+        SimulatedAudio.frames = 128
+        launch()
+        // As soon each time, if the one before did work for a while.
+        for times in 1...3 {
+            audio.live[0].tap = .someHoles
+            XCTAssertEqual(run(6).released, 0)
+            XCTAssertEqual(audio.routes.count, 1 + times)
+            XCTAssertEqual(run(30).sound, 30, accuracy: 0.1)
+            XCTAssertEqual(audio.routes.count, 1 + times)
+        }
+        XCTAssertEqual(routing.states["music"], active)
+    }
+
+    /// Finding them takes longer than looking for holes in every buffer, but making routes has to end too.
+    func testAppThatSoundsLikeATapWithSomeHolesIsLeftAlone() {
+        defer { SimulatedAudio.frames = 32 }
+        for frames in [128, 256] {
+            SimulatedAudio.frames = frames
+            launch()
+            audio.sound = {
+                let frame = Int(($0 * SimulatedAudio.rate).rounded())
+                return SimulatedAudio.isInSomeHole(Double(frame / frames) * SimulatedAudio.step, frame % frames) ? SimulatedAudio.tone($0) * 0.01 : SimulatedAudio.tone($0)
+            }
             run(300)
             XCTAssertEqual(audio.routes.count, 1 + RoutingManager.repairDelays.count, "\(frames)")
             XCTAssertEqual(routing.states["music"], active, "\(frames)")

@@ -241,6 +241,54 @@ final class AudioRendererTests: XCTestCase {
         }
     }
 
+    /// What failed in real audio: the tap is at the limit and only some buffers have the hole, spread out
+    /// or in bursts. Holes of 28 samples, resampled, sound like the 1.7 to 2 ms of those cuts.
+    func testHolesInSomeBuffersAreCounted() {
+        for (name, sound) in [("tone", tone(1000)), ("chord", chord), ("noise", noise)] {
+            let samples = (0..<400_000).map(sound)
+            // Fewer holes take longer to find.
+            for (percent, seconds) in [(5, 8), (10, 2.5), (20, 1.5), (30, 1.2), (50, 1), (60, 1)] {
+                for isInBursts in [false, true] {
+                    let broken = holed(samples, seconds: seconds, percent: percent, isInBursts: isInBursts)
+                    XCTAssertGreaterThanOrEqual(cuts(broken, seconds: seconds), RoutingManager.brokenTapCuts, "\(name), \(percent) %, bursts \(isInBursts)")
+                }
+            }
+        }
+    }
+
+    func testHolesInSomeBuffersAreFoundWithAnySize() {
+        let samples = (0..<400_000).map(chord)
+        for (frames, percent, seconds) in [(64, 5, 1.5), (128, 5, 2.0), (240, 5, 2.5), (480, 5, 4.5), (1024, 10, 8), (4096, 30, 8)] {
+            framesPerBuffer = frames
+            let broken = holed(samples, seconds: seconds, percent: percent)
+            XCTAssertGreaterThanOrEqual(cuts(broken, seconds: seconds), RoutingManager.brokenTapCuts, "\(percent) % of buffers of \(frames)")
+        }
+    }
+
+    /// A stall now and then isn't a broken tap, nor are holes that move about, as in a chopped sound.
+    func testFewHolesOrHolesAnywhereAreNotABrokenTap() {
+        let samples = (0..<400_000).map(chord), seconds = 6.0
+        XCTAssertEqual(cuts(holed(samples, seconds: seconds, percent: 1), seconds: seconds), 0)
+        XCTAssertEqual(cuts(holed(samples, seconds: seconds) { $0 % 2391 < 28 }, seconds: seconds), 0)
+        // At two places of the buffer, like a note an octave above it.
+        let frames = framesPerBuffer
+        XCTAssertEqual(cuts(holed(samples, seconds: seconds) { $0 / frames % 4 == 0 && $0 % 256 < 28 }, seconds: seconds), 0)
+    }
+
+    /// The end of those buffers, missing. The bursts are of four.
+    private func holed(_ samples: [Float], seconds: Double, percent: Int, isInBursts: Bool = false) -> (Int) -> Float {
+        let frames = framesPerBuffer, burst = isInBursts ? 4 : 1
+        return holed(samples, seconds: seconds) { frame in
+            let turn = frame / frames / burst
+            let isLate = (turn + 1) * percent / 100 > turn * percent / 100
+            return isLate && frame % frames >= frames - 28
+        }
+    }
+
+    private func holed(_ samples: [Float], seconds: Double, isMissing: (Int) -> Bool) -> (Int) -> Float {
+        resampled({ isMissing($0) ? 0 : samples[$0] }, count: Int(seconds * sampleRate) + 100)
+    }
+
     /// Voices, calls and games are full of short silences.
     func testPausesDoNotHideHoles() {
         for (period, pause) in [(38_400, 1440), (12_000, 4800), (24_000, 12_000)] { // 30 ms every 0.8 s, and more.
@@ -316,13 +364,13 @@ final class AudioRendererTests: XCTestCase {
     }
 
     /// Half a sample late, as with two clocks that differ a little.
-    private func resampled(_ sound: (Int) -> Float) -> (Int) -> Float {
+    private func resampled(_ sound: (Int) -> Float, count: Int = 400_000) -> (Int) -> Float {
         let reach = 28
         let filter = (-reach...reach).map { offset -> Float in
             let x = (Double(offset) - 0.5) * .pi
             return Float(sin(x) / x * pow(cos(x / Double(2 * reach + 2)), 2))
         }
-        let result = vDSP.convolve((0..<400_000).map(sound), withKernel: filter)
+        let result = vDSP.convolve((0..<count).map(sound), withKernel: filter)
         return { result[$0] }
     }
 

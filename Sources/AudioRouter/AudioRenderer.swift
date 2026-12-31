@@ -102,7 +102,7 @@ struct HoleDetector {
     /// This far below the sound around it, a sample is quiet. In 19 minutes of loops and ringtones, with
     /// buffers of 512, no place was quiet in more than 60 % of them. In a broken tap with holes too
     /// short to be plain cuts it's 77 to 100 %: some buffers arrive in time.
-    private static let quiet: Float = 0.1
+    static let quiet: Float = 0.1
     /// Quiet places closer than this are the same hole.
     private static let ringing = 16
     /// Holes much longer than this leave enough silence to be plain cuts.
@@ -138,9 +138,8 @@ struct HoleDetector {
         profile.deallocate()
     }
 
-    mutating func add(_ sample: Float, loudness: Float, at frame: Int) {
+    mutating func add(_ sample: Float, isQuiet quiet: Bool, at frame: Int) {
         guard frame < Self.maxFrames else { return }
-        let quiet = sample < loudness * Self.quiet
         samples[frame] = sample
         isQuiet[frame] = quiet ? 1 : 0
         if quiet { quietFrames += 1 }
@@ -213,6 +212,127 @@ struct HoleDetector {
     }
 }
 
+/// Notices the same hole when only some buffers have it, now and then or in bursts: the tap is right at
+/// the limit. Averaged over all the buffers it's lost among the music, so here each hole counts by
+/// itself: a short quiet stretch where the sound stops and comes back within three samples. Music has
+/// some too, but not at the same place of the buffer time after time.
+struct ScatteredHoleDetector {
+    /// In smaller buffers there aren't enough places to tell them apart.
+    private static let frameCounts = 64...HoleDetector.maxFrames
+    private static let holeLengths = 12...80
+    /// How loud it has to be next to the hole, on both sides and on one of them, against the sound around it.
+    private static let edge: Float = 0.15
+    private static let sharpEdge: Float = 0.3
+    /// This many holes at the same place are a broken tap. In 19 minutes of loops and ringtones, even
+    /// playing each one over and over, 8 would do without a false alarm, and 6 wouldn't.
+    static let enough = 12
+    /// They have to go on for a while, or a note in step with the buffers would do.
+    private static let shortestSpan = 0.5
+    /// Sound to look back at, in seconds. Big buffers need more to have enough of them.
+    private static let window = 5.0
+    private static let shortestWindow = 400
+    /// The ringing moves the ends of the hole a little.
+    private static let samePlace = 3
+    private static let sameLength = 4
+    private static let capacity = 512
+
+    private struct Hole {
+        var time = 0
+        var place = 0
+        var length = 0
+    }
+    /// The last ones, the oldest being overwritten.
+    private let holes: UnsafeMutablePointer<Hole>
+    private var found = 0
+    private let sampleRate: Double
+    private var frames = 0
+    /// Frames so far, up to the current buffer, and how many with sound are left to complete a check.
+    private var time = 0
+    private var missing = 0
+
+    /// The last three samples, the latest first, and the quiet stretch they lead to.
+    private var recent: (Float, Float, Float) = (0, 0, 0)
+    private var quietFrames = 0
+    private var before: Float = 0
+    /// A stretch that has just ended, while the two samples after it arrive.
+    private var candidate = Hole()
+    private var after: Float = 0
+    private var awaited = 0
+
+    init(sampleRate: Double) {
+        self.sampleRate = sampleRate
+        holes = .allocate(capacity: Self.capacity)
+        holes.initialize(repeating: Hole(), count: Self.capacity)
+    }
+
+    func deallocate() { holes.deallocate() }
+
+    private var windowFrames: Int { max(Int(sampleRate * Self.window), Self.shortestWindow * frames) }
+
+    /// Returns whether this sample completes the evidence.
+    mutating func add(_ sample: Float, loudness: Float, isQuiet: Bool, at frame: Int) -> Bool {
+        defer { recent = (sample, recent.0, recent.1) }
+        var isBroken = false
+        if awaited > 0 {
+            after = max(after, sample)
+            awaited -= 1
+            if awaited == 0, loudness > AudioRenderer.audibleCut, min(before, after) >= loudness * Self.edge, max(before, after) >= loudness * Self.sharpEdge {
+                isBroken = record(candidate)
+            }
+        }
+        if isQuiet {
+            if quietFrames == 0, awaited == 0 { before = max(recent.0, recent.1, recent.2) }
+            quietFrames += 1
+        } else {
+            if awaited == 0, Self.holeLengths.contains(quietFrames) {
+                candidate = Hole(time: time + frame, place: frame, length: quietFrames)
+                (after, awaited) = (sample, 2)
+            }
+            quietFrames = 0
+        }
+        return isBroken
+    }
+
+    /// Ends a buffer. Returns whether that makes a whole window of sound, with holes or without.
+    mutating func endBuffer(frames count: Int, isSounding: Bool) -> Bool {
+        if count != frames {
+            frames = count
+            (found, awaited) = (0, 0)
+            missing = windowFrames
+        }
+        time += count
+        guard isSounding else { return false }
+        missing -= count
+        guard missing <= 0 else { return false }
+        missing = windowFrames
+        return true
+    }
+
+    private mutating func record(_ hole: Hole) -> Bool {
+        // The size of the first buffer isn't known until it ends.
+        guard Self.frameCounts.contains(frames) else { return false }
+        holes[found % Self.capacity] = hole
+        found += 1
+        // Going back from this one, most of them have to be at its place: higher notes in step with the
+        // buffers have several places, and drums any.
+        let oldest = hole.time - windowFrames, span = Int(sampleRate * Self.shortestSpan)
+        var same = 0, all = 0
+        while all < min(found, Self.capacity) {
+            let other = holes[(found - 1 - all) % Self.capacity]
+            guard other.time >= oldest else { break }
+            all += 1
+            let distance = abs(other.place - hole.place)
+            guard min(distance, frames - distance) <= Self.samePlace, abs(other.length - hole.length) <= Self.sameLength else { continue }
+            same += 1
+            if same >= Self.enough, same * 3 >= all * 2, hole.time - other.time >= span {
+                found = 0
+                return true
+            }
+        }
+        return false
+    }
+}
+
 /// Copies the tapped audio to the output device's buffers. Runs on the real-time audio
 /// thread, so `render` must never allocate, lock, or call into Objective-C.
 ///
@@ -231,10 +351,14 @@ final class AudioRenderer: @unchecked Sendable {
     static let skips = AtomicCell(UInt32(0))
     /// Times the app's sound stopped dead. When a tap loses its place the sound falls 40 dB in a
     /// third of a millisecond, much faster than anything fades out. If it loses only the end of
-    /// every buffer, each one is a cut.
+    /// every buffer, or of some, each one is a cut.
     let cuts = AtomicCell(UInt32(0))
     /// Times it has looked for a hole in every buffer: how long that takes depends on their size.
     let holeChecks = AtomicCell(UInt32(0))
+    /// Times it has found holes in only some of the buffers, and how many times it has listened for long
+    /// enough to find them.
+    let scatteredHoles = AtomicCell(UInt32(0))
+    let scatteredHoleChecks = AtomicCell(UInt32(0))
     /// How long the app has been silent, in samples.
     private let silence = AtomicCell(Float(0))
     var isSilent: Bool { silence.float >= silenceLimit }
@@ -265,11 +389,12 @@ final class AudioRenderer: @unchecked Sendable {
     private var tail: Float = 0
     private var loudness: Float = 0
     private var holes: HoleDetector
+    private var scattered: ScatteredHoleDetector
 
     /// 120 dB below full scale. What macOS leaves behind when it resamples silence isn't always zero.
     static let inaudible: Float = 1e-6
     /// Below this, a sound that stops was already too quiet to matter.
-    private static let audibleCut: Float = 0.0005
+    fileprivate static let audibleCut: Float = 0.0005
     /// A wave can touch zero for a sample or two.
     private static let shortestCut: UInt32 = 8
 
@@ -287,11 +412,13 @@ final class AudioRenderer: @unchecked Sendable {
         limiterRelease = 1 - exp(-1 / (rate * 0.1))
         silenceLimit = rate / 2
         holes = HoleDetector(sampleRate: rate)
+        scattered = ScatteredHoleDetector(sampleRate: Double(rate))
     }
 
     deinit {
         sources.deallocate()
         holes.deallocate()
+        scattered.deallocate()
     }
 
     /// The very first render makes Swift allocate a few type descriptions. Reading this gets
@@ -367,7 +494,12 @@ final class AudioRenderer: @unchecked Sendable {
                     tail = 0
                 }
             }
-            holes.add(samplePeak, loudness: loudness, at: frame)
+            let isQuiet = samplePeak < loudness * HoleDetector.quiet
+            holes.add(samplePeak, isQuiet: isQuiet, at: frame)
+            if scattered.add(samplePeak, loudness: loudness, isQuiet: isQuiet, at: frame) {
+                cuts.add(UInt32(ScatteredHoleDetector.enough))
+                scatteredHoles.increment()
+            }
 
             // The tap takes a few buffers to deliver. The fade-in waits for it, or it would be
             // over before the sound starts.
@@ -414,6 +546,7 @@ final class AudioRenderer: @unchecked Sendable {
             if holed > 0 { cuts.add(holed) }
             holeChecks.increment()
         }
+        if scattered.endBuffer(frames: frames, isSounding: peak > Self.audibleCut) { scatteredHoleChecks.increment() }
         level.float = peak
         if peak > Self.inaudible { sounded.increment() }
         silence.float = Float(zeros)

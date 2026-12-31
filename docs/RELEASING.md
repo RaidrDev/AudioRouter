@@ -1,7 +1,13 @@
 # Releasing AudioRouter
 
-Everything runs from one Mac, because the signing keys never leave it. CI checks the same
-steps without them on every pull request.
+Everything runs from one Mac, because the signing keys never leave it. Pull requests
+check the Debug build, unit tests without sanitizers, translations, and the website.
+Changes to audio sources, integration tests, or workflows also run real routing on macOS 26.
+
+CI on `main` runs the full ARM64 suite with ASan, UBSan and TSan, the universal
+release build, translations, the screenshot compile check, the unsigned release dry run
+and cask lint, and real routing on macOS 15 and 26. Publish only after CI passes on
+`main` for the exact commit used to build the release.
 
 ## What installed copies depend on
 
@@ -37,7 +43,8 @@ Never change these. `release.sh` refuses to build if they do change:
    uploads. Open a release preparation PR against `main` and merge after review.
 4. On a clean `main`, `./release.sh build` signs, notarizes and leaves the result in
    `build/release/<version>`. Install that disk image and try it.
-5. `./release.sh draft` uploads it as a **draft**. Review it on GitHub and publish it.
+5. `./release.sh draft` uploads it as a **draft**. Review it on GitHub and publish it only
+   after the CI run for the exact commit used to build it has passed on `main`.
 6. `./release.sh appcast` downloads the public file, checks it's the one you built and adds it
    to `site/appcast.xml`, and rebuilds the website and the README's notice with the new version.
    The site build generates `site/_redirects` for every version in the feed, so the download

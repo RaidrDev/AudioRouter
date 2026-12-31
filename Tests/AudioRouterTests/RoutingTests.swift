@@ -930,6 +930,41 @@ final class RoutingTests: XCTestCase {
         }
     }
 
+    /// The audio thread may be halfway through the buffer with the cut, which is yet to be counted
+    /// as one more with sound.
+    func testCutFoundInTheMiddleOfItsBufferIsNotForgotten() {
+        for finishesLater in [false, true] {
+            routes = []
+            playOnHeadphones()
+            live[0].cutCount += 1
+            scheduler.advance(by: 1.01)
+            XCTAssertEqual(routes.count, 1, "it's too soon to tell")
+            if finishesLater { _ = live[0].soundCount } // Each reading counts one.
+            live[0].isSilent = true
+            live[0].level = 0
+            scheduler.advance(by: 1)
+            XCTAssertEqual(routes.count, 2, "finishes later: \(finishesLater)")
+        }
+    }
+
+    /// The cut was found under the last of the sound, and then the app paused. On resuming it has
+    /// its time to load, like after any other pause.
+    func testCutFoundRightBeforeAPauseIsNotHeldAgainstTheApp() {
+        playOnHeadphones()
+        live[0].cutCount += 1
+        scheduler.advance(by: 1.01)
+        live[0].isSilent = true
+        live[0].level = 0
+        setPlaying(false)
+        scheduler.advance(by: 5)
+        setPlaying(true)
+        scheduler.advance(by: RoutingManager.resumeSilence - 0.1)
+        live[0].isSilent = false
+        live[0].level = 0.5
+        scheduler.advance(by: 20)
+        XCTAssertEqual(routes.count, 1)
+    }
+
     func testTapThatDeliversBitsOfSoundIsMadeAgain() {
         playOnHeadphones()
         live[0].cutCount += 12
@@ -960,7 +995,7 @@ final class RoutingTests: XCTestCase {
         XCTAssertEqual(routes.count, 2)
         XCTAssertEqual(routing.states["music"], .waitingForSound)
         scheduler.advance(by: 600)
-        XCTAssertEqual(routes.count, 3 + 19, "after 5 s, and every 30")
+        XCTAssertEqual(routes.count, 2 + 3 + 19, "after 5 s, after 10 twice, and every 30")
         XCTAssertEqual(live.map(\.device), [.headphones])
         XCTAssertEqual(routing.states["music"], .waitingForSound)
         live[0].isSilent = false

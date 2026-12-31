@@ -17,6 +17,16 @@ Versions follow [Semantic Versioning](https://semver.org). Dates are year-month-
 - Link a profile to an output device to apply it whenever that device connects. Short
   dropouts and waking from sleep don't undo what you've changed since.
 
+### Fixed
+
+- On macOS 26, a routed app that froze for a moment could now and then stay mute for about ten
+  seconds. AudioRouter now notices within a couple of seconds, as it already did most times.
+- On macOS 26, a routed app that plays silence for a few seconds could stay mute for up to
+  half a minute when its sound came back. After silences of up to about 25 seconds,
+  AudioRouter now tries to bring it back within about 10.
+- On macOS 26, after a very short freeze, a routed app could crackle until its route was made
+  again, all the time or on and off. AudioRouter now notices within a few seconds and fixes it.
+
 ## [0.4.1] - 2026-12-30
 
 ### Added

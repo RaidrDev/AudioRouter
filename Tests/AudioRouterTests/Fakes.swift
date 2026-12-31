@@ -54,6 +54,8 @@ final class FakeRoute: AppRoute {
     var responds = true
     var cutCount: UInt32 = 0
     var isSilent = false
+    var holeCheckCount: UInt32 = 0
+    var scatteredHoleCount: UInt32 = 0
     private var sounds: UInt32 = 0
     /// While it's heard, there has always been more sound since the last look.
     var soundCount: UInt32 {

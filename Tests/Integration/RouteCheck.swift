@@ -379,6 +379,7 @@ struct RouteCheck {
         var cutCount: UInt32 { 0 }
         var isSilent: Bool { false }
         var holeCheckCount: UInt32 { 0 }
+        var scatteredHoleCount: UInt32 { 0 }
         var soundCount: UInt32 { 0 }
         func start() { isRunning = true }
         func suspend() { isRunning = false }

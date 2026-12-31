@@ -17,3 +17,21 @@ struct VisualEffectView: NSViewRepresentable {
         nsView.material = material
     }
 }
+
+extension View {
+    func panelSurface(_ scheme: ColorScheme) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 19, style: .continuous)
+        return background(.white.opacity(scheme == .dark ? 0.075 : 0.55), in: shape)
+        .background {
+            if #available(macOS 26.0, *) {
+                Color.clear.glassEffect(.regular, in: shape)
+            } else {
+                shape.fill(.ultraThinMaterial)
+            }
+        }
+        .overlay {
+            shape.strokeBorder(.white.opacity(0.24).gradient, lineWidth: 0.75)
+                .allowsHitTesting(false)
+        }
+    }
+}

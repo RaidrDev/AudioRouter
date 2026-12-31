@@ -380,6 +380,16 @@
         }
       }
     },
+    "General" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "General"
+          }
+        }
+      }
+    },
     "It's turned off, so apps keep playing on their usual output. Turn on AudioRouter under “System Audio Recording Only”." : {
       "localizations" : {
         "es" : {
@@ -516,6 +526,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Micrófono"
+          }
+        }
+      }
+    },
+    "Microphone & Shortcuts" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Micrófono y atajos"
           }
         }
       }
@@ -712,6 +732,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nombre del perfil"
+          }
+        }
+      }
+    },
+    "Profiles" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Perfiles"
           }
         }
       }
@@ -982,6 +1012,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Actualizar con los ajustes actuales"
+          }
+        }
+      }
+    },
+    "Updates & About" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Actualizaciones y acerca de"
           }
         }
       }

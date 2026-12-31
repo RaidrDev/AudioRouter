@@ -6,11 +6,11 @@ import SwiftUI
 struct FlatSlider: View {
     @Binding var value: Float
     let label: Text
-    var range: ClosedRange<Float> = 0...1.5
+    var range: ClosedRange<Float> = 0...2
     var tint: Color = .accentColor
 
     static let step: Float = 0.05
-    private let trackHeight: CGFloat = 4
+    private let trackHeight: CGFloat = 6
     private let knobDiameter: CGFloat = 12
     @FocusState private var isFocused: Bool
     @Environment(\.isEnabled) private var isEnabled
@@ -26,7 +26,7 @@ struct FlatSlider: View {
                     .fill(Color.primary.opacity(0.14))
                     .frame(height: trackHeight)
                 Capsule()
-                    .fill(tint.gradient)
+                    .fill((value > 1 ? Color.orange : tint).gradient)
                     .frame(width: knobCenterX, height: trackHeight)
 
                 if range.upperBound > 1 {
@@ -56,6 +56,16 @@ struct FlatSlider: View {
             )
         }
         .frame(height: knobDiameter)
+        .overlay {
+            if isEnabled {
+                WheelTarget { delta, precise in
+                    let next = Self.scrolled(value, delta: delta, precise: precise, in: range)
+                    if next != value { value = next }
+                }
+                .frame(height: 22)
+                .accessibilityHidden(true)
+            }
+        }
         // .activate: reachable with Tab when the user has keyboard navigation turned on.
         .focusable(isEnabled, interactions: .activate)
         .focused($isFocused)
@@ -73,6 +83,11 @@ struct FlatSlider: View {
         }
     }
 
+    static func scrolled(_ value: Float, delta: CGFloat, precise: Bool, in range: ClosedRange<Float>) -> Float {
+        let change = Float(delta) * (precise ? 0.0025 : 0.025)
+        return min(range.upperBound, max(range.lowerBound, value + change))
+    }
+
     /// Sticks to exactly 100%, which means "leave the app's volume alone".
     static func value(at fraction: CGFloat, in range: ClosedRange<Float>) -> Float {
         let value = range.lowerBound + Float(min(max(fraction, 0), 1)) * (range.upperBound - range.lowerBound)
@@ -86,5 +101,28 @@ struct FlatSlider: View {
         let isOnStep = abs(steps - nearest) < 0.01
         let next = isOnStep ? nearest + direction : (direction > 0 ? steps.rounded(.up) : steps.rounded(.down))
         return min(max((next / (1 / step)), range.lowerBound), range.upperBound)
+    }
+}
+
+/// Only participate in wheel hit testing. Clicks and drags belong to SwiftUI.
+private struct WheelTarget: NSViewRepresentable {
+    let adjust: (CGFloat, Bool) -> Void
+
+    func makeNSView(context: Context) -> WheelView { WheelView() }
+    func updateNSView(_ view: WheelView, context: Context) { view.adjust = adjust }
+
+    final class WheelView: NSView {
+        var adjust: ((CGFloat, Bool) -> Void)?
+
+        override func hitTest(_ point: NSPoint) -> NSView? {
+            NSApp.currentEvent?.type == .scrollWheel ? super.hitTest(point) : nil
+        }
+
+        override func scrollWheel(with event: NSEvent) {
+            // Inertia from scrolling the list must never change a volume.
+            guard event.momentumPhase.isEmpty else { return }
+            let x = event.scrollingDeltaX, y = event.scrollingDeltaY
+            adjust?(abs(x) > abs(y) ? -x : y, event.hasPreciseScrollingDeltas)
+        }
     }
 }

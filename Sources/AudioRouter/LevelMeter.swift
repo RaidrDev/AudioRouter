@@ -1,10 +1,10 @@
 import AppKit
 import SwiftUI
 
-/// Classic single-bar VU meter. Only shows real data: it follows the live peak while the app
+/// Segmented peak meter. Only shows real data: it follows the live peak while the app
 /// goes through our own tap and sits empty otherwise.
 ///
-/// Moves a layer directly instead of redrawing SwiftUI views. Doing this 20 times per second
+/// Updates layers directly instead of redrawing SwiftUI views. Doing this 20 times per second
 /// in SwiftUI made the whole panel lay out again each time.
 struct LevelMeter: NSViewRepresentable {
     let level: @MainActor () -> Float
@@ -19,11 +19,16 @@ struct LevelMeter: NSViewRepresentable {
 
     static func dismantleNSView(_ view: MeterView, coordinator: ()) { view.isRunning = false }
 
+    static func litCount(_ peak: Float) -> Int {
+        guard peak.isFinite, peak > 0.001 else { return 0 }
+        return Int(ceil(sqrt(min(peak, 1)) * 8))
+    }
+
     final class MeterView: NSView {
         var level: @MainActor () -> Float = { 0 }
-        private let bar = CALayer()
+        private let leds = (0..<8).map { _ in CALayer() }
         private var timer: Timer?
-        private var fraction: CGFloat = 0
+        private var count = 0
 
         var isRunning = false {
             didSet {
@@ -44,7 +49,7 @@ struct LevelMeter: NSViewRepresentable {
             super.init(frame: .zero)
             wantsLayer = true
             layer?.masksToBounds = true
-            layer?.addSublayer(bar)
+            for led in leds { layer?.addSublayer(led) }
             setAccessibilityElement(false)
         }
 
@@ -52,17 +57,12 @@ struct LevelMeter: NSViewRepresentable {
         required init?(coder: NSCoder) { fatalError("not used from a nib") }
 
         private func tick() {
-            // sqrt boosts quiet moments instead of only reacting to loud peaks — reads as
-            // a much livelier, more sensitive meter.
-            let level = level()
-            let target = level > 0.001 ? min(sqrt(CGFloat(level)) * 1.5, 1) : 0
-            // Up at once, down gradually.
-            let next = max(target, fraction - 0.12)
-            if next != fraction { show(next) }
+            let next = max(LevelMeter.litCount(level()), count - 1)
+            if next != count { show(next) }
         }
 
-        private func show(_ value: CGFloat) {
-            fraction = value
+        private func show(_ value: Int) {
+            count = value
             draw()
         }
 
@@ -80,11 +80,14 @@ struct LevelMeter: NSViewRepresentable {
             CATransaction.begin()
             CATransaction.setDisableActions(true)
             effectiveAppearance.performAsCurrentDrawingAppearance {
-                layer?.backgroundColor = NSColor.labelColor.withAlphaComponent(0.12).cgColor
-                bar.backgroundColor = (fraction > 0.85 ? NSColor.systemRed : NSColor.controlAccentColor).cgColor
+                let pitch = bounds.height / CGFloat(leds.count)
+                for (index, led) in leds.enumerated() {
+                    let color: NSColor = index == 7 ? .systemRed : index >= 5 ? .systemYellow : .systemGreen
+                    led.backgroundColor = (index < count ? color : NSColor.labelColor.withAlphaComponent(0.13)).cgColor
+                    led.cornerRadius = 0.7
+                    led.frame = CGRect(x: 0, y: CGFloat(index) * pitch, width: bounds.width, height: max(0, pitch - 1))
+                }
             }
-            layer?.cornerRadius = bounds.width / 2
-            bar.frame = CGRect(x: 0, y: 0, width: bounds.width, height: bounds.height * fraction)
             CATransaction.commit()
         }
     }

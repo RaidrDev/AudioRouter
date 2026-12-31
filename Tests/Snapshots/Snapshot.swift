@@ -16,6 +16,10 @@ struct Snapshot {
                 let appearance = NSAppearance(named: name)!
                 NSApp.appearance = appearance
                 let image = render(scenario, appearance: appearance)
+                if theme == "light", !["popover", "settings"].contains(scenario.name) {
+                    let height = folder.appending(path: "apps-\(scenario.name)-\(suffix).txt")
+                    try! String(Int((appsHeight + 10) * 3)).write(to: height, atomically: true, encoding: .utf8)
+                }
                 let file = folder.appending(path: "panel-\(scenario.name)-\(theme)-\(suffix).png")
                 try! image.representation(using: .png, properties: [:])!.write(to: file)
             }
@@ -25,6 +29,7 @@ struct Snapshot {
         exit(0)
     }
 
+    @MainActor static var appsHeight: CGFloat = 0
     @MainActor static var accessibilityTrees: [String: [String]] = [:]
 
     /// What VoiceOver finds in the panel, in order.
@@ -66,17 +71,44 @@ struct Snapshot {
         window.setContentSize(view.fittingSize)
         RunLoop.main.run(until: Date().addingTimeInterval(0.2))
         if appearance.name == .darkAqua { accessibilityTrees[scenario.name] = accessibilityTree(of: view) }
+        let target: NSView
+        if scenario.name == "settings" {
+            press(String(localized: "Settings"), in: view)
+            let settings = NSApp.windows.compactMap { $0 as? SettingsWindow }.first!
+            precondition(settings.isVisible)
+            target = settings.contentView!.superview!
+        } else if scenario.name == "popover" {
+            let name = services.processStore.processes.first { $0.id == "com.apple.Music" }!.name
+            let existing = Set(NSApp.windows.map(ObjectIdentifier.init))
+            press(String(localized: "Output for \(name)"), in: view)
+            guard let popover = NSApp.windows.first(where: { $0.isVisible && !existing.contains(ObjectIdentifier($0)) }),
+                  let content = popover.contentView else { preconditionFailure("Output popover did not open") }
+            target = content
+        } else {
+            target = view
+        }
         let scale = 3.0
         let image = NSBitmapImageRep(
-            bitmapDataPlanes: nil, pixelsWide: Int(view.bounds.width * scale), pixelsHigh: Int(view.bounds.height * scale),
+            bitmapDataPlanes: nil, pixelsWide: Int(target.bounds.width * scale), pixelsHigh: Int(target.bounds.height * scale),
             bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
-        image.size = view.bounds.size
-        view.cacheDisplay(in: view.bounds, to: image)
+        image.size = target.bounds.size
+        target.cacheDisplay(in: target.bounds, to: image)
         if scenario.name == "main", appearance.name == .darkAqua {
             checkMicrophoneUpdates(view, services.microphone)
         }
         if scenario.name == "profiles", appearance.name == .darkAqua {
             checkProfiles(view, services.profiles)
+        }
+        if let settings = target.window as? SettingsWindow {
+            if appearance.name == .darkAqua {
+                let key = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .command,
+                    timestamp: 0, windowNumber: settings.windowNumber, context: nil, characters: "w",
+                    charactersIgnoringModifiers: "w", isARepeat: false, keyCode: 13)!
+                precondition(settings.performKeyEquivalent(with: key))
+            } else {
+                settings.standardWindowButton(.closeButton)!.performClick(nil)
+            }
+            precondition(!settings.isVisible)
         }
         window.close()
         return image
@@ -163,6 +195,8 @@ struct Scenario {
     static var all: [Scenario] {
         [
             Scenario(name: "main"),
+            Scenario(name: "popover"),
+            Scenario(name: "settings"),
             Scenario(name: "update", availableVersion: "0.4.1"),
             Scenario(name: "profiles", profiles: library(using: headphones)),
             Scenario(name: "profiles-missing", devices: [speakers, monitor], profiles: library(using: headphones)),

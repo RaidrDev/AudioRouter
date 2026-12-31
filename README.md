@@ -17,13 +17,13 @@ Requires macOS 14.4 or later, on Apple Silicon or Intel.
 
 - **Sends each app to the output you choose** and remembers it when you restart
   the app or your Mac.
-- **Volume for each app**, from mute to 150%, on its own device or on whichever
+- **Volume for each app**, from mute to 200%, on its own device or on whichever
   output your Mac is using.
 - **Set apps up before they play**, with Add App.
 - **Handles devices that disconnect.** After two seconds of silence, the app plays on the
   Mac's default output, which may be the speakers, at its volume but never above 100%.
   When the device is back, so is the app. To stay silent or use another output instead,
-  choose it beforehand under "When a Device Is Disconnected", in the panel's settings menu.
+  choose it beforehand under "When a Device Is Disconnected", in **Settings → General**.
 - **Your outputs in one place**: change the default one and the volume of each
   device that allows it.
 - **Updates itself**, with signed updates and after asking you.
@@ -48,7 +48,7 @@ the available inputs to change or the Mac to wake.
 **Mute** affects the current default input, including a fallback, and requires a
 device-wide mute control. The menu bar shows a crossed-out mic while that input
 is muted. Mute stays with the device when the input changes. To toggle from
-another app, choose **Settings → Microphone Mute Shortcut**. It's off by default.
+another app, choose **Settings → Microphone & Shortcuts → Microphone Mute Shortcut**. It's off by default.
 The shortcut reserves the chosen combination while AudioRouter runs. During a
 switch back to the locked mic, the shortcut targets that mic. If the switch
 fails, AudioRouter also tries to mute the current input. Check the input when
@@ -96,7 +96,7 @@ panel says so. Click the profile to change it.
 
 If you said no, turn it on in System Settings → Privacy & Security → Screen &
 System Audio Recording → System Audio Recording Only. To uninstall, quit it from
-its settings menu and move it to the Trash; the
+the Settings window and move it to the Trash; the
 [help page](https://audiorouter.raidrdev.com/help/#uninstall) covers the rest.
 
 ## How it works

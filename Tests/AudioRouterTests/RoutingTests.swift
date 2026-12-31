@@ -1207,3 +1207,20 @@ final class RoutingTests: XCTestCase {
         XCTAssertTrue(live.isEmpty)
     }
 }
+
+@MainActor
+final class PanelControlTests: XCTestCase {
+    func testScrollRespectsDeviceAndBoostLimits() {
+        XCTAssertEqual(FlatSlider.scrolled(0.99, delta: 1, precise: false, in: 0...1), 1)
+        XCTAssertEqual(FlatSlider.scrolled(1.99, delta: 10, precise: true, in: 0...2), 2)
+        XCTAssertEqual(FlatSlider.scrolled(0.01, delta: -1, precise: false, in: 0...2), 0)
+        XCTAssertEqual(FlatSlider.scrolled(1, delta: -4, precise: true, in: 0...2), 0.99, accuracy: 0.0001)
+    }
+
+    func testLEDsIgnoreSilenceAndSaturateAtFullScale() {
+        XCTAssertEqual(LevelMeter.litCount(0.001), 0)
+        XCTAssertEqual(LevelMeter.litCount(.nan), 0)
+        XCTAssertEqual(LevelMeter.litCount(0.25), 4)
+        XCTAssertEqual(LevelMeter.litCount(2), 8)
+    }
+}

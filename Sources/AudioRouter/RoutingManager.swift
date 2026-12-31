@@ -73,12 +73,17 @@ final class RoutingManager: ObservableObject {
     /// its device again didn't help, making the whole route again always did. An app that has just
     /// resumed should be heard soon, but it may need a moment to load.
     static let resumeSilence: TimeInterval = 2
-    /// Some apps really sound like that: a metronome, or anything chopped. Repairs that don't
-    /// bring the sound back are spaced out. If it's chopped they end, and if nothing is heard the
-    /// last delay repeats: the new tap may have lost its place too, if the app was still frozen.
-    /// After a pause they end as well, since the app may have nothing to play. Each time it resumes
-    /// gives it one more.
+    /// Some apps really sound like that: a metronome, or anything chopped. Repairs of a tap that was
+    /// heard are spaced out, and if it's chopped they end. After a pause they end as well, since the
+    /// app may have nothing to play. Each time it resumes gives it one more.
     static let repairDelays: [TimeInterval] = [0, 5, 30]
+    /// When nothing has come through the new tap, the app may be quiet, or the tap may have lost its
+    /// place too, and nothing tells one from the other: if the app sounds again it can stay mute until
+    /// the next attempt. They are counted apart, from zero in each silence, and the last delay repeats.
+    /// Each one stops the device for a tenth of a second, maybe more with Bluetooth, and a sound that
+    /// starts right then is clipped. So they aren't any closer, and an app that is quiet for hours
+    /// gets only two more than with one every 30 s.
+    static let unheardDelays: [TimeInterval] = [5, 10, 10, 30]
     /// Trouble this long after the last one is new.
     static let repairMemory: TimeInterval = 60
     static let permissionPollInterval: TimeInterval = 2
@@ -169,8 +174,10 @@ final class RoutingManager: ObservableObject {
     }
 
     private struct Repairs {
-        /// How many in a row were no use.
+        /// How many in a row were no use, for a tap that was heard or after a pause.
         var count = 0
+        /// How many more were made in this silence, with nothing heard since the one before.
+        var unheard = 0
         var lastRepair: TimeInterval = 0
         var lastTrouble: TimeInterval
     }
@@ -556,6 +563,7 @@ final class RoutingManager: ObservableObject {
                 routes[id]?.isRepair = false
                 if route.cutCount == 0 { repairs[id]?.count = 0 } // It was worth it.
             }
+            if !isUnheard { repairs[id]?.unheard = 0 }
             let isSilent = isUnheard || route.isSilent
             let isLongSilence = isUnheard || isMuteSinceResume || active.lastSound.map { now - $0 >= Self.suspiciousSilence } ?? false
             var isMute = false
@@ -576,15 +584,19 @@ final class RoutingManager: ObservableObject {
             history.lastTrouble = now
             let canGoOn = isSilent && routes[id]?.resume == nil
             let isWorthIt = canGoOn || history.count < Self.repairDelays.count
-            let isDue = now >= history.lastRepair + Self.repairDelays[min(history.count, Self.repairDelays.count - 1)]
+            // An app that keeps going silent, like one that beeps, has shown that it sounds like that.
+            let isUnheardRetry = isUnheard && canGoOn && history.count < Self.repairDelays.count
+            let delay = isUnheardRetry ? Self.unheardDelays[min(history.unheard, Self.unheardDelays.count - 1)]
+                : Self.repairDelays[min(history.count, Self.repairDelays.count - 1)]
+            let isDue = now >= history.lastRepair + delay
             isMute = isSilent && (isUnheard || !isDue || !isWorthIt)
             if isWorthIt, isDue {
-                history.count += 1
+                if isUnheardRetry { history.unheard += 1 } else { history.count += 1 }
                 history.lastRepair = now
                 routes[id]?.isStale = true
                 routes[id]?.isRepair = true
                 needsReconciling = true
-                routingLog.notice("the tap for \(id, privacy: .private) lost its place, making it again (\(cuts, privacy: .public) cuts, attempt \(history.count, privacy: .public))")
+                routingLog.notice("the tap for \(id, privacy: .private) lost its place, making it again (\(cuts, privacy: .public) cuts, attempt \(history.count + history.unheard, privacy: .public))")
             } else if !isSilent {
                 routes[id]?.knownCuts = route.cutCount
             }

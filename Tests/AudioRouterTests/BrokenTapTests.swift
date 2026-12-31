@@ -55,7 +55,7 @@ private final class SimulatedAudio {
 
 @MainActor
 private final class SimulatedRoute: AppRoute {
-    enum Tap { case good, silent, residue }
+    enum Tap { case good, silent, residue, pieces }
 
     private unowned let audio: SimulatedAudio
     private let renderer: AudioRenderer
@@ -100,7 +100,7 @@ private final class SimulatedRoute: AppRoute {
             let time = audio.time + Double(frame) / SimulatedAudio.rate
             guard !audio.isFrozen(at: time) else { continue }
             let sample = audio.sound(time)
-            let delivered = switch tap { case .good: sample; case .silent: Float(0); case .residue: sample * 1e-8 }
+            let delivered = switch tap { case .good: sample; case .silent: Float(0); case .residue: sample * 1e-8; case .pieces: Int(time * 10).isMultiple(of: 2) ? sample : 0 }
             (input[2 * frame], input[2 * frame + 1]) = (delivered, delivered)
         }
         if !hasStarted {
@@ -215,7 +215,9 @@ final class BrokenTapTests: XCTestCase {
                         XCTAssertEqual(heard.mostRoutes, 1, name)
                         XCTAssertLessThan(heard.peak, 0.3 * volume + 0.001, name)
                     }
-                    XCTAssertLessThan(after.firstSound ?? .infinity, breaks ? 31 : 0.1, name)
+                    // Up to the next attempt: 5 s after the first, then 10 twice, and then 30.
+                    let limit = duration < 5 ? 6.0 : duration < 25 ? 11 : 31
+                    XCTAssertLessThan(after.firstSound ?? .infinity, breaks ? limit : 0.1, name)
                     let end = run(2)
                     XCTAssertEqual(end.sound, 2, accuracy: 0.02, name)
                     XCTAssertEqual(end.state, active, name)
@@ -233,7 +235,7 @@ final class BrokenTapTests: XCTestCase {
         var heard = run(120)
         let times = audio.routes.dropFirst().map { $0.created - broken }
         XCTAssertLessThan(times[0], 1.6)
-        XCTAssertEqual(zip(times.dropFirst(), times).map { ($0 - $1).rounded() }, [5, 30, 30, 30])
+        XCTAssertEqual(zip(times.dropFirst(), times).map { ($0 - $1).rounded() }, [5, 10, 10, 30, 30, 30])
         XCTAssertLessThan(heard.falselyActive, 3)
         XCTAssertGreaterThan(heard.waiting, 116)
         XCTAssertEqual(heard.state, .waitingForSound)
@@ -298,7 +300,59 @@ final class BrokenTapTests: XCTestCase {
                     XCTAssertEqual(after.sound, 20, accuracy: 0.03, name)
                     XCTAssertEqual(after.state, active, name)
                 }
-                XCTAssertLessThan(audio.routes.count, 14, name)
+                XCTAssertLessThan(audio.routes.count, 15, name)
+                routing.shutDown()
+            }
+        }
+    }
+
+    /// The app is quiet for a while, stopping dead or fading out, and plays again.
+    private func beQuiet(for quiet: Double, fading: Bool) -> Heard {
+        let start = audio.time
+        audio.sound = { time in
+            guard time >= start, time < start + quiet else { return SimulatedAudio.tone(time) }
+            return fading ? SimulatedAudio.tone(time) * Float(max(0, 1 - (time - start) / 0.2)) : 0
+        }
+        return run(quiet)
+    }
+
+    /// Attempts made while the app is quiet prove nothing: the last tap can turn out to be broken when
+    /// the sound is back, and nothing tells. In real audio it left an app mute from 15 s to 35.
+    func testTapThatBreaksDuringAShortSilenceIsMadeAgainSoon() {
+        for fading in [false, true] {
+            for quiet in [2.0, 5, 8, 12, 15, 20, 25] {
+                let name = "\(quiet) s, fading: \(fading)"
+                launch()
+                let silent = beQuiet(for: quiet, fading: fading)
+                audio.live[0].tap = .silent
+                let after = run(12)
+                XCTAssertLessThan(after.firstSound ?? .infinity, 11, name)
+                XCTAssertEqual(silent.released + after.released + silent.failed + after.failed, 0, name)
+                XCTAssertEqual(after.mostRoutes, 1, name)
+                XCTAssertEqual(after.state, active, name)
+                XCTAssertGreaterThan(run(1).sound, 0.98, name)
+                routing.shutDown()
+            }
+        }
+    }
+
+    /// The attempts made while it was quiet don't count against a tap that then delivers pieces.
+    func testTapThatDeliversPiecesAfterASilenceIsMadeAgain() {
+        for fading in [false, true] {
+            for quiet in [15.0, 40, 100] {
+                let name = "\(quiet) s, fading: \(fading)"
+                launch()
+                for _ in 0..<3 { // Each silence starts over.
+                    XCTAssertEqual(beQuiet(for: quiet, fading: fading).released, 0, name)
+                    let broken = audio.live[0]
+                    broken.tap = .pieces
+                    XCTAssertEqual(run(7).released, 0, name)
+                    XCTAssertTrue(broken.isStopped, name)
+                    let count = audio.routes.count
+                    XCTAssertEqual(run(5).sound, 5, accuracy: 0.03, name)
+                    XCTAssertEqual(audio.routes.count, count, name)
+                    XCTAssertEqual(routing.states["music"], active, name)
+                }
                 routing.shutDown()
             }
         }

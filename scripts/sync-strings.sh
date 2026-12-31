@@ -9,7 +9,7 @@ DERIVED="build/strings"
 rm -rf "$DERIVED"
 mkdir -p build
 xcodegen generate --quiet
-xcodebuild build -project AudioRouter.xcodeproj -scheme AudioRouter -derivedDataPath "$DERIVED" \
+xcodebuild build -project AudioRouter.xcodeproj -scheme AudioRouter -configuration Debug -derivedDataPath "$DERIVED" \
   CODE_SIGNING_ALLOWED=NO ONLY_ACTIVE_ARCH=YES > build/strings.log 2>&1 || { grep error: build/strings.log; exit 1; }
 
 SYNCED="$(mktemp -d)/Localizable.xcstrings"

@@ -1,7 +1,13 @@
 # Releasing AudioRouter
 
-Everything runs from one Mac, because the signing keys never leave it. CI on `main`
-runs the full suite and the unsigned release dry run.
+Everything runs from one Mac, because the signing keys never leave it. Pull requests
+check the Debug build, unit tests without sanitizers, translations, and the website.
+Changes to audio sources, integration tests, or workflows also run real routing on macOS 26.
+
+CI on `main` runs the full ARM64 suite with ASan, UBSan and TSan, the universal
+release build, translations, the screenshot compile check, the unsigned release dry run
+and cask lint, and real routing on macOS 15 and 26. Publish only after CI passes on
+`main` for the exact commit used to build the release.
 
 ## What installed copies depend on
 

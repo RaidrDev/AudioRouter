@@ -946,7 +946,7 @@ final class RoutingTests: XCTestCase {
         XCTAssertEqual(routes.count, 2)
         XCTAssertEqual(routing.states["music"], .waitingForSound)
         scheduler.advance(by: 600)
-        XCTAssertEqual(routes.count, 3 + 19, "after 5 s, and every 30")
+        XCTAssertEqual(routes.count, 1 + RoutingManager.quickSilentRepairs + 19, "every 5 s at first, and then every 30")
         XCTAssertEqual(live.map(\.device), [.headphones])
         XCTAssertEqual(routing.states["music"], .waitingForSound)
         live[0].isSilent = false
@@ -965,7 +965,7 @@ final class RoutingTests: XCTestCase {
             configureRoute = { ($0.isSilent, $0.level) = (true, 0) }
             scheduler.advance(by: 3)
         }
-        XCTAssertLessThan(routes.count, 25, "in ten minutes")
+        XCTAssertLessThan(routes.count, 29, "in ten minutes")
     }
 
     func testPausesAndLooseCutsDoNotTouchTheRoute() {

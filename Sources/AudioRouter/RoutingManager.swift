@@ -79,6 +79,11 @@ final class RoutingManager: ObservableObject {
     /// After a pause they end as well, since the app may have nothing to play. Each time it resumes
     /// gives it one more.
     static let repairDelays: [TimeInterval] = [0, 5, 30]
+    /// While nothing is heard, this many attempts use the short delays. An app that is only quiet
+    /// uses up the first ones for nothing, and if the last tap turns out to be broken when its sound
+    /// is back, nothing tells: it stays mute until the next attempt. This covers the first 25 s of
+    /// silence. Beyond that an app may stay quiet for hours, and each attempt stops its device.
+    static let quickSilentRepairs = 6
     /// Trouble this long after the last one is new.
     static let repairMemory: TimeInterval = 60
     static let permissionPollInterval: TimeInterval = 2
@@ -576,7 +581,8 @@ final class RoutingManager: ObservableObject {
             history.lastTrouble = now
             let canGoOn = isSilent && routes[id]?.resume == nil
             let isWorthIt = canGoOn || history.count < Self.repairDelays.count
-            let isDue = now >= history.lastRepair + Self.repairDelays[min(history.count, Self.repairDelays.count - 1)]
+            let isQuick = canGoOn && history.count < Self.quickSilentRepairs
+            let isDue = now >= history.lastRepair + Self.repairDelays[min(history.count, isQuick ? 1 : Self.repairDelays.count - 1)]
             isMute = isSilent && (isUnheard || !isDue || !isWorthIt)
             if isWorthIt, isDue {
                 history.count += 1

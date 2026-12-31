@@ -233,7 +233,7 @@ final class BrokenTapTests: XCTestCase {
         var heard = run(120)
         let times = audio.routes.dropFirst().map { $0.created - broken }
         XCTAssertLessThan(times[0], 1.6)
-        XCTAssertEqual(zip(times.dropFirst(), times).map { ($0 - $1).rounded() }, [5, 30, 30, 30])
+        XCTAssertEqual(zip(times.dropFirst(), times).map { ($0 - $1).rounded() }, [5, 5, 5, 5, 5, 30, 30, 30])
         XCTAssertLessThan(heard.falselyActive, 3)
         XCTAssertGreaterThan(heard.waiting, 116)
         XCTAssertEqual(heard.state, .waitingForSound)
@@ -298,9 +298,30 @@ final class BrokenTapTests: XCTestCase {
                     XCTAssertEqual(after.sound, 20, accuracy: 0.03, name)
                     XCTAssertEqual(after.state, active, name)
                 }
-                XCTAssertLessThan(audio.routes.count, 14, name)
+                XCTAssertLessThan(audio.routes.count, 18, name)
                 routing.shutDown()
             }
+        }
+    }
+
+    /// Attempts made while the app is quiet prove nothing: the last tap can turn out to be broken when
+    /// the sound is back, and nothing tells. In real audio it left an app mute from 15 s to 35.
+    func testTapThatBreaksDuringAShortSilenceIsMadeAgainSoon() {
+        for quiet in [8.0, 12, 15, 20, 25] {
+            launch()
+            let start = audio.time
+            audio.sound = { $0 >= start && $0 < start + quiet ? 0 : SimulatedAudio.tone($0) }
+            let silent = run(quiet)
+            XCTAssertGreaterThan(audio.routes.count, 2, "\(quiet) s")
+            XCTAssertEqual(silent.state, .waitingForSound, "\(quiet) s")
+            audio.live[0].tap = .silent
+            let after = run(8)
+            XCTAssertLessThan(after.firstSound ?? .infinity, 6.1, "\(quiet) s")
+            XCTAssertEqual(silent.released + after.released + silent.failed + after.failed, 0, "\(quiet) s")
+            XCTAssertEqual(after.mostRoutes, 1, "\(quiet) s")
+            XCTAssertEqual(after.state, active, "\(quiet) s")
+            XCTAssertGreaterThan(run(1).sound, 0.98, "\(quiet) s")
+            routing.shutDown()
         }
     }
 

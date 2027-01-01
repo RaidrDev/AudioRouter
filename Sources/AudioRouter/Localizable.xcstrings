@@ -254,6 +254,17 @@
         }
       }
     },
+    "Bass Boost" : {
+      "comment" : "Equalizer preset",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Graves"
+          }
+        }
+      }
+    },
     "Cancel" : {
       "localizations" : {
         "es" : {
@@ -310,6 +321,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Elige dónde sonarán las apps hasta que vuelva su salida."
+          }
+        }
+      }
+    },
+    "Cinema" : {
+      "comment" : "Equalizer preset",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cine"
           }
         }
       }
@@ -410,6 +432,17 @@
         }
       }
     },
+    "Custom" : {
+      "comment" : "Equalizer bands that match no preset",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Personalizado"
+          }
+        }
+      }
+    },
     "Dark" : {
       "localizations" : {
         "es" : {
@@ -470,6 +503,37 @@
         }
       }
     },
+    "Equalizer" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ecualizador"
+          }
+        }
+      }
+    },
+    "Equalizer for %@" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ecualizador de %@"
+          }
+        }
+      }
+    },
+    "Flat" : {
+      "comment" : "Equalizer preset: no changes",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plano"
+          }
+        }
+      }
+    },
     "Follow System Input" : {
       "localizations" : {
         "es" : {
@@ -526,6 +590,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Está desactivado, así que las apps siguen sonando por su salida habitual. Activa AudioRouter en «Solo grabación del audio del sistema»."
+          }
+        }
+      }
+    },
+    "Late Night" : {
+      "comment" : "Equalizer preset",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Noche"
           }
         }
       }
@@ -696,6 +771,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Micrófono silenciado"
+          }
+        }
+      }
+    },
+    "Moving a band turns the equalizer on." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Al mover una banda se activa el ecualizador."
           }
         }
       }
@@ -926,6 +1011,16 @@
         }
       }
     },
+    "Put every band back at 0 dB and turn the equalizer off" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Devolver todas las bandas a 0 dB y desactivar el ecualizador"
+          }
+        }
+      }
+    },
     "Quit AudioRouter" : {
       "localizations" : {
         "es" : {
@@ -966,6 +1061,16 @@
         }
       }
     },
+    "Reset" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restablecer"
+          }
+        }
+      }
+    },
     "Save" : {
       "localizations" : {
         "es" : {
@@ -986,12 +1091,12 @@
         }
       }
     },
-    "Save the apps' outputs and volumes, and the locked microphone, as a profile" : {
+    "Save the apps' outputs, volumes and equalizers, and the locked microphone, as a profile" : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Guardar como perfil las salidas y los volúmenes de las apps, y el micrófono fijado"
+            "value" : "Guardar como perfil las salidas, los volúmenes y los ecualizadores de las apps, y el micrófono fijado"
           }
         }
       }
@@ -1166,12 +1271,33 @@
         }
       }
     },
+    "Treble Clarity" : {
+      "comment" : "Equalizer preset",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agudos claros"
+          }
+        }
+      }
+    },
     "Try Again" : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Reintentar"
+          }
+        }
+      }
+    },
+    "Turn it off to hear the app as it is. The bands are kept." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Desactívalo para oír la app tal cual. Las bandas se conservan."
           }
         }
       }
@@ -1282,6 +1408,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Versión %@"
+          }
+        }
+      }
+    },
+    "Voice & Podcast" : {
+      "comment" : "Equalizer preset",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voz y Podcast"
           }
         }
       }

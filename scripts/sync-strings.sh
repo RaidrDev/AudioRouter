@@ -10,7 +10,22 @@ rm -rf "$DERIVED"
 mkdir -p build
 xcodegen generate --quiet
 xcodebuild build -project AudioRouter.xcodeproj -scheme AudioRouter -configuration Debug -derivedDataPath "$DERIVED" \
-  CODE_SIGNING_ALLOWED=NO ONLY_ACTIVE_ARCH=YES > build/strings.log 2>&1 || { grep error: build/strings.log; exit 1; }
+  CODE_SIGNING_ALLOWED=NO ONLY_ACTIVE_ARCH=YES > build/strings.log 2>&1 || {
+  status=$?
+  {
+    echo "The build failed (exit $status)."
+    # When the compiler itself crashes there's no "error:" line. What it was doing is somewhere in
+    # the middle of the log, next to commands that are thousands of characters long.
+    grep error: build/strings.log || {
+      echo "--- Compiler crashes in build/strings.log"
+      grep -nE -B 3 -A 25 'Stack dump|[Pp]lease submit a bug report|^[0-9]+\.[[:space:]]+While|[Ff]ailed frontend command' build/strings.log \
+        | cut -c 1-600 | sed -n '1,300p' || true
+    }
+    echo "--- End of build/strings.log"
+    tail -n 60 build/strings.log
+  } >&2
+  exit 1
+}
 
 SYNCED="$(mktemp -d)/Localizable.xcstrings"
 cp "$CATALOG" "$SYNCED"

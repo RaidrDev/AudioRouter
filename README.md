@@ -31,8 +31,8 @@ Requires macOS 14.4 or later, on Apple Silicon or Intel.
 - **Updates itself**, with signed updates and after asking you.
 - **Speaks English and Spanish.**
 
-It doesn't route microphones per app, play one app on several devices at once, or have an
-equalizer. Apps it routes play in stereo.
+It doesn't route microphones per app or play one app on several devices at once. Apps it
+routes play in stereo.
 
 ### Microphone controls
 
@@ -87,10 +87,21 @@ so macOS gets the keys as usual.
 It doesn't use DDC/CI, which changes the monitor's own volume: on Apple Silicon that takes a
 private API, many monitors, adapters and docks ignore it, and DACs don't have it.
 
+### Equalizer (in the source build)
+
+The sliders icon next to each app opens its equalizer: ten bands from 31 Hz to 16 kHz, up to
+12 dB up or down, and presets for voices, bass, treble, films and late nights. The switch turns it
+off without losing the bands, and **Reset** puts them back at zero. The icon is blue while it
+changes the sound. Each app keeps its own on any output.
+
+Equalizing needs AudioRouter to play the app, as when you change its volume. An app at 100% on the
+default output with the equalizer off or flat goes back to macOS the next time it pauses. Bands next
+to each other add up, and if a boost would clip, the app is turned down just enough.
+
 ### Profiles (in the source build)
 
-Under **Profiles** in the panel, **Save Current…** keeps the output, volume
-and mute of every app in the list, plus the locked microphone if there is one.
+Under **Profiles** in the panel, **Save Current…** keeps the output, volume,
+mute and equalizer of every app in the list, plus the locked microphone if there is one.
 Click a profile to bring it all back. Apps that weren't in the list
 when you saved it keep their settings, and closed apps get theirs when they open. If a device
 isn't connected, the panel says so and the usual "When a Device Is Disconnected" choice applies

@@ -18,4 +18,10 @@ static inline void ar_atomic_add_u32(uint32_t *_Nonnull cell, uint32_t value) {
     __atomic_fetch_add(cell, value, __ATOMIC_RELAXED);
 }
 
+// Hands over whatever memory goes with the value: all that one side wrote before its exchange is
+// there for the other after its own.
+static inline uint32_t ar_atomic_exchange_u32(uint32_t *_Nonnull cell, uint32_t value) {
+    return __atomic_exchange_n(cell, value, __ATOMIC_ACQ_REL);
+}
+
 #endif

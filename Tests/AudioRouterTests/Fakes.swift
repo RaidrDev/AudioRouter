@@ -39,6 +39,7 @@ final class FakeRoute: AppRoute {
     let device: OutputDevice?
     let source: OutputDevice?
     var gain: Float
+    var equalizerGains = EqualizerSettings.flat
     var level: Float = 0.5
     private var io = ProcessRouter.DeviceIO()
     var stopStatus: OSStatus = noErr

@@ -340,7 +340,8 @@ struct ScatteredHoleDetector {
 final class AudioRenderer: @unchecked Sendable {
     /// Target linear gain, written by the UI.
     let gain: AtomicCell
-    /// Peak of the last buffer before gain, read by the level meter.
+    let equalizer: AppEqualizer
+    /// Peak of the last buffer before the equalizer and the gain, read by the level meter.
     let level = AtomicCell(Float(0))
     /// Number of callbacks so far; lets the owner notice a device that never calls back.
     let callbacks = AtomicCell(UInt32(0))
@@ -404,6 +405,7 @@ final class AudioRenderer: @unchecked Sendable {
         sources = .allocate(capacity: max(1, mix.count))
         self.stereoPair = stereoPair
         self.gain = AtomicCell(gain)
+        equalizer = AppEqualizer(sampleRate: Double(rate))
         maxGainStep = 1 / (rate * 0.015)
         limiterRelease = 1 - exp(-1 / (rate * 0.1))
         silenceLimit = rate / 2
@@ -424,8 +426,14 @@ final class AudioRenderer: @unchecked Sendable {
         samples.initialize(repeating: 0, count: 2)
         let list = AudioBufferList.allocate(maximumBuffers: 1)
         list[0] = AudioBuffer(mNumberChannels: 2, mDataByteSize: 8, mData: samples)
-        AudioRenderer(layout: TapLayout(firstBuffer: 0, bufferCount: 1, channelCount: 2), stereoPair: .standard, sampleRate: 48_000, gain: 1)
-            .render(input: list, output: list)
+        let renderer = AudioRenderer(layout: TapLayout(firstBuffer: 0, bufferCount: 1, channelCount: 2), stereoPair: .standard, sampleRate: 48_000, gain: 1)
+        renderer.render(input: list, output: list)
+        for preset in [EqualizerPreset.bass, .voice] {
+            renderer.equalizer.gains = preset.gains
+            _ = renderer.equalizer.beginBuffer(fades: true)
+            renderer.equalizer.process(&samples[0], &samples[1])
+            renderer.equalizer.endBuffer()
+        }
         free(list.unsafeMutablePointer)
         samples.deallocate()
     }()
@@ -467,6 +475,8 @@ final class AudioRenderer: @unchecked Sendable {
         if let right { frames = min(frames, right.frames) }
 
         let target = max(0, gain.float)
+        // Before the first sound there's nothing to fade from.
+        let isEqualizing = equalizer.beginBuffer(fades: hasHeardSound)
         var peak: Float = 0
 
         for frame in 0..<frames {
@@ -510,12 +520,20 @@ final class AudioRenderer: @unchecked Sendable {
                 currentGain = abs(delta) <= maxGainStep ? target : currentGain + (delta > 0 ? maxGainStep : -maxGainStep)
             }
 
-            // Boosting above 100%, or adding channels together, can exceed full scale. Turn the
-            // whole signal down just enough instead of letting the device clip it. Stereo at
-            // 100% or below is never touched.
-            let canExceed = currentGain * mixGain > 1
-            if canExceed, samplePeak * currentGain * limiter > 1 {
-                limiter = 1 / (samplePeak * currentGain)
+            // After everything that looks at the app's own sound: the meter, and the search for
+            // broken taps, that a filter still ringing would hide.
+            var outputPeak = samplePeak
+            if isEqualizing {
+                equalizer.process(&l, &r)
+                outputPeak = max(abs(l), abs(r))
+            }
+
+            // Boosting above 100%, equalizing, or adding channels together, can exceed full scale.
+            // Turn the whole signal down just enough instead of letting the device clip it. Stereo
+            // at 100% or below, without equalizer, is never touched.
+            let canExceed = isEqualizing || currentGain * mixGain > 1
+            if canExceed, outputPeak * currentGain * limiter > 1 {
+                limiter = 1 / (outputPeak * currentGain)
             } else if limiter < 1 {
                 limiter += (1 - limiter) * limiterRelease
                 if limiter > 0.9999 { limiter = 1 }
@@ -543,6 +561,7 @@ final class AudioRenderer: @unchecked Sendable {
             holeChecks.increment()
         }
         scattered.endBuffer(frames: frames)
+        if isEqualizing { equalizer.endBuffer() }
         level.float = peak
         if peak > Self.inaudible { sounded.increment() }
         silence.float = Float(zeros)

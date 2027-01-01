@@ -44,6 +44,7 @@ struct RouteCheck {
         try await wholeApp(defaultDevice: sixteen, target: two)
         try await followingTheDefault(first: two, second: sixteen)
         try await deviceVolume(on: two)
+        try await equalizer(on: two)
         try await transitions(first: two, second: sixteen)
         try await whenNothingWorks(first: two, second: sixteen)
         try await startingWithoutSound(first: two, second: sixteen)
@@ -332,6 +333,104 @@ struct RouteCheck {
         try await quit(player)
     }
 
+    // MARK: Equalizer
+
+    /// The player's tones, 1 kHz on the left and 500 Hz on the right, are the centres of two bands.
+    @MainActor static func equalizer(on device: OutputDevice) async throws {
+        Report.section("Equalizer")
+        try SystemAudioObject.setDefaultOutputDevice(device.objectID)
+        let store = AppPreferenceStore(defaults: UserDefaults(suiteName: "dev.raidr.audiorouter.routecheck.preferences")!)
+        store.save([:])
+        let services = AppServices(routing: RoutingManager(store: store))
+        services.start()
+        defer { services.routing.shutDown() }
+        let routing = services.routing
+        let recorder = try Recorder(device), monitor = try Monitor(device)
+        let player = try await launchPlayer()
+        defer { player.terminate() }
+        _ = try await playerProcess()
+        try await Task.sleep(for: .seconds(1))
+
+        func isSame(_ heard: Recorder.Heard, as original: Recorder.Heard) -> Bool {
+            heard.left.isTone(1000) && heard.right.isTone(500)
+                && abs(heard.left.peak - original.left.peak) < 0.005 && abs(heard.right.peak - original.right.peak) < 0.005
+        }
+        func decibels(_ gains: [Float], at frequency: Double) -> Double {
+            zip(EqualizerSettings.frequencies, gains).reduce(0) {
+                $0 + BandFilter(frequency: $1.0, gain: Double($1.1), sampleRate: device.format.sampleRate).response(at: frequency, sampleRate: device.format.sampleRate)
+            }
+        }
+        func gains(_ bands: [Int: Float]) -> [Float] { EqualizerSettings.flat.indices.map { bands[$0] ?? 0 } }
+
+        let original = await recorder.listenForTone()
+        Report.check(original.left.isTone(1000) && original.right.isTone(500) && routing.meterSample(for: playerID) == nil, "without equalizer it plays without a route (\(original))")
+        routing.setEqualizer(EqualizerSettings(.flat), for: playerID)
+        try await Task.sleep(for: .seconds(1))
+        var heard = await recorder.listenForTone()
+        Report.check(isSame(heard, as: original) && routing.meterSample(for: playerID) == nil, "on but flat, it still does, and sounds the same (\(heard))")
+
+        for (name, bands) in [("1 kHz up 6 dB", [5: 6]), ("1 kHz down 12 dB", [5: -12]), ("500 Hz up 6 dB", [4: 6]), ("1 kHz down and 500 Hz up", [5: -6, 4: 6])] as [(String, [Int: Float])] {
+            routing.setEqualizer(EqualizerSettings(isEnabled: true, gains: gains(bands)), for: playerID)
+            try await Task.sleep(for: .seconds(1))
+            heard = await recorder.listenForTone()
+            let left = 20 * log10(Double(heard.left.peak / original.left.peak)), right = 20 * log10(Double(heard.right.peak / original.right.peak))
+            let expected = (left: decibels(gains(bands), at: 1000), right: decibels(gains(bands), at: 500))
+            Report.check(heard.left.isTone(1000) && heard.right.isTone(500) && abs(left - expected.left) < 0.5 && abs(right - expected.right) < 0.5,
+                         String(format: "%@: 1 kHz changes %.2f dB (%.2f expected) and 500 Hz %.2f (%.2f)", name, left, expected.left, right, expected.right))
+        }
+        Report.check(routing.meterSample(for: playerID) != nil, "through a route")
+
+        // Every preset, and a band dragged up and down, without a click. The virtual machine cuts the
+        // sound by itself now and then, so as with the tones, only then it's done again.
+        let presets = EqualizerPreset.allCases.filter { $0 != .flat } + [.flat]
+        let loudest = (presets.map(\.gains) + [gains([5: 6])]).flatMap { gains in [1000.0, 500].map { decibels(gains, at: $0) } }.max()!
+        let limit = max(original.left.peak, original.right.peak) * Float(pow(10, loudest / 20)) * 1.1
+        var changes = Monitor.Heard()
+        for attempt in 0..<4 {
+            routing.setEqualizer(EqualizerSettings(.flat), for: playerID)
+            try await Task.sleep(for: .milliseconds(300))
+            monitor.restart()
+            for preset in presets {
+                routing.setEqualizer(EqualizerSettings(preset), for: playerID)
+                try await Task.sleep(for: .milliseconds(300))
+            }
+            for gain in Array(stride(from: Float(0), through: 6, by: 0.5)) + Array(stride(from: Float(6), through: 0, by: -0.5)) {
+                routing.setEqualizer(EqualizerSettings(isEnabled: true, gains: gains([5: gain])), for: playerID)
+                try await Task.sleep(for: .milliseconds(15))
+            }
+            try await Task.sleep(for: .milliseconds(500))
+            changes = monitor.heard
+            guard !changes.cuts.isEmpty || changes.missed > 0, attempt < 3 else { break }
+            Report.repeats += 1
+            Report.note("changing the presets again, the sound was cut (\(changes))")
+        }
+        Report.check(changes.cuts.isEmpty && changes.missed == 0 && changes.lastSound > 0.95, "changing presets and dragging a band never cuts or clicks (\(changes))")
+        Report.check(changes.peak < limit, "nor goes over the loudest of them (\(changes.peak) of \(limit))")
+
+        // Some 14 dB over a tone at a quarter of full scale: 1.25 without the limiter.
+        let loud = gains([4: 12, 5: 12])
+        monitor.restart()
+        routing.setEqualizer(EqualizerSettings(isEnabled: true, gains: loud), for: playerID)
+        try await Task.sleep(for: .seconds(1.5))
+        let limited = monitor.heard
+        Report.check(Double(original.left.peak) * pow(10, decibels(loud, at: 1000) / 20) > 1.1 && limited.peak <= 1.0001 && limited.lastPeak > 0.9,
+                     "a boost over full scale is turned down, not clipped by the device (\(limited.peak))")
+
+        var off = EqualizerSettings(.bass)
+        off.isEnabled = false
+        routing.setEqualizer(off, for: playerID)
+        try await Task.sleep(for: .seconds(2)) // The limiter lets go little by little.
+        heard = await recorder.listenForTone()
+        Report.check(isSame(heard, as: original), "turned off, it sounds the same as without a route at once (\(heard))")
+        kill(player.processIdentifier, SIGUSR1)
+        try await Task.sleep(for: .seconds(2))
+        kill(player.processIdentifier, SIGUSR2)
+        try await Task.sleep(for: .seconds(2))
+        heard = await recorder.listenForTone()
+        Report.check(isSame(heard, as: original) && routing.meterSample(for: playerID) == nil, "and after a pause, macOS plays it by itself again (\(heard))")
+        try await quit(player)
+    }
+
     // MARK: Changes while it plays
 
     /// Nothing here is measured twice. At half volume, anything over it is macOS playing the app.
@@ -423,6 +522,7 @@ struct RouteCheck {
         private(set) var isRunning = false
         init(_ route: ProcessRouter) { self.route = route }
         var gain: Float { get { route.gain } set { route.gain = newValue } }
+        var equalizerGains: [Float] { get { route.equalizerGains } set { route.equalizerGains = newValue } }
         var level: Float { 0 }
         var callbackCount: UInt32 { 0 }
         var cutCount: UInt32 { 0 }

@@ -271,6 +271,30 @@ struct ScreenshotBackground: View {
     }
 }
 
+/// Offscreen AppKit windows draw native switches in gray even when they are on.
+/// Keep the native control and show its active appearance when taking screenshots.
+struct ScreenshotSwitchStyle: ToggleStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Toggle(configuration)
+            .toggleStyle(.switch)
+            .overlay {
+                if configuration.isOn {
+                    Capsule()
+                        .fill(Color.accentColor)
+                        .overlay(alignment: .trailing) {
+                            Capsule()
+                                .fill(.white)
+                                .frame(width: 26, height: 16)
+                                .padding(.trailing, 2)
+                        }
+                        .frame(width: 42, height: 20)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+            }
+    }
+}
+
 @MainActor final class UpdaterController: ObservableObject {
     @Published var canCheckForUpdates = true
     var availableVersion: String?
@@ -362,7 +386,7 @@ struct Scenario {
         let work = AudioProfile(name: isSpanish ? "Trabajo" : "Work", apps: [
             "com.apple.Music": AppPreference(deviceUID: device.uid, deviceName: device.name, volume: 0.65),
         ], trigger: .init(uid: device.uid, name: device.name))
-        let others = (isSpanish ? ["Cine", "Reunión", "Un perfil con un nombre muy largo"] : ["Movies", "Meeting", "A profile with a very long name"])
+        let others = (isSpanish ? ["Cine", "Reunión", "Noche"] : ["Movies", "Meeting", "Night"])
             .map { AudioProfile(name: $0) }
         return ProfileLibrary(profiles: [work] + others, lastAppliedID: work.id)
     }

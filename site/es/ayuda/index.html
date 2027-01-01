@@ -31,10 +31,12 @@
 <link rel="apple-touch-icon" href="/assets/icon-256.png">
 <link rel="preload" href="/assets/fonts/hanken-grotesk.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/styles.css">
+<meta name="robots" content="noindex">
 </head>
 <body>
 <a class="skip-link" href="#main">Saltar al contenido</a>
 <header class="site-header">
+<p class="draft" role="note">Borrador de la versión 0.5.0. La descarga sigue siendo la 0.4.1.</p>
 
   <div class="wrap">
     <a class="brand" href="/es/"><img src="/assets/favicon-64.png" alt="" width="34" height="34">AudioRouter</a>
@@ -49,13 +51,13 @@
 </header>
 <main id="main" tabindex="-1">
 <div class="wrap page">
-<nav class="toc" aria-labelledby="toc"><p id="toc">En esta página</p><ul><li><a href="#dos-salidas">Spotify por los auriculares y Chrome por los altavoces</a></li><li><a href="#volumen-de-una-app">Baja o silencia una sola app</a></li><li><a href="#microfono">Elige y silencia el micrófono</a></li><li><a href="#permiso">El permiso para grabar audio</a></li><li><a href="#problemas">Si algo no funciona</a></li><li><a href="#limites">Qué no puede hacer</a></li><li><a href="#requisitos">Requisitos</a></li><li><a href="#actualizaciones">Actualizaciones</a></li><li><a href="#desinstalar">Desinstalar</a></li></ul></nav>
+<nav class="toc" aria-labelledby="toc"><p id="toc">En esta página</p><ul><li><a href="#dos-salidas">Spotify por los auriculares y Chrome por los altavoces</a></li><li><a href="#volumen-de-una-app">Baja o silencia una sola app</a></li><li><a href="#ajustes">Abre y personaliza el mezclador</a></li><li><a href="#volumen-por-software">Controla el volumen de monitores y DAC</a></li><li><a href="#ecualizador">Ecualiza una app</a></li><li><a href="#perfiles">Guarda y aplica perfiles</a></li><li><a href="#microfono">Elige y silencia el micrófono</a></li><li><a href="#permiso">El permiso para grabar audio</a></li><li><a href="#problemas">Si algo no funciona</a></li><li><a href="#limites">Qué no puede hacer</a></li><li><a href="#requisitos">Requisitos</a></li><li><a href="#actualizaciones">Actualizaciones</a></li><li><a href="#desinstalar">Desinstalar</a></li></ul></nav>
 <article class="prose">
 <h1>Ayuda</h1>
 
 <h2 id="dos-salidas">Spotify por los auriculares y Chrome por los altavoces</h2>
 <ol>
-  <li>Conecta los auriculares y haz clic en el icono del altavoz de la barra de menús. Las dos salidas aparecen en la parte de arriba del panel.</li>
+  <li>Conecta los auriculares y haz clic en el icono de AudioRouter en la barra de menús. Las dos salidas aparecen en la parte de arriba del panel.</li>
   <li>Reproduce algo en Spotify y en Chrome. Si alguna aún no está sonando, usa «Añadir app».</li>
   <li>En el menú que hay junto a Spotify, elige los auriculares.</li>
   <li>En el menú que hay junto a Google Chrome, elige los altavoces del Mac.</li>
@@ -65,15 +67,35 @@
 
 <h2 id="volumen-de-una-app">Baja o silencia una sola app</h2>
 <ol>
-  <li>Haz clic en el icono del altavoz de la barra de menús y busca la app. Si aún no está sonando, usa «Añadir app».</li>
-  <li>Arrastra su control de volumen, o haz clic en el altavoz que tiene al lado para silenciarla.</li>
+  <li>Haz clic en el icono de AudioRouter en la barra de menús y busca la app. Si aún no está sonando, usa «Añadir app».</li>
+  <li>Arrastra su control de volumen o haz clic en el porcentaje para escribir un valor de hasta el 200 % y pulsa Retorno. Haz clic en el altavoz junto a la app para silenciarla.</li>
 </ol>
 <p>Las demás apps y el volumen del propio Mac se quedan como estaban. No hace falta elegir una salida: con «Predeterminado del sistema», la app sigue la salida que use el Mac en cada momento y conserva allí su volumen.</p>
-<p><strong>Para volver atrás,</strong> haz clic otra vez en el altavoz para quitar el silencio, o arrastra el control hasta la marca, que es el 100 %. Una app al 100 % con «Predeterminado del sistema» suena como si AudioRouter no estuviera.</p>
+<p><strong>Para volver atrás,</strong> haz clic otra vez en el altavoz para quitar el silencio o lleva el control a la marca del 100 %. Con «Predeterminado del sistema», una app al 100 % puede sonar directamente a través de macOS cuando el ecualizador y el volumen por software no alteran su sonido.</p>
+
+<h2 id="ajustes">Abre y personaliza el mezclador</h2>
+<p>Haz clic en el engranaje del panel de la barra de menús para abrir la ventana de <strong>Ajustes</strong>. En <strong>General</strong> puedes elegir el tema del sistema, claro u oscuro, uno de los cuatro iconos de la barra de menús y el tamaño compacto o cómodo. El panel usa el fondo translúcido del Mac y controles Liquid Glass en macOS 26 o posterior. Incluye medidores de nivel por segmentos para las apps que gestiona AudioRouter.</p>
+<p>Desplázate sobre el icono de la barra de menús para ajustar el volumen de la salida predeterminada. En la lista de apps, desplázate en horizontal sobre un control para ajustar el volumen y en vertical para recorrer la lista.</p>
+<img src="/assets/settings-es.webp" width="600" height="452" alt="Pestaña General de la ventana de Ajustes, con controles de tema, icono de la barra de menús y tamaño del panel" loading="lazy">
+
+<h2 id="volumen-por-software">Controla el volumen de monitores y DAC</h2>
+<p>Usa el deslizador, el porcentaje o el botón de silencio de la salida en el panel para controlar monitores HDMI y DisplayPort y DAC USB sin control de volumen por hardware. AudioRouter recuerda el nivel de cada dispositivo y atenúa por software las apps que suenan por él. Para bajar del 100 % o silenciar el dispositivo necesita permiso para grabar el audio del sistema. Al cerrar AudioRouter, el dispositivo vuelve al volumen máximo.</p>
+<p>Para usar las teclas de volumen cuando uno de estos dispositivos sea la salida predeterminada, activa <strong>Controlar monitores y DAC</strong> en <strong>Ajustes → Micrófono y atajos</strong> y permite AudioRouter en <strong>Ajustes del Sistema → Privacidad y seguridad → Accesibilidad</strong>. La opción viene desactivada. Los controles del panel funcionan sin permiso de Accesibilidad.</p>
+<img src="/assets/software-es.webp" width="460" height="375" alt="Mezclador con un control de volumen para un monitor LG y un DAC USB silenciado" loading="lazy">
+<p>Los dispositivos agregados y de salida múltiple no tienen un deslizador propio. En esas salidas, el panel muestra <strong>El volumen se ajusta en el dispositivo</strong>.</p>
+
+<h2 id="ecualizador">Ecualiza una app</h2>
+<p>Haz clic en el icono de deslizadores en la fila de la app. Ajusta diez bandas de 31 Hz a 16 kHz, hasta 12 dB en cada dirección, o elige uno de los seis preajustes. Usa el interruptor para escuchar el sonido original sin perder los ajustes o pulsa <strong>Restablecer</strong> para devolver todas las bandas a cero. La ecualización acompaña a la app al cambiar de salida y puedes guardarla en un perfil.</p>
+<img src="/assets/equalizer-es.webp" width="380" height="345" alt="Ecualizador de Música activado, con diez bandas y el preajuste Graves seleccionado" loading="lazy">
+
+<h2 id="perfiles">Guarda y aplica perfiles</h2>
+<p>En la sección <strong>Perfiles</strong> del mezclador, pulsa <strong>Guardar actual…</strong> para guardar la salida, el volumen, el silencio y el ecualizador de las apps de la lista, además del micrófono fijado si lo hay. Haz clic en un perfil para recuperar esos ajustes. Las apps cerradas los recuperan al abrirse.</p>
+<p>En <strong>Ajustes → Perfiles</strong> puedes cambiar el nombre de un perfil, actualizarlo o borrarlo, y elegir una salida en <strong>Aplicar al conectar</strong> para que se aplique automáticamente cuando se conecte el dispositivo.</p>
+<img src="/assets/profiles-es.webp" width="460" height="438" alt="Mezclador con los perfiles guardados y el botón Guardar actual en la sección Perfiles" loading="lazy">
 
 <h2 id="microfono">Elige y silencia el micrófono</h2>
 <p>Abre el panel y elige <strong>Micrófono → Fijar…</strong> para mantener el micro del Mac o un micro USB como entrada del sistema. Si lo desconectas, macOS usa otro hasta que vuelva. Para dejar de fijarlo, elige <strong>Usar la entrada del sistema</strong>. Las apps que abren directamente el micro de los auriculares Bluetooth aún pueden activar el modo llamada.</p>
-<p>Usa <strong>Silenciar</strong> en el panel o activa <strong>Atajo para silenciar el micrófono</strong> en el menú de ajustes. Puedes elegir Control–Mayúsculas–Comando–M u Opción–Mayúsculas–Comando–M. Si cambias de entrada, el dispositivo sigue silenciado. En algunos dispositivos aparece <strong>No se puede silenciar</strong>.</p>
+<p>Usa <strong>Silenciar</strong> en el panel o activa <strong>Atajo para silenciar el micrófono</strong> en <strong>Ajustes → Micrófono y atajos</strong>. Puedes elegir Control–Mayúsculas–Comando–M u Opción–Mayúsculas–Comando–M. Si cambias de entrada, el dispositivo sigue silenciado. En algunos dispositivos aparece <strong>No se puede silenciar</strong>.</p>
 
 <h2 id="permiso">El permiso para grabar audio</h2>
 <p>La primera vez que eliges un dispositivo o cambias el volumen de una app, macOS pregunta si AudioRouter puede grabar el audio del sistema. No existe un permiso más limitado para mover el sonido: para reproducir una app en otro sitio, AudioRouter tiene que leer antes su audio. Lo pasa directamente al dispositivo, sin guardarlo ni enviarlo a ninguna parte.</p>
@@ -89,22 +111,19 @@
 <p>La lista muestra las apps que están reproduciendo algo y las que ya configuraste. Reproduce algo en la app, o usa «Añadir app» para configurarla de antemano.</p>
 <h3>El dispositivo que elegí no está conectado</h3>
 <p>AudioRouter espera dos segundos en silencio, por si fue un corte breve. Después la app suena por la salida predeterminada del Mac, que pueden ser los altavoces, con el volumen que le habías puesto, pero nunca por encima del 100 %. Cuando el dispositivo vuelve, la app regresa a él con el volumen que tenía allí.</p>
-<p>Si prefieres que no la oiga nadie, elígelo antes de desconectar: abre el menú de ajustes del panel, entra en «Si se desconecta un dispositivo» y marca «Quedarse en silencio hasta que vuelva». Ahí también puedes elegir otra salida.</p>
+<p>Si prefieres que no la oiga nadie, elígelo antes de desconectar: abre Ajustes → General desde el engranaje, entra en «Si se desconecta un dispositivo» y marca «Silenciar hasta que vuelva». Ahí también puedes elegir otra salida.</p>
 <h3>Dice que no se pudo enrutar la app</h3>
 <p>Haz clic en «Reintentar». Si no basta, desconecta el dispositivo y vuelve a conectarlo, o elige otra salida y vuelve a la anterior. Si sigue pasando, <a href="https://github.com/RaidrDev/AudioRouter/issues">cuéntanos</a> qué dispositivo es y tu versión de macOS.</p>
-<h3>Un dispositivo no tiene control de volumen</h3>
-<p>Muchos monitores y algunas interfaces de audio no dejan que el Mac cambie su volumen. Usa los controles del propio dispositivo o el volumen de cada app en AudioRouter.</p>
 <h3>Se corta el principio de un sonido tras una pausa larga</h3>
 <p>Después de 30 segundos en silencio, AudioRouter libera el dispositivo para que el Mac pueda entrar en reposo. Algunos dispositivos, sobre todo los Bluetooth, tardan un momento en volver a activarse.</p>
 
 <h3>Una app vuelve a reproducir sin sonido tras una pausa</h3>
-<p>En macOS 26, AudioRouter intenta recuperar el sonido si la app sigue muda al reanudar la reproducción. Si el panel sigue indicando que espera sonido, prueba a seleccionar de nuevo la salida.</p>
+<p>En macOS 26, AudioRouter intenta reparar la ruta si la app sigue muda al reanudar la reproducción o si los huecos repetidos en los búferes provocan chasquidos. Si el panel sigue indicando que espera sonido, prueba a seleccionar de nuevo la salida.</p>
 
 <h2 id="limites">Qué no puede hacer</h2>
 <ul>
   <li>No enruta micrófonos por app. En una videollamada mueve lo que oyes, no lo que dices.</li>
   <li>Reproduce cada app en un dispositivo, no en varios a la vez.</li>
-  <li>No tiene ecualizador ni efectos.</li>
   <li>El sonido envolvente se reproduce en estéreo en las apps que enruta.</li>
   <li>No está en la Mac App Store, porque este tipo de captura de audio no es fiable dentro de su entorno aislado.</li>
 </ul>
@@ -113,12 +132,12 @@
 <p>macOS 14.4 o posterior, en Apple Silicon o Intel. La probamos en macOS 15 y 26.</p>
 
 <h2 id="actualizaciones">Actualizaciones</h2>
-<p>AudioRouter busca versiones nuevas y pregunta antes de instalarlas. También puedes usar «Buscar actualizaciones…» en el menú de ajustes. Cada actualización va firmada y la app rechaza las que no lo estén. Todas las versiones están en <a href="https://github.com/RaidrDev/AudioRouter/releases">GitHub</a>.</p>
+<p>AudioRouter busca versiones nuevas y pregunta antes de instalarlas. Para buscar manualmente, abre <strong>Ajustes → Actualizaciones y acerca de</strong> y pulsa <strong>Buscar actualizaciones…</strong>. Cada actualización va firmada y la app rechaza las que no lo estén. Todas las versiones están en <a href="https://github.com/RaidrDev/AudioRouter/releases">GitHub</a>.</p>
 
 <h2 id="desinstalar">Desinstalar</h2>
 <ol>
-  <li>Si activaste «Iniciar con el sistema», desactívalo en el menú de ajustes de AudioRouter.</li>
-  <li>Elige «Salir de AudioRouter» en su menú de ajustes. Todas las apps vuelven a la salida predeterminada del Mac.</li>
+  <li>Si activaste «Iniciar con el sistema», desactívalo en Ajustes → General.</li>
+  <li>Pulsa «Salir de AudioRouter» en la parte inferior de la ventana de Ajustes. Todas las apps vuelven a la salida predeterminada del Mac.</li>
   <li>Mueve AudioRouter de Aplicaciones a la papelera.</li>
 </ol>
 <p>Para borrar también sus preferencias y su caché, ejecuta esto en Terminal:</p>

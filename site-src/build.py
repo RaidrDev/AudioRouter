@@ -26,7 +26,7 @@ LEGACY_RELEASE_TAGS = {"0.1.0": "v0.1.1"}
 # The oldest version that does what the pages say. Raise it when the copy mentions something
 # new. While the updater still offers an older one, every page says it's a draft and
 # site/vercel.json refuses to deploy it to production.
-DESCRIBES = "0.4.1"
+DESCRIBES = "0.5.0"
 PAGES = {
     "index": {"en": "/", "es": "/es/"},
     "help": {"en": "/help/", "es": "/es/ayuda/"},
@@ -39,7 +39,10 @@ ICONS = {
     "star": '<path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.6l6.2-.9z"/>',
     "globe": '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/>',
 }
-PICTURES = ("panel", "volume", "ahead", "missing")
+PICTURES = {
+    "index": ("panel", "volume", "ahead", "missing"),
+    "help": ("settings", "software", "equalizer", "profiles"),
+}
 
 
 def fill(template, values):
@@ -168,12 +171,12 @@ def build():
                 "head_extra": "", "draft_notice": draft_notice(strings, offer),
                 "robots": "" if is_ready(offer) else '<meta name="robots" content="noindex">\n',
             }
+            for picture in PICTURES.get(page, ()):
+                width, height = webp_size(SITE / f"assets/{picture}-{lang}.webp")
+                # Rendered at three times its size.
+                values[f"{picture}_image"] = f'src="/assets/{picture}-{lang}.webp" width="{width // 3}" height="{height // 3}"'
             if page == "index":
                 content = (SOURCE / "pages/index.html").read_text()
-                for picture in PICTURES:
-                    width, height = webp_size(SITE / f"assets/{picture}-{lang}.webp")
-                    # Rendered at three times its size.
-                    values[f"{picture}_image"] = f'src="/assets/{picture}-{lang}.webp" width="{width // 3}" height="{height // 3}"'
                 values |= {
                     "title": strings["index_title"], "description": strings["index_description"],
                     "head_extra": structured_data(strings, offer, lang),

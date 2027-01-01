@@ -1,6 +1,6 @@
 #!/bin/bash
 # Renders the real panel in English and Spanish, light and dark, into build/snapshots.
-# --check only makes sure that it still compiles, in a few seconds. --publish updates the website.
+# --check type-checks the renderer. --publish updates local website and README assets.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -58,6 +58,10 @@ for language in ("en", "es"):
     publish("volume", language, "volume")
     publish("prepared", language, "ahead")
     publish("missing", language, "missing")
+    publish("settings", language, "settings", apps_only=False)
+    publish("software", language, "software", apps_only=False)
+    publish("popover-equalizer", language, "equalizer", apps_only=False)
+    publish("profiles", language, "profiles", apps_only=False)
 dark = Image.open(f"{sys.argv[1]}/panel-main-dark-en.png")
 dark.resize((920, dark.height * 920 // dark.width), Image.LANCZOS).save("docs/screenshot.png", optimize=True)
 PY

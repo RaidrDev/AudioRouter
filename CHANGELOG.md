@@ -6,12 +6,15 @@ Versions follow [Semantic Versioning](https://semver.org). Dates are year-month-
 
 ### Added
 
-- Redesigned the menu bar panel with Liquid Glass on macOS 26 and later, translucent
-  controls on earlier versions and a compact mixer with one row per app.
-- Open the dedicated Settings window from the gear in the panel.
+- Redesigned the menu bar as a compact mixer with one row per app, segmented level meters,
+  a native translucent background and Liquid Glass controls on macOS 26 and later.
+- Open the dedicated Settings window from the gear in the panel. Choose the theme,
+  one of four menu bar icons and the panel size in General.
 - Scroll over volume sliders to adjust them. In the app list, scroll horizontally to
-  change volume and vertically to browse apps.
-- Boost individual apps up to 200% of their original volume.
+  change volume and vertically to browse apps. Scroll over the menu bar icon to adjust
+  the default output.
+- Click an app or device's volume percentage to edit it in place. The maximum boost for
+  an app has increased from 150% to 200%.
 - Equalizer for each app, with ten bands from 31 Hz to 16 kHz, six presets and a switch to
   compare with the original sound. While it's off or flat, the sound isn't touched.
 - Profiles: save the outputs, volumes, mutes and equalizers of your apps, with the locked
@@ -32,10 +35,15 @@ Versions follow [Semantic Versioning](https://semver.org). Dates are year-month-
 - On macOS 26, a routed app that plays silence for a few seconds could stay mute for up to
   half a minute when its sound came back. After silences of up to about 25 seconds,
   AudioRouter now tries to bring it back within about 10.
-- On macOS 26, after a very short freeze, a routed app could crackle until its route was made
-  again, all the time or on and off. AudioRouter now notices within a few seconds and fixes it.
+- On macOS 26, a very short freeze can leave recurring gaps in some or all of a tap's audio
+  buffers, causing crackling. AudioRouter detects those patterns and rebuilds the route.
+  Isolated brief cuts don't count as recurring gaps.
 - Changing the volume of an app that plays on an output it picked itself no longer moves it to the
   default output.
+
+### Changed
+
+- The privacy pages explain how the website uses Cloudflare Web Analytics.
 
 ## [0.4.1] - 2026-12-30
 

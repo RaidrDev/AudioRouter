@@ -62,11 +62,17 @@ export async function testHome(open, base) {
         && getComputedStyle(document.activeElement).outlineStyle === 'none'`));
       await tab();
       assert(await focused('.hero a'));
-      for (let count = 1; count <= 3; count++) {
+      const features = await evaluate('document.querySelectorAll(".tour details").length');
+      for (let count = 1; count <= features; count++) {
         await tab();
-        assert(await evaluate('!!document.activeElement.querySelector(":scope > h3")'));
+        assert(await focused('.tour summary'));
         await press(' ', 'Space', 32);
         assert.equal(await evaluate('document.querySelectorAll(".tour details[open]").length'), count);
+        const hasGuide = await evaluate('!!document.activeElement.closest("details").querySelector("a")');
+        if (hasGuide) {
+          await tab();
+          assert(await focused('.tour details a'));
+        }
       }
       await tab();
       assert(await focused('.guides a'));

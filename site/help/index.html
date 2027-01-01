@@ -31,10 +31,12 @@
 <link rel="apple-touch-icon" href="/assets/icon-256.png">
 <link rel="preload" href="/assets/fonts/hanken-grotesk.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/styles.css">
+<meta name="robots" content="noindex">
 </head>
 <body>
 <a class="skip-link" href="#main">Skip to content</a>
 <header class="site-header">
+<p class="draft" role="note">Draft for version 0.5.0. The download is still 0.4.1.</p>
 
   <div class="wrap">
     <a class="brand" href="/"><img src="/assets/favicon-64.png" alt="" width="34" height="34">AudioRouter</a>
@@ -49,13 +51,13 @@
 </header>
 <main id="main" tabindex="-1">
 <div class="wrap page">
-<nav class="toc" aria-labelledby="toc"><p id="toc">On this page</p><ul><li><a href="#two-outputs">Spotify on the headphones, Chrome on the speakers</a></li><li><a href="#one-app-volume">Turn down or mute one app</a></li><li><a href="#microphone">Choose and mute your microphone</a></li><li><a href="#permission">The audio recording permission</a></li><li><a href="#problems">If something doesn't work</a></li><li><a href="#limits">What it can't do</a></li><li><a href="#requirements">Requirements</a></li><li><a href="#updates">Updates</a></li><li><a href="#uninstall">Uninstall</a></li></ul></nav>
+<nav class="toc" aria-labelledby="toc"><p id="toc">On this page</p><ul><li><a href="#two-outputs">Spotify on the headphones, Chrome on the speakers</a></li><li><a href="#one-app-volume">Turn down or mute one app</a></li><li><a href="#settings">Open and personalize the mixer</a></li><li><a href="#software-volume">Control monitor and DAC volume</a></li><li><a href="#equalizer">Equalize an app</a></li><li><a href="#profiles">Save and apply profiles</a></li><li><a href="#microphone">Choose and mute your microphone</a></li><li><a href="#permission">The audio recording permission</a></li><li><a href="#problems">If something doesn't work</a></li><li><a href="#limits">What it can't do</a></li><li><a href="#requirements">Requirements</a></li><li><a href="#updates">Updates</a></li><li><a href="#uninstall">Uninstall</a></li></ul></nav>
 <article class="prose">
 <h1>Help</h1>
 
 <h2 id="two-outputs">Spotify on the headphones, Chrome on the speakers</h2>
 <ol>
-  <li>Connect the headphones and click the speaker icon in the menu bar. Both outputs appear at the top of the panel.</li>
+  <li>Connect the headphones and click the AudioRouter icon in the menu bar. Both outputs appear at the top of the panel.</li>
   <li>Play something in Spotify and in Chrome. If one isn't playing yet, use Add App.</li>
   <li>In the menu next to Spotify, choose the headphones.</li>
   <li>In the menu next to Google Chrome, choose the Mac's speakers.</li>
@@ -65,15 +67,35 @@
 
 <h2 id="one-app-volume">Turn down or mute one app</h2>
 <ol>
-  <li>Click the speaker icon in the menu bar and find the app. If it isn't playing yet, use Add App.</li>
-  <li>Drag its slider, or click the speaker next to it to mute it.</li>
+  <li>Click the AudioRouter icon in the menu bar and find the app. If it isn't playing yet, use Add App.</li>
+  <li>Drag its slider or click the percentage to type a value up to 200% and press Return. Click the speaker next to the app to mute it.</li>
 </ol>
 <p>The other apps and the Mac's own volume stay as they were. You don't have to choose an output: with System Default, the app follows whichever output your Mac is using and keeps its volume there.</p>
-<p><strong>To go back,</strong> click the speaker again to unmute, or drag the slider to the mark, which is 100%. An app at 100% on System Default plays as if AudioRouter weren't there.</p>
+<p><strong>To go back,</strong> click the speaker again to unmute, or set the slider to the 100% mark. On System Default, an app at 100% can play directly through macOS when the equalizer and software volume aren't changing its sound.</p>
+
+<h2 id="settings">Open and personalize the mixer</h2>
+<p>Click the gear in the menu bar panel to open the separate <strong>Settings</strong> window. In <strong>General</strong>, choose the system, light or dark theme, one of four menu bar icons and the compact or comfortable panel size. The panel uses the Mac’s translucent background and Liquid Glass controls on macOS 26 and later. It has segmented level meters for apps AudioRouter is handling.</p>
+<p>Scroll over the menu bar icon to adjust the default output’s volume. In the app list, scroll horizontally over a slider to change its volume and vertically to browse apps.</p>
+<img src="/assets/settings-en.webp" width="600" height="452" alt="General tab of the separate Settings window, with theme, menu bar icon and panel size controls" loading="lazy">
+
+<h2 id="software-volume">Control monitor and DAC volume</h2>
+<p>Use the output slider, percentage or mute button in the panel for HDMI and DisplayPort monitors and USB DACs that lack hardware volume control. AudioRouter remembers the level for each device and lowers the apps playing through it in software. Below 100% or when muted, it needs the system audio recording permission. Quitting AudioRouter restores the device to full volume.</p>
+<p>To use your keyboard’s volume keys when one of these devices is the default output, enable <strong>Control Monitors and DACs</strong> in <strong>Settings → Microphone &amp; Shortcuts</strong> and allow AudioRouter in <strong>System Settings → Privacy &amp; Security → Accessibility</strong>. The option is off by default. The panel controls work without Accessibility permission.</p>
+<img src="/assets/software-en.webp" width="460" height="375" alt="Mixer with a volume slider for an LG monitor and a muted USB DAC" loading="lazy">
+<p>Aggregate and multi-output devices have no volume slider of their own. The panel shows <strong>Volume is set on the device</strong> for those outputs.</p>
+
+<h2 id="equalizer">Equalize an app</h2>
+<p>Click the sliders icon in an app’s row. Adjust ten bands from 31 Hz to 16 kHz, up to 12 dB in either direction, or start with one of six presets. Use the switch to hear the original sound without losing your settings, or choose <strong>Reset</strong> to return all bands to zero. The equalizer follows the app to any output and can be saved in a profile.</p>
+<img src="/assets/equalizer-en.webp" width="380" height="345" alt="Equalizer for Music switched on, with ten band sliders and the Bass Boost preset selected" loading="lazy">
+
+<h2 id="profiles">Save and apply profiles</h2>
+<p>Under <strong>Profiles</strong> in the mixer, choose <strong>Save Current…</strong> to save each listed app’s output, volume, mute and equalizer, along with a locked microphone if you have one. Click a profile to restore those settings. Closed apps pick them up when they open.</p>
+<p>In <strong>Settings → Profiles</strong>, you can rename, update or delete a profile and choose an output under <strong>Apply When Connected</strong> to apply it automatically when that device connects.</p>
+<img src="/assets/profiles-en.webp" width="460" height="438" alt="Mixer showing saved profiles and the Save Current button under Profiles" loading="lazy">
 
 <h2 id="microphone">Choose and mute your microphone</h2>
 <p>Open the panel and choose <strong>Microphone → Lock to…</strong> to keep your Mac or USB mic as the system input. If it disconnects, macOS picks a fallback until it returns. Choose <strong>Follow System Input</strong> to unlock. Apps that open the Bluetooth headset mic directly can still trigger call mode.</p>
-<p>Use <strong>Mute</strong> in the panel or enable <strong>Microphone Mute Shortcut</strong> in the settings menu. Choose Control–Shift–Command–M or Option–Shift–Command–M. Mute stays with the device when you switch inputs. Some devices show <strong>Mute unavailable</strong>.</p>
+<p>Use <strong>Mute</strong> in the panel or enable <strong>Microphone Mute Shortcut</strong> in <strong>Settings → Microphone &amp; Shortcuts</strong>. Choose Control–Shift–Command–M or Option–Shift–Command–M. Mute stays with the device when you switch inputs. Some devices show <strong>Mute unavailable</strong>.</p>
 
 <h2 id="permission">The audio recording permission</h2>
 <p>The first time you choose a device or change the volume of an app, macOS asks whether AudioRouter can record system audio. There's no narrower permission for moving sound: to play an app somewhere else, AudioRouter has to read its audio first. It passes it straight to the device, without saving it or sending it anywhere.</p>
@@ -89,22 +111,19 @@
 <p>The list shows apps that are playing something, plus the ones you've already set up. Start playing something in the app, or use Add App to set it up in advance.</p>
 <h3>The device I chose isn't connected</h3>
 <p>AudioRouter waits two seconds in silence, in case it was a short dropout. Then the app plays on the Mac's default output, which may be the speakers, at the volume you had set for it but never above 100%. When the device is back, the app returns to it, at the volume it had there.</p>
-<p>If you'd rather nobody heard it, choose that before you disconnect: open the settings menu in the panel, then “When a Device Is Disconnected”, and pick “Stay Silent Until It's Back”. You can also pick another output there.</p>
+<p>If you'd rather nobody heard it, choose that before you disconnect: open Settings → General from the gear, then “When a Device Is Disconnected”, and pick “Stay Silent Until It's Back”. You can also pick another output there.</p>
 <h3>It says the app couldn't be routed</h3>
 <p>Click Try Again. If that doesn't help, disconnect the device and connect it again, or choose another output and go back. If it keeps happening, <a href="https://github.com/RaidrDev/AudioRouter/issues">tell us</a> which device it is and your macOS version.</p>
-<h3>A device has no volume slider</h3>
-<p>Many monitors and some audio interfaces don't let the Mac change their volume. Use the device's own controls, or the volume of each app in AudioRouter.</p>
 <h3>The start of a sound is cut off after a long pause</h3>
 <p>After 30 seconds of silence, AudioRouter releases the device so your Mac can sleep. Some devices, especially Bluetooth ones, take a moment to wake up again.</p>
 
 <h3>A routed app comes back silent after a pause</h3>
-<p>On macOS 26, AudioRouter tries to restore the route if it stays silent after playback resumes. If it still says it’s waiting for sound, try selecting the output again.</p>
+<p>On macOS 26, AudioRouter tries to repair the route when playback resumes but stays silent, or when recurring gaps in audio buffers cause crackling. If the panel keeps saying it’s waiting for sound, try selecting the output again.</p>
 
 <h2 id="limits">What it can't do</h2>
 <ul>
   <li>It doesn't route microphones per app. In a video call, it moves what you hear, not what you say.</li>
   <li>It plays each app on one device, not on several at once.</li>
-  <li>It has no equalizer or effects.</li>
   <li>Surround sound is played in stereo for the apps it routes.</li>
   <li>It isn't on the Mac App Store, because this kind of audio capture isn't dependable inside the App Store's sandbox.</li>
 </ul>
@@ -113,12 +132,12 @@
 <p>macOS 14.4 or later, on Apple Silicon or Intel. We test on macOS 15 and 26.</p>
 
 <h2 id="updates">Updates</h2>
-<p>AudioRouter checks for new versions and asks before installing them. You can also use “Check for Updates…” in the settings menu. Each update is signed, and the app rejects any that isn't. Every version is on <a href="https://github.com/RaidrDev/AudioRouter/releases">GitHub</a>.</p>
+<p>AudioRouter checks for new versions and asks before installing them. To check manually, open <strong>Settings → Updates &amp; About</strong> and choose <strong>Check for Updates…</strong>. Each update is signed, and the app rejects any that isn't. Every version is on <a href="https://github.com/RaidrDev/AudioRouter/releases">GitHub</a>.</p>
 
 <h2 id="uninstall">Uninstall</h2>
 <ol>
-  <li>If you turned on Launch at Login, turn it off in AudioRouter's settings menu.</li>
-  <li>Choose Quit AudioRouter in its settings menu. Every app goes back to the Mac's default output.</li>
+  <li>If you turned on Launch at Login, turn it off in Settings → General.</li>
+  <li>Click Quit AudioRouter at the bottom of the Settings window. Every app goes back to the Mac's default output.</li>
   <li>Move AudioRouter from Applications to the Trash.</li>
 </ol>
 <p>To remove its preferences and cache too, run this in Terminal:</p>

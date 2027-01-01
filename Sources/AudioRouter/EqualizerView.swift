@@ -87,7 +87,11 @@ private struct EqualizerEditor: View {
             }
             Spacer(minLength: 0)
             Toggle("Equalizer", isOn: Binding(get: { isOn }, set: { on in turn(on) }))
+                #if SCREENSHOT_MODE
+                .toggleStyle(ScreenshotSwitchStyle())
+                #else
                 .toggleStyle(.switch)
+                #endif
                 .labelsHidden()
                 .controlSize(.small)
                 .help("Turn it off to hear the app as it is. The bands are kept.")

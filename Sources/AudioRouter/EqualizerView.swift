@@ -57,51 +57,59 @@ private struct EqualizerEditor: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 8) {
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("Equalizer").font(.headline)
-                    Text(verbatim: "\(appName) · \(equalizer.title)")
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                }
-                Spacer(minLength: 0)
-                Toggle("Equalizer", isOn: Binding(get: { isOn }, set: turn))
-                    .toggleStyle(.switch)
-                    .labelsHidden()
-                    .controlSize(.small)
-                    .help("Turn it off to hear the app as it is. The bands are kept.")
-            }
+            header
 
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 3), spacing: 6) {
-                ForEach(EqualizerPreset.allCases, id: \.self, content: button)
+                ForEach(EqualizerPreset.allCases, id: \.self) { preset in button(for: preset) }
             }
 
             HStack(spacing: 0) {
                 scale
-                ForEach(EqualizerSettings.frequencies.indices, id: \.self, content: band)
+                ForEach(EqualizerSettings.frequencies.indices, id: \.self) { index in band(index) }
             }
             .opacity(isOn ? 1 : 0.5)
 
-            HStack {
-                Text("Moving a band turns the equalizer on.")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-                    .opacity(isOn ? 0 : 1)
-                    .accessibilityHidden(isOn)
-                Spacer(minLength: 0)
-                Button("Reset") {
-                    isOnWhileFlat = false
-                    equalizer = EqualizerSettings()
-                }
-                    .controlSize(.small)
-                    .disabled(equalizer.isFlat && !isOn)
-                    .help("Put every band back at 0 dB and turn the equalizer off")
-            }
+            footer
         }
         .padding(14)
         .fixedSize(horizontal: true, vertical: true)
+    }
+
+    private var header: some View {
+        HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 1) {
+                Text("Equalizer").font(.headline)
+                Text(verbatim: "\(appName) · \(equalizer.title)")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
+            Spacer(minLength: 0)
+            Toggle("Equalizer", isOn: Binding(get: { isOn }, set: { on in turn(on) }))
+                .toggleStyle(.switch)
+                .labelsHidden()
+                .controlSize(.small)
+                .help("Turn it off to hear the app as it is. The bands are kept.")
+        }
+    }
+
+    private var footer: some View {
+        HStack {
+            Text("Moving a band turns the equalizer on.")
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+                .opacity(isOn ? 0 : 1)
+                .accessibilityHidden(isOn)
+            Spacer(minLength: 0)
+            Button("Reset") {
+                isOnWhileFlat = false
+                equalizer = EqualizerSettings()
+            }
+                .controlSize(.small)
+                .disabled(equalizer.isFlat && !isOn)
+                .help("Put every band back at 0 dB and turn the equalizer off")
+        }
     }
 
     private func turn(_ on: Bool) {
@@ -152,16 +160,17 @@ private struct EqualizerEditor: View {
     }
 
     private func band(_ band: Int) -> some View {
-        let gain = equalizer.gains[band]
+        let gain: Float = equalizer.gains[band]
+        let binding = Binding<Float>(get: { equalizer.gains[band] }, set: { new in
+            isOnWhileFlat = true
+            equalizer.setGain(new, band: band)
+        })
         return VStack(spacing: 4) {
             Text(verbatim: BandSlider.text(gain))
                 .foregroundStyle(gain == 0 ? Color.secondary : Color.primary)
                 .frame(height: 13)
                 .accessibilityHidden(true)
-            BandSlider(gain: Binding(get: { equalizer.gains[band] }, set: {
-                isOnWhileFlat = true
-                equalizer.setGain($0, band: band)
-            }), name: Self.spokenName(band))
+            BandSlider(gain: binding, name: Self.spokenName(band))
                 .frame(height: Self.trackHeight)
             Text(verbatim: Self.shortName(band))
                 .foregroundStyle(.secondary)
@@ -196,39 +205,25 @@ struct BandSlider: View {
     private static let knob = CGSize(width: 16, height: 11)
     @FocusState private var isFocused: Bool
     /// Where the current drag took the knob. Kept with its start in case the end of the last one never came.
-    @State private var grab: (start: CGPoint, offset: CGFloat)?
+    @State private var grab: Grab?
 
+    private struct Grab {
+        let start: CGPoint
+        let offset: CGFloat
+    }
+
+    // In small pieces and with closures spelled out: the compiler in Xcode 26 can crash, without any
+    // error, when a method goes straight into `Binding(get:set:)` in Swift 6.
     var body: some View {
         GeometryReader { geo in
-            let y = Self.knobCenter(for: gain, height: geo.size.height)
-            let middle = geo.size.height / 2
-
-            ZStack(alignment: .top) {
-                Capsule().fill(Color.primary.opacity(0.14)).frame(width: 4)
-                Rectangle().fill(Color.primary.opacity(0.23)).frame(width: 10, height: 1).offset(y: middle - 0.5)
-                Capsule().fill(Color.accentColor.gradient)
-                    .frame(width: 4, height: abs(y - middle))
-                    .offset(y: min(y, middle))
-                Capsule().fill(Color.white)
-                    .frame(width: Self.knob.width, height: Self.knob.height)
-                    .shadow(color: .black.opacity(0.4), radius: 1.5, y: 0.5)
-                    .overlay {
-                        if isFocused { Capsule().inset(by: -3).stroke(Color.accentColor, lineWidth: 2) }
-                    }
-                    .offset(y: y - Self.knob.height / 2)
-            }
-            .frame(maxWidth: .infinity)
-            .contentShape(Rectangle())
-            .gesture(DragGesture(minimumDistance: 0).onChanged { drag in
-                let offset: CGFloat
-                if let grab, grab.start == drag.startLocation {
-                    offset = grab.offset
-                } else {
-                    offset = Self.grabOffset(at: drag.startLocation.y, gain: gain, height: geo.size.height)
-                    grab = (drag.startLocation, offset)
-                }
-                set(Self.gain(at: drag.location.y - offset, height: geo.size.height))
-            }.onEnded { _ in grab = nil })
+            track(height: geo.size.height)
+                .frame(maxWidth: .infinity)
+                .contentShape(Rectangle())
+                .gesture(
+                    DragGesture(minimumDistance: 0)
+                        .onChanged { drag in move(drag, height: geo.size.height) }
+                        .onEnded { _ in grab = nil }
+                )
         }
         .overlay {
             BandWheel { delta in set(gain + delta) }.accessibilityHidden(true)
@@ -244,10 +239,46 @@ struct BandSlider: View {
             }
         }
         .help(Text(verbatim: "\(name): \(Self.text(gain)) dB"))
-        .accessibilityRepresentation {
-            Slider(value: Binding(get: { gain }, set: set), in: Self.range, step: Self.step) { Text(verbatim: name) }
-                .accessibilityValue(Text(verbatim: "\(Self.text(gain)) dB"))
+        .accessibilityRepresentation { spokenSlider }
+    }
+
+    private func track(height: CGFloat) -> some View {
+        let y: CGFloat = Self.knobCenter(for: gain, height: height)
+        let middle: CGFloat = height / 2
+        return ZStack(alignment: .top) {
+            Capsule().fill(Color.primary.opacity(0.14)).frame(width: 4)
+            Rectangle().fill(Color.primary.opacity(0.23)).frame(width: 10, height: 1).offset(y: middle - 0.5)
+            Capsule().fill(Color.accentColor.gradient)
+                .frame(width: 4, height: abs(y - middle))
+                .offset(y: min(y, middle))
+            knobView.offset(y: y - Self.knob.height / 2)
         }
+    }
+
+    private var knobView: some View {
+        Capsule().fill(Color.white)
+            .frame(width: Self.knob.width, height: Self.knob.height)
+            .shadow(color: .black.opacity(0.4), radius: 1.5, y: 0.5)
+            .overlay {
+                if isFocused { Capsule().inset(by: -3).stroke(Color.accentColor, lineWidth: 2) }
+            }
+    }
+
+    private var spokenSlider: some View {
+        let value = Binding<Float>(get: { gain }, set: { new in set(new) })
+        return Slider(value: value, in: Self.range, step: Self.step) { Text(verbatim: name) }
+            .accessibilityValue(Text(verbatim: "\(Self.text(gain)) dB"))
+    }
+
+    private func move(_ drag: DragGesture.Value, height: CGFloat) {
+        let offset: CGFloat
+        if let grab, grab.start == drag.startLocation {
+            offset = grab.offset
+        } else {
+            offset = Self.grabOffset(at: drag.startLocation.y, gain: gain, height: height)
+            grab = Grab(start: drag.startLocation, offset: offset)
+        }
+        set(Self.gain(at: drag.location.y - offset, height: height))
     }
 
     private func set(_ new: Float) {
@@ -281,7 +312,10 @@ struct BandSlider: View {
     }
 
     static func text(_ gain: Float) -> String {
-        Double(gain).formatted(.number.precision(.fractionLength(0...1)).sign(strategy: .always(includingZero: false)))
+        let style = FloatingPointFormatStyle<Double>.number
+            .precision(.fractionLength(0...1))
+            .sign(strategy: .always(includingZero: false))
+        return Double(gain).formatted(style)
     }
 }
 

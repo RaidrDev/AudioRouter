@@ -61,6 +61,7 @@ targets:
           - AudioRouterApp.swift
           - UpdaterController.swift
           - MenuContentView.swift
+          - SettingsWindow.swift
           - Info.plist
           - "*.entitlements"
           - Assets.xcassets

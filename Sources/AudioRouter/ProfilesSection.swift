@@ -13,6 +13,7 @@ struct ProfilesSection: View {
 
     /// Edited in the panel itself, because opening another window closes it.
     private enum Editing: Equatable { case new, renaming(UUID), deleting(UUID) }
+    @State private var shownNoticeID: UUID?
     @State private var editing: Editing?
     @State private var name = ""
     @FocusState private var isNameFocused: Bool
@@ -22,7 +23,7 @@ struct ProfilesSection: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 10) {
                 Text("PROFILES")
-                    .font(.system(size: 10, weight: .bold))
+                    .font(.system(size: 10, weight: .semibold))
                     .tracking(0.6)
                     .foregroundStyle(.secondary)
                     .accessibilityAddTraits(.isHeader)
@@ -32,12 +33,16 @@ struct ProfilesSection: View {
                     edit(.new)
                 } label: {
                     Label("Save Current…", systemImage: "plus")
-                        .font(.system(size: 11))
+                        .font(.system(size: 11, weight: .medium))
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .disabled(!profiles.canSave(apps))
                 .help("Save the apps' outputs and volumes, and the locked microphone, as a profile")
+            }
+
+            if !profiles.canSave(apps) {
+                notice("Add an app or pin a microphone to save a profile")
             }
 
             if !profiles.profiles.isEmpty {
@@ -54,14 +59,18 @@ struct ProfilesSection: View {
                 notice("Not connected: \(missing.joined(separator: ", ")). The rest of “\(active.name)” is applied.")
             } else if let profile = profiles.keptMuted {
                 notice("“\(profile.name)” didn't change the microphone because it was muted. Click the profile to change it.")
+                    .onChange(of: isPanelVisible ? profile.id : nil, initial: true) { _, id in
+                        if let id { shownNoticeID = id }
+                    }
             }
         }
         .padding(.horizontal, 14)
-        .padding(.vertical, 9)
+        .padding(.vertical, 8)
         .onChange(of: isPanelVisible) { _, visible in
             guard !visible else { return }
             editing = nil
-            profiles.dismissNotice()
+            profiles.dismissNotice(shownFor: shownNoticeID)
+            shownNoticeID = nil
         }
     }
 

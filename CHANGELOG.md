@@ -6,6 +6,12 @@ Versions follow [Semantic Versioning](https://semver.org). Dates are year-month-
 
 ### Added
 
+- Redesigned the menu bar panel with Liquid Glass on macOS 26 and later, translucent
+  controls on earlier versions and a compact mixer with one row per app.
+- Open the dedicated Settings window from the gear in the panel.
+- Scroll over volume sliders to adjust them. In the app list, scroll horizontally to
+  change volume and vertically to browse apps.
+- Boost individual apps up to 200% of their original volume.
 - Profiles: save the outputs, volumes and mutes of your apps, with the locked microphone if
   there is one, and bring them back with one click.
 - Link a profile to an output device to apply it whenever that device connects. Short
@@ -14,7 +20,8 @@ Versions follow [Semantic Versioning](https://semver.org). Dates are year-month-
   monitors and many USB DACs. AudioRouter turns down the apps playing on them and remembers
   the volume of each device. At 100% it doesn't touch the sound.
 - Optionally, the keyboard's volume keys control those outputs too. It's off by default,
-  in the settings menu, and takes the Accessibility permission.
+  in Settings → Microphone & Shortcuts, and takes the Accessibility permission. Without it,
+  the sliders in the panel work all the same.
 
 ### Fixed
 
@@ -23,6 +30,8 @@ Versions follow [Semantic Versioning](https://semver.org). Dates are year-month-
 - On macOS 26, a routed app that plays silence for a few seconds could stay mute for up to
   half a minute when its sound came back. After silences of up to about 25 seconds,
   AudioRouter now tries to bring it back within about 10.
+- On macOS 26, after a very short freeze, a routed app could crackle until its route was made
+  again, all the time or on and off. AudioRouter now notices within a few seconds and fixes it.
 
 ## [0.4.1] - 2026-12-30
 

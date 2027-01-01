@@ -2,14 +2,6 @@ import AppKit
 import XCTest
 
 @MainActor
-private final class FakeAccessibility: AccessibilityChecking {
-    var trusted = false
-    private(set) var checks = 0, requests = 0
-    var isTrusted: Bool { checks += 1; return trusted }
-    func request() { requests += 1 }
-}
-
-@MainActor
 final class VolumeKeyTests: XCTestCase {
     @MainActor private final class FakeTap {
         let press: (VolumeKeyPress) -> Bool
@@ -167,9 +159,9 @@ final class VolumeKeyTests: XCTestCase {
         _ = tap?.press(.init(key: .mute, isRepeat: true))
         XCTAssertEqual(volume?.gain, 0, "holding it down doesn't flicker")
         _ = tap?.press(.init(key: .down))
-        XCTAssertEqual(volume?.isMuted, true)
+        XCTAssertEqual(volume, SoftwareVolume(volume: 0.5, isMuted: true), "muted outputs keep their volume")
         _ = tap?.press(.init(key: .up))
-        XCTAssertEqual(volume, SoftwareVolume(volume: 0.5))
+        XCTAssertEqual(volume, SoftwareVolume(volume: 0.5625))
     }
 
     /// The tap asks for this type by number, and reads the key through AppKit.

@@ -1,6 +1,16 @@
 import AppKit
 import UniformTypeIdentifiers
 
+/// Shared by the panel and Settings so a paused app stays in profile updates.
+struct PanelAppList {
+    var listedIDs: Set<String> = []
+
+    @MainActor
+    func entries(processes: [AudioProcess], preferences: [String: AppPreference]) -> [AppEntry] {
+        AppEntry.list(processes: processes, preferences: preferences, keeping: listedIDs)
+    }
+}
+
 /// One row of the panel's app list.
 struct AppEntry: Identifiable, Hashable {
     let id: String

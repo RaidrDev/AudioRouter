@@ -431,6 +431,20 @@ final class RoutingTests: XCTestCase {
         XCTAssertEqual(live[0].gain, 0.2)
     }
 
+    func testMeterUsesOnlyExistingRoutesIncludingOneKeptAtUnity() {
+        processes.add(100, pid: 1, app: "music", playing: true)
+        launch()
+        services.panelVisibilityChanged(true)
+        XCTAssertNil(routing.meterSample(for: "music"))
+        XCTAssertTrue(routes.isEmpty)
+        routing.setVolume(0.5, for: "music")
+        live[0].level = 0.025
+        routing.setVolume(1, for: "music")
+        XCTAssertEqual(routing.meterSample(for: "music")?.peak, 0.025)
+        setPlaying(false)
+        XCTAssertNil(routing.meterSample(for: "music"))
+    }
+
     func testDraggingPastFullVolumeDoesNotDropTheRoute() {
         processes.add(100, pid: 1, app: "music", playing: true)
         launch()
@@ -1242,5 +1256,72 @@ final class RoutingTests: XCTestCase {
         launch()
         routing.shutDown()
         XCTAssertTrue(live.isEmpty)
+    }
+}
+
+@MainActor
+final class PanelControlTests: XCTestCase {
+    func testScrollRespectsDeviceAndBoostLimits() {
+        XCTAssertEqual(FlatSlider.scrolled(0.99, delta: 1, precise: false, in: 0...1), 1)
+        XCTAssertEqual(FlatSlider.scrolled(1.99, delta: 10, precise: true, in: 0...2), 2)
+        XCTAssertEqual(FlatSlider.scrolled(0.01, delta: -1, precise: false, in: 0...2), 0)
+        XCTAssertEqual(FlatSlider.scrolled(1, delta: -4, precise: true, in: 0...2), 0.99, accuracy: 0.0001)
+    }
+
+    func testScrollReturnsToUnityWithoutTrappingSmallSteps() {
+        var gain: Float = 0.65
+        for _ in 0..<140 { gain = FlatSlider.scrolled(gain, delta: 1, precise: true, in: 0...2) }
+        XCTAssertEqual(gain, 1)
+        XCTAssertFalse(AppPreference(volume: gain).needsRoute)
+        for direction: CGFloat in [-1, 1] {
+            var current = gain
+            for _ in 0..<10 {
+                let next = FlatSlider.scrolled(current, delta: direction * 0.001, precise: true, in: 0...2)
+                XCTAssertGreaterThan(abs(next - 1), abs(current - 1))
+                current = next
+            }
+        }
+        XCTAssertEqual(FlatSlider.scrolled(1.01, delta: -1, precise: false, in: 0...2), 1)
+        XCTAssertEqual(FlatSlider.scrolled(0.99, delta: 1, precise: false, in: 0...2), 1)
+    }
+
+    func testScrollDirectionAndVerticalListGestures() {
+        var scroll = SliderScroll()
+        for inverted in [true, false] {
+            let up: CGFloat = inverted ? -2 : 2
+            XCTAssertEqual(scroll.delta(x: 0, y: up, inverted: inverted, phase: [], horizontalOnly: false), 2)
+            XCTAssertEqual(scroll.delta(x: -up, y: 0, inverted: inverted, phase: [], horizontalOnly: true), 2)
+            XCTAssertNil(scroll.delta(x: 0, y: up, inverted: inverted, phase: .began, horizontalOnly: true))
+            XCTAssertNil(scroll.delta(x: -up, y: 0, inverted: inverted, phase: .changed, horizontalOnly: true))
+            XCTAssertEqual(scroll.delta(x: up, y: 0, inverted: inverted, phase: .began, horizontalOnly: true), -2)
+        }
+    }
+
+    func testLEDsIgnoreSilenceAndSaturateAtFullScale() {
+        XCTAssertEqual(LevelMeter.litCount(0.001), 0)
+        XCTAssertEqual(LevelMeter.litCount(.nan), 0)
+        XCTAssertEqual(LevelMeter.litCount(0.002), 1)
+        XCTAssertEqual(LevelMeter.litCount(0.01), 4)
+        XCTAssertEqual(LevelMeter.litCount(0.02), 6)
+        XCTAssertEqual(LevelMeter.litCount(0.05), 8)
+        XCTAssertEqual(LevelMeter.litCount(0.1), 9)
+        XCTAssertEqual(LevelMeter.litCount(0.25), 11)
+        XCTAssertEqual(LevelMeter.litCount(2), 14)
+    }
+
+    func testMeterAttacksImmediatelyAndDecaysWhenCallbacksStop() {
+        var meter = LevelMeter.Envelope()
+        meter.update((0.1, 1))
+        XCTAssertEqual(meter.count, 0)
+        meter.update((0.1, 2))
+        XCTAssertEqual(meter.count, 9)
+        meter.update((0.1, 2))
+        XCTAssertEqual(meter.count, 8)
+        for _ in 0..<10 { meter.update((0.1, 2)) }
+        XCTAssertEqual(meter.count, 0)
+        meter.update((1, 3))
+        XCTAssertEqual(meter.count, 14)
+        meter.update(nil)
+        XCTAssertEqual(meter.count, 0)
     }
 }

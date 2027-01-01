@@ -17,13 +17,15 @@ Requires macOS 14.4 or later, on Apple Silicon or Intel.
 
 - **Sends each app to the output you choose** and remembers it when you restart
   the app or your Mac.
-- **Volume for each app**, from mute to 150%, on its own device or on whichever
+- **Volume for each app**, from mute to 200%, on its own device or on whichever
   output your Mac is using.
 - **Set apps up before they play**, with Add App.
 - **Handles devices that disconnect.** After two seconds of silence, the app plays on the
   Mac's default output, which may be the speakers, at its volume but never above 100%.
   When the device is back, so is the app. To stay silent or use another output instead,
-  choose it beforehand under "When a Device Is Disconnected", in the panel's settings menu.
+  choose it beforehand under "When a Device Is Disconnected", in **Settings → General**.
+- **Live level meters** show the signal before AudioRouter adjusts the volume. Apps playing
+  directly through macOS have no meter signal. Opening the panel never starts a capture.
 - **Your outputs in one place**: change the default one and the volume of each
   device.
 - **Updates itself**, with signed updates and after asking you.
@@ -48,7 +50,7 @@ the available inputs to change or the Mac to wake.
 **Mute** affects the current default input, including a fallback, and requires a
 device-wide mute control. The menu bar shows a crossed-out mic while that input
 is muted. Mute stays with the device when the input changes. To toggle from
-another app, choose **Settings → Microphone Mute Shortcut**. It's off by default.
+another app, choose **Settings → Microphone & Shortcuts → Microphone Mute Shortcut**. It's off by default.
 The shortcut reserves the chosen combination while AudioRouter runs. During a
 switch back to the locked mic, the shortcut targets that mic. If the switch
 fails, AudioRouter also tries to mute the current input. Check the input when
@@ -73,18 +75,20 @@ system audio permission, they play in stereo, and quitting it brings the device 
 An app that opens for the first time, or a monitor that reconnects, can be heard at full volume
 for a moment. So can an app that plays on several outputs at once.
 
-macOS's volume keys do nothing on these devices. To use them, turn on **Settings → Volume Keys
-Control Monitors and DACs** and allow AudioRouter under Privacy & Security → Accessibility. It
-only receives media keys, never what you type, and only while such a device is the default output.
-The slider doesn't need any of this.
+macOS's volume keys do nothing on these devices. To use them, turn on **Control Monitors and
+DACs** in **Settings → Microphone & Shortcuts** and allow AudioRouter under Privacy & Security →
+Accessibility. It only receives media keys, never what you type, and only while such a device is
+the default output. If you don't allow it, the slider, the mute button and the percentage in the
+panel work all the same.
 
 It doesn't use DDC/CI, which changes the monitor's own volume: on Apple Silicon that takes a
 private API, many monitors, adapters and docks ignore it, and DACs don't have it.
 
 ### Profiles (in the source build)
 
-**Save Current…** keeps the output, volume and mute of every app in the list, plus the locked
-microphone if there is one. Click a profile to bring it all back. Apps that weren't in the list
+Under **Profiles** in the panel, **Save Current…** keeps the output, volume
+and mute of every app in the list, plus the locked microphone if there is one.
+Click a profile to bring it all back. Apps that weren't in the list
 when you saved it keep their settings, and closed apps get theirs when they open. If a device
 isn't connected, the panel says so and the usual "When a Device Is Disconnected" choice applies
 until it's back.
@@ -95,7 +99,7 @@ been connected for a second and a half, unless you change an app or the micropho
 meantime. A device that comes back within ten seconds, or after the Mac wakes, doesn't apply it
 again, so your later changes stay. Neither does one that was already connected when AudioRouter
 started. If you're muted, a profile that applies by itself leaves the microphone as it is and the
-panel says so. Click the profile to change it.
+panel explains why under **Profiles**. Click the profile to change it.
 
 ## Two things to try first
 
@@ -114,7 +118,7 @@ panel says so. Click the profile to change it.
 
 If you said no, turn it on in System Settings → Privacy & Security → Screen &
 System Audio Recording → System Audio Recording Only. To uninstall, quit it from
-its settings menu and move it to the Trash; the
+the Settings window and move it to the Trash; the
 [help page](https://audiorouter.raidrdev.com/help/#uninstall) covers the rest.
 
 ## How it works

@@ -9,53 +9,78 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # Supersede older commits of a PR. Each main run gets its own group.
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # Tells each heavy macOS job whether anything it depends on changed.
-  # Pushes to main always run everything; pull requests that only touch the
-  # website, README or docs skip the slow macOS jobs, and those that only touch
-  # the CHANGELOG or the update feed just do the release dry run.
   changes:
     name: Changed files
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
     outputs:
-      code: ${{ steps.filter.outputs.code }}
-      release: ${{ steps.filter.outputs.release }}
       routing: ${{ steps.filter.outputs.routing }}
     steps:
       - uses: actions/checkout@v4
+      - name: Check routing exclusions
+        run: python3 Tests/Integration/test_routing_filter.py
       - uses: dorny/paths-filter@v3
         id: filter
         with:
-          # A file has to match every pattern of a filter. By default one is enough, so '**' would
-          # match everything and the exclusions would do nothing. Alternatives go in {braces}.
+          # Match the routing paths and honor all of their exclusions.
           predicate-quantifier: every
           filters: |
-            code:
-              - '**'
-              - '!site/**'
-              - '!site-src/**'
-              - '!README.md'
-              - '!CHANGELOG.md'
-              - '!docs/**'
-              - '!scripts/{browser.mjs,social-cards.sh}'
-            # What the release dry run reads besides the code.
-            release:
-              - '{CHANGELOG.md,site/appcast.xml}'
-            # All that Tests/Integration/run.sh builds.
+            # Keep the Swift exclusions in sync with Tests/Integration/run.sh.
             routing:
-              - '{Sources,Tests/Integration,.github/workflows}/**'
+              - '{Sources/AudioRouter,Tests/Integration,.github/workflows}/**'
+              - '!Sources/AudioRouter/{AudioRouterApp,UpdaterController,MenuContentView,LevelMeter,PanelSupport,PanelPreferences,SettingsWindow,ProfilesSection,FlatSlider,VisualEffectView,VolumeHUD}.swift'
+              # RouteCheck builds its own app bundle and does not package app resources.
+              - '!Sources/AudioRouter/{Localizable.xcstrings,InfoPlist.xcstrings,Info.plist,AudioRouter.entitlements}'
+              - '!Sources/AudioRouter/Assets.xcassets/**'
 
-  # One job for everything quick: macOS runners are scarce and slow to be assigned.
+  pr:
+    name: Debug build and unit tests
+    if: github.event_name == 'pull_request'
+    runs-on: macos-26-intel
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install XcodeGen
+        env:
+          XCODEGEN_VERSION: "2.45.4"
+          XCODEGEN_SHA256: 090ec29491aad50aec10631bf6e62253fed733c50f3aab0f5ffc86bc170bdbef
+        run: |
+          install_dir="$(mktemp -d "$RUNNER_TEMP/xcodegen.XXXXXX")"
+          archive="$install_dir/xcodegen.zip"
+          curl --fail --silent --show-error --location --retry 3 --max-time 60 \
+            "https://github.com/yonaskolb/XcodeGen/releases/download/$XCODEGEN_VERSION/xcodegen.zip" \
+            --output "$archive"
+          printf '%s  %s\n' "$XCODEGEN_SHA256" "$archive" | shasum -a 256 --check
+          unzip -q "$archive" -d "$install_dir"
+          echo "$install_dir/xcodegen/bin" >> "$GITHUB_PATH"
+      - name: Debug build and translation check
+        run: ./scripts/sync-strings.sh --check
+      - name: Unit tests without sanitizers
+        # Reuse the Debug build already used to extract the translations. The log shows each test as
+        # it starts and ends, without buffering: if one gets stuck, it's the last one there.
+        shell: bash -o pipefail {0}
+        env:
+          NSUnbufferedIO: "YES"
+        run: |
+          xcodebuild test -project AudioRouter.xcodeproj -scheme AudioRouter \
+            -configuration Debug -destination 'platform=macOS' -derivedDataPath build/strings \
+            CODE_SIGNING_ALLOWED=NO ONLY_ACTIVE_ARCH=YES \
+            -enableAddressSanitizer NO -enableUndefinedBehaviorSanitizer NO -enableThreadSanitizer NO 2>&1 \
+            | grep --line-buffered -E "^Test (Case|Suite)|^Testing failed|error:|warning: |Executed|\*\* TEST"
+
   app:
     name: Tests and release build
-    needs: changes
-    if: github.event_name == 'push' || needs.changes.outputs.code == 'true'
+    if: github.event_name == 'push'
     runs-on: macos-26
-    timeout-minutes: 25
+    timeout-minutes: 40
     env:
       XCODEBUILD: xcodebuild -project AudioRouter.xcodeproj -scheme AudioRouter CODE_SIGNING_ALLOWED=NO
     defaults:
@@ -87,19 +112,12 @@ jobs:
       - name: The panel's screenshots still compile
         if: "!cancelled()"
         run: ./scripts/snapshots.sh --check
-
-  release:
-    name: Release dry run
-    needs: changes
-    if: github.event_name == 'push' || needs.changes.outputs.code == 'true' || needs.changes.outputs.release == 'true'
-    runs-on: macos-26
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v4
-      - run: brew install xcodegen
-      - run: python3 -m unittest discover -s Tests/Release
-      - run: ./release.sh dry-run
+      - name: Release dry run
+        id: dry-run
+        if: "!cancelled()"
+        run: ./release.sh dry-run
       - name: Check the cask
+        if: "!cancelled() && steps.dry-run.outcome == 'success'"
         run: |
           brew tap-new --no-git local/check
           mkdir -p "$(brew --repository local/check)/Casks"
@@ -113,7 +131,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: python3 site-src/build.py --check
-      # Also here because they check the site, README and CHANGELOG, whose changes can skip macOS.
+      # The release tooling tests also check the site, README and CHANGELOG.
       - run: python3 -m unittest discover -s Tests/Release
       - name: The download is the one the site describes
         run: python3 scripts/release_tools.py check-site
@@ -132,17 +150,17 @@ jobs:
           name: site-screenshots
           path: site-shots
 
-  # Real process taps between loopback devices, in GitHub's throwaway VM.
+  # Run real process taps on ARM64 in a dedicated VM. Main also covers macOS 15.
   integration:
     name: Real routing on ${{ matrix.os }}
     needs: changes
     if: github.event_name == 'push' || needs.changes.outputs.routing == 'true'
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, macos-26]
+        os: ${{ fromJSON(github.event_name == 'push' && '["macos-15","macos-26"]' || '["macos-26"]') }}
     steps:
       - uses: actions/checkout@v4
       - run: ./Tests/Integration/run.sh

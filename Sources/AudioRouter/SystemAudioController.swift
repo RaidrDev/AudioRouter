@@ -173,10 +173,26 @@ final class SystemAudioController: ObservableObject {
         }
     }
 
+    func adjustDefaultVolume(steps: Int) {
+        // Volume listeners are suspended while the panel is closed.
+        guard steps != 0, let uid = source.defaultDeviceUID(),
+              let device = devices.first(where: { $0.uid == uid }),
+              let volume = softwareVolume(of: device)?.volume ?? source.volume(of: device) else { return }
+        setVolume(min(1, max(0, volume + Float(steps) * 0.05)), for: device)
+    }
+
+    /// nil if the device has its own. Some only get it a moment after they connect, and then both
+    /// would turn it down.
+    private func softwareVolume(of device: OutputDevice) -> SoftwareVolume? {
+        if outputs.softwareVolumes[device.uid] != nil, source.hasVolume(device) { refreshDevices() }
+        return outputs.softwareVolumes[device.uid]
+    }
+
     func setVolume(_ value: Float, for device: OutputDevice) {
-        if var software = outputs.softwareVolumes[device.uid] {
-            software = SoftwareVolume(volume: value, isMuted: software.isMuted)
-            return setSoftwareVolume(software, for: device)
+        let software = softwareVolume(of: device)
+        guard !isMuted(device) else { return }
+        if software != nil {
+            return setSoftwareVolume(SoftwareVolume(volume: value), for: device)
         }
         deviceVolumes[device.uid] = value
         source.setVolume(value, of: device)
@@ -191,9 +207,9 @@ final class SystemAudioController: ObservableObject {
         outputs.softwareVolumes[device.uid] = value
     }
 
-    /// One press of a volume key. Like in macOS, turning up a muted device is also heard.
+    /// One press of a volume key. Like in macOS, turning up a muted device unmutes it.
     func stepVolume(of device: OutputDevice, up: Bool, fine: Bool) {
-        guard let software = outputs.softwareVolumes[device.uid] else { return }
+        guard let software = softwareVolume(of: device) else { return }
         if up, isMuted(device) { toggleMute(for: device) }
         setVolume(SoftwareVolume.stepped(software.volume, up: up, fine: fine), for: device)
     }
@@ -203,7 +219,7 @@ final class SystemAudioController: ObservableObject {
     }
 
     func toggleMute(for device: OutputDevice) {
-        if let software = outputs.softwareVolumes[device.uid] {
+        if let software = softwareVolume(of: device) {
             // Some devices can be muted even though their volume can't be changed.
             guard let isMuted = source.isMuted(device) else {
                 return setSoftwareVolume(SoftwareVolume(volume: software.volume, isMuted: !software.isMuted), for: device)

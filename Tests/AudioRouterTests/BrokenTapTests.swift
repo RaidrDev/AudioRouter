@@ -5,9 +5,9 @@ import XCTest
 /// buffers at a low rate, or minutes of sound would take too long.
 @MainActor
 private final class SimulatedAudio {
-    static let rate = 3000.0
-    static let frames = 32
-    static let step = Double(frames) / rate
+    static var rate = 3000.0
+    static var frames = 32
+    static var step: Double { Double(frames) / rate }
 
     let scheduler = ManualScheduler()
     private(set) var time = 0.0
@@ -34,6 +34,11 @@ private final class SimulatedAudio {
 
     nonisolated static func tone(_ time: Double) -> Float { Float(sin(time * 2 * .pi * 440)) * 0.3 }
 
+    /// In one buffer out of eight: it takes longer to find than the first check for holes in all of them.
+    static func isInSomeHole(_ time: Double, _ frame: Int) -> Bool {
+        Int((time / step).rounded()) % 8 == 0 && frame >= frames - 16
+    }
+
     func makeRoute(_ process: AudioProcess, _ device: OutputDevice?, _ gain: Float, _ startsAtOnce: Bool) throws -> SimulatedRoute {
         if creationFails || (failingDevice != nil && device?.uid == failingDevice) { throw CoreAudioError.osStatus("test", -50) }
         let route = SimulatedRoute(self, device, gain, startsAtOnce: startsAtOnce && startingAtOnceWorks)
@@ -55,7 +60,7 @@ private final class SimulatedAudio {
 
 @MainActor
 private final class SimulatedRoute: AppRoute {
-    enum Tap { case good, silent, residue, pieces }
+    enum Tap { case good, silent, residue, pieces, holes, someHoles }
 
     private unowned let audio: SimulatedAudio
     private let renderer: AudioRenderer
@@ -82,6 +87,8 @@ private final class SimulatedRoute: AppRoute {
     var callbackCount: UInt32 { renderer.callbacks.count }
     var cutCount: UInt32 { renderer.cuts.count }
     var isSilent: Bool { renderer.isSilent }
+    var holeCheckCount: UInt32 { renderer.holeChecks.count }
+    var scatteredHoleCount: UInt32 { renderer.scatteredHoles.count }
     var soundCount: UInt32 { renderer.soundCount }
     private var starts = 0
     private var startedAt = 0.0
@@ -100,7 +107,9 @@ private final class SimulatedRoute: AppRoute {
             let time = audio.time + Double(frame) / SimulatedAudio.rate
             guard !audio.isFrozen(at: time) else { continue }
             let sample = audio.sound(time)
-            let delivered = switch tap { case .good: sample; case .silent: Float(0); case .residue: sample * 1e-8; case .pieces: Int(time * 10).isMultiple(of: 2) ? sample : 0 }
+            let delivered = switch tap { case .good: sample; case .silent: Float(0); case .residue: sample * 1e-8; case .pieces: Int(time * 10).isMultiple(of: 2) ? sample : 0
+            case .holes: frame < SimulatedAudio.frames - 6 ? sample : sample * 0.01
+            case .someHoles: SimulatedAudio.isInSomeHole(audio.time, frame) ? sample * 0.01 : sample }
             (input[2 * frame], input[2 * frame + 1]) = (delivered, delivered)
         }
         if !hasStarted {
@@ -325,6 +334,226 @@ final class BrokenTapTests: XCTestCase {
         run(5)
         XCTAssertEqual(routing.states["music"], active)
         XCTAssertGreaterThan(run(1).sound, 0.98)
+    }
+
+    /// Each buffer has a hole too short to be silence. It isn't mute, so it could go on for hours.
+    func testTapWithAHoleInEveryBufferIsMadeAgain() {
+        launch()
+        audio.live[0].tap = .holes
+        let heard = run(3.5)
+        XCTAssertEqual(audio.routes.count, 2)
+        XCTAssertEqual(heard.released + heard.failed, 0)
+        XCTAssertEqual(heard.mostRoutes, 1)
+        XCTAssertEqual(run(60).sound, 60, accuracy: 0.03)
+        XCTAssertEqual(audio.routes.count, 2)
+        XCTAssertEqual(routing.states["music"], active)
+    }
+
+    /// The one that failed in real audio: made during a silence, and broken when the sound is back.
+    func testTapWithHolesAfterASilenceIsMadeAgain() {
+        launch()
+        _ = beQuiet(for: 15, fading: false)
+        let broken = audio.live[0]
+        broken.tap = .holes
+        XCTAssertEqual(run(4).released, 0)
+        XCTAssertTrue(broken.isStopped)
+        XCTAssertEqual(run(5).sound, 5, accuracy: 0.03)
+    }
+
+    /// The holes are found whenever they start, and leave nothing behind: if the app then fades out,
+    /// that's no reason to make the route again.
+    func testTapWithHolesIsMadeAgainOnceWheneverItHappens() {
+        for moment in momentsBetweenLooks {
+            launch()
+            run(moment)
+            audio.live[0].tap = .holes
+            run(3.5)
+            XCTAssertEqual(audio.routes.count, 2, "\(moment) s")
+            let start = audio.time
+            audio.sound = { SimulatedAudio.tone($0) * Float(max(0, 1 - ($0 - start) / 0.2)) }
+            run(5)
+            XCTAssertEqual(audio.routes.count, 2, "\(moment) s")
+            routing.shutDown()
+        }
+    }
+
+    /// The new tap has holes, and before the next attempt is due it goes silent. The holes are known by
+    /// then, and still explain the silence.
+    func testTapWithHolesThatGoesSilentIsMadeAgainAsSoonAsItIsDue() {
+        for moment in momentsBetweenLooks {
+            launch()
+            audio.live[0].tap = .silent
+            while audio.routes.count == 1 { audio.step() }
+            audio.live[0].tap = .holes
+            run(2.5 + moment)
+            XCTAssertGreaterThanOrEqual(audio.live[0].cutCount, RoutingManager.brokenTapCuts, "\(moment) s")
+            XCTAssertEqual(audio.routes.count, 2, "\(moment) s")
+            audio.live[0].tap = .silent
+            run(4)
+            XCTAssertEqual(audio.routes.count, 3, "\(moment) s")
+            if audio.routes.count == 3 {
+                XCTAssertEqual(audio.routes[2].created - audio.routes[1].created, RoutingManager.repairDelays[1], accuracy: 0.1, "\(moment) s")
+            }
+            XCTAssertGreaterThan(run(1).sound, 0.98, "\(moment) s")
+            routing.shutDown()
+        }
+    }
+
+    /// If it's the app that sounds like that, making routes has to end.
+    /// Finding the holes takes 1 s with the small buffers, and 4 with the big ones.
+    func testAppThatSoundsLikeABrokenTapIsLeftAlone() {
+        defer { SimulatedAudio.frames = 32 }
+        for frames in [32, 128, 256] {
+            SimulatedAudio.frames = frames
+            launch()
+            audio.sound = { Int(($0 * SimulatedAudio.rate).rounded()) % frames < frames - 6 ? SimulatedAudio.tone($0) : 0 }
+            run(300)
+            XCTAssertEqual(audio.routes.count, 1 + RoutingManager.repairDelays.count, "\(frames)")
+            XCTAssertEqual(routing.states["music"], active, "\(frames)")
+            routing.shutDown()
+        }
+    }
+
+    /// Only some buffers have the hole, as in a real minute that got 243 cuts and no repair.
+    func testTapWithHolesInSomeBuffersIsMadeAgain() {
+        defer { SimulatedAudio.frames = 32 }
+        SimulatedAudio.frames = 128
+        launch()
+        // As soon each time, if the one before did work for a while.
+        for times in 1...3 {
+            audio.live[0].tap = .someHoles
+            XCTAssertEqual(run(6).released, 0)
+            XCTAssertEqual(audio.routes.count, 1 + times)
+            XCTAssertEqual(run(RoutingManager.repairMemory + 1).sound, RoutingManager.repairMemory + 1, accuracy: 0.1)
+            XCTAssertEqual(audio.routes.count, 1 + times)
+        }
+        XCTAssertEqual(routing.states["music"], active)
+    }
+
+    /// Finding them takes longer than looking for holes in every buffer, but making routes has to end too.
+    func testAppThatSoundsLikeATapWithSomeHolesIsLeftAlone() {
+        defer { SimulatedAudio.frames = 32 }
+        for frames in [128, 256] {
+            SimulatedAudio.frames = frames
+            launch()
+            audio.sound = {
+                let frame = Int(($0 * SimulatedAudio.rate).rounded())
+                return SimulatedAudio.isInSomeHole(Double(frame / frames) * SimulatedAudio.step, frame % frames) ? SimulatedAudio.tone($0) * 0.01 : SimulatedAudio.tone($0)
+            }
+            run(300)
+            XCTAssertEqual(audio.routes.count, 1 + RoutingManager.repairDelays.count, "\(frames)")
+            XCTAssertEqual(routing.states["music"], active, "\(frames)")
+            routing.shutDown()
+        }
+    }
+
+    /// With the buffers and holes per second of real audio, 3 in 100 and in bursts of any length, finding
+    /// them takes longer than it looks back. That's no reason to forget the repairs.
+    func testAppWithFewHolesInBurstsIsLeftAlone() {
+        defer { (SimulatedAudio.frames, SimulatedAudio.rate) = (32, 3000) }
+        (SimulatedAudio.frames, SimulatedAudio.rate) = (64, 6000)
+        var random: UInt32 = 1
+        func next(_ range: ClosedRange<Int>) -> Int {
+            random = random &* 1_664_525 &+ 1_013_904_223
+            return range.lowerBound + Int(random >> 8) % range.count
+        }
+        var isHoled: [Bool] = []
+        while isHoled.count < 40_000 {
+            let burst = next(1...12)
+            isHoled += Array(repeating: false, count: burst * next(16...48)) + Array(repeating: true, count: burst)
+        }
+        launch()
+        audio.sound = {
+            let frame = Int(($0 * SimulatedAudio.rate).rounded())
+            return SimulatedAudio.tone($0) * (frame % 64 >= 48 && isHoled[frame / 64] ? 0.01 : 1)
+        }
+        run(300)
+        XCTAssertEqual(audio.routes.count, 1 + RoutingManager.repairDelays.count)
+        // It does take that long: more than the 5 s it looks back.
+        let waits = zip(audio.routes, audio.routes.dropFirst()).map { $1.created - $0.created }
+        XCTAssertGreaterThan(waits.max() ?? 0, 5)
+        XCTAssertEqual(routing.states["music"], active)
+    }
+
+    /// The last repair worked, and the app pauses before that's certain. An hour later nothing of that
+    /// counts any more, and after a short pause there's one more attempt, as with any other repair.
+    func testRepairsBeforeAPauseDoNotStopTheOnesAfterIt() {
+        defer { SimulatedAudio.frames = 32 }
+        SimulatedAudio.frames = 128
+        for (duration, more) in [(3600.0, RoutingManager.repairDelays.count), (10, 1)] {
+            launch()
+            while audio.routes.count <= RoutingManager.repairDelays.count, audio.time < 120 {
+                audio.live[0].tap = .someHoles
+                audio.step()
+            }
+            let before = audio.routes.count
+            XCTAssertEqual(before, 1 + RoutingManager.repairDelays.count)
+            run(3)
+            pause(for: duration)
+            XCTAssertEqual(audio.routes.count, before, "\(duration) s")
+            resume()
+            let start = audio.time
+            while audio.time < start + 120 {
+                audio.live[0].tap = .someHoles
+                audio.step()
+                if duration > 60, audio.time < start + 7, audio.time > start + 6 { XCTAssertEqual(audio.routes.count, before + 1) }
+            }
+            XCTAssertEqual(audio.routes.count, before + more, "\(duration) s")
+            routing.shutDown()
+        }
+    }
+
+    /// The same without pausing: many apps play silence instead, and looking after it is trouble too.
+    func testRepairsBeforeALongSilenceDoNotStopTheOnesAfterIt() {
+        defer { SimulatedAudio.frames = 32 }
+        SimulatedAudio.frames = 128
+        launch()
+        while audio.routes.count <= RoutingManager.repairDelays.count, audio.time < 120 {
+            audio.live[0].tap = .someHoles
+            audio.step()
+        }
+        run(3)
+        _ = beQuiet(for: 600, fading: true)
+        let before = audio.routes.count
+        audio.live[0].tap = .someHoles
+        run(6)
+        XCTAssertEqual(audio.routes.count, before + 1)
+    }
+
+    /// A helper of the app joins after each repair, and its route is made again for that.
+    func testRebuildingTheRouteDoesNotForgetTheRepairs() {
+        defer { SimulatedAudio.frames = 32 }
+        SimulatedAudio.frames = 128
+        launch()
+        audio.sound = {
+            let frame = Int(($0 * SimulatedAudio.rate).rounded())
+            return SimulatedAudio.isInSomeHole(Double(frame / 128) * SimulatedAudio.step, frame % 128) ? SimulatedAudio.tone($0) * 0.01 : SimulatedAudio.tone($0)
+        }
+        var helpers: [AudioObjectID] = [], count = 1
+        let start = audio.time
+        while audio.time < start + 300 {
+            run(1)
+            guard audio.routes.count > count, helpers.count < 10 else { continue }
+            helpers.append(101 + AudioObjectID(helpers.count))
+            run(1)
+            setPlaying(true, processes: [100] + helpers)
+            count = audio.routes.count
+        }
+        XCTAssertEqual(helpers.count, RoutingManager.repairDelays.count)
+        XCTAssertEqual(audio.routes.count, 1 + 2 * RoutingManager.repairDelays.count)
+        XCTAssertEqual(routing.states["music"], active)
+    }
+
+    /// A repair that worked doesn't count against the next one.
+    func testEveryTapWithHolesIsRepairedAsQuickly() {
+        launch()
+        for times in 1...5 {
+            audio.live[0].tap = .holes
+            run(3.5)
+            XCTAssertEqual(audio.routes.count, 1 + times)
+            run(2)
+        }
+        XCTAssertEqual(audio.routes.count, 6)
     }
 
     func testTapThatLeavesAResidueIsMadeAgain() {

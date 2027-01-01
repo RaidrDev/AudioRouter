@@ -114,6 +114,18 @@ final class SoftwareVolumeTests: XCTestCase {
         XCTAssertTrue(live.isEmpty)
     }
 
+    func testVolumeThatAppearsLateIsUsedRightAway() {
+        play("music", 100)
+        launch()
+        audio.setVolume(0.5, for: .monitor)
+        devices.volumes["monitor"] = 0.8
+        audio.adjustDefaultVolume(steps: -1)
+        XCTAssertEqual(devices.volumes["monitor"] ?? 0, 0.75, accuracy: 0.0001)
+        XCTAssertTrue(audio.outputs.gains.isEmpty, "turned down once, not twice")
+        scheduler.advance(by: 2)
+        XCTAssertTrue(live.isEmpty)
+    }
+
     func testMuteOfTheDeviceItselfIsUsedIfItHasOne() {
         devices.mutes["monitor"] = false
         launch()
@@ -126,6 +138,45 @@ final class SoftwareVolumeTests: XCTestCase {
         XCTAssertEqual(audio.deviceMutes["monitor"], true)
         audio.stepVolume(of: .monitor, up: true, fine: false)
         XCTAssertEqual(devices.mutes["monitor"], false)
+    }
+
+    func testMutedOutputRejectsVolumeChangesLikeTheOthers() {
+        launch()
+        services.panelVisibilityChanged(true)
+        audio.setVolume(0.5, for: .monitor)
+        audio.toggleMute(for: .monitor)
+        audio.setVolume(0.9, for: .monitor)
+        audio.adjustDefaultVolume(steps: 2)
+        XCTAssertEqual(audio.outputs.softwareVolumes["monitor"], SoftwareVolume(volume: 0.5, isMuted: true))
+        XCTAssertEqual(audio.deviceVolumes["monitor"], 0.5)
+        XCTAssertEqual(audio.deviceMutes["monitor"], true)
+        audio.toggleMute(for: .monitor)
+        XCTAssertEqual(audio.outputs.softwareVolumes["monitor"], SoftwareVolume(volume: 0.5))
+    }
+
+    func testTypedPercentageReachesTheSound() throws {
+        play("music", 100)
+        launch()
+        services.panelVisibilityChanged(true)
+        let shown = try XCTUnwrap(audio.deviceVolumes["monitor"])
+        let typed = try XCTUnwrap(VolumeEdit(original: shown).result("30%", current: shown, maximum: 100))
+        audio.setVolume(typed, for: .monitor)
+        XCTAssertEqual(audio.deviceVolumes["monitor"], 0.3)
+        XCTAssertEqual(live[0].gain, 0.09, accuracy: 0.0001)
+        audio.setVolume(try XCTUnwrap(VolumePercent.parse("100", maximum: 100)), for: .monitor)
+        scheduler.advance(by: 2)
+        XCTAssertTrue(live.isEmpty)
+    }
+
+    func testScrollingOverTheIconWorksWithThePanelClosedAndGetsBackToExactlyFullVolume() {
+        play("music", 100)
+        launch()
+        for _ in 0..<20 { audio.adjustDefaultVolume(steps: -1) }
+        XCTAssertEqual(live.map(\.gain), [0])
+        for _ in 0..<20 { audio.adjustDefaultVolume(steps: 1) }
+        XCTAssertTrue(audio.outputs.gains.isEmpty)
+        scheduler.advance(by: 2)
+        XCTAssertTrue(live.isEmpty)
     }
 
     // MARK: Bypass
@@ -436,6 +487,31 @@ final class SoftwareVolumeTests: XCTestCase {
     }
 
     // MARK: Profiles
+
+    /// Written by the version right before this one. Nothing about it may need converting.
+    func testProfilesSavedBeforeOpenWithoutErrors() throws {
+        let saved = Data(#"{"lastAppliedID":"6F1C2B7E-0000-4000-8000-000000000001","profiles":[{"apps":{"music":{"appName":"Music","deviceName":"Monitor","deviceUID":"monitor","isMuted":false,"isPinned":false,"volume":0.5}},"id":"6F1C2B7E-0000-4000-8000-000000000001","microphone":{"locked":{"_0":{"name":"USB Mic","uid":"mic"}}},"name":"Desk","trigger":{"name":"Monitor","uid":"monitor"}}],"version":1}"#.utf8)
+        defaults.set(saved, forKey: AppPreferenceStore.profilesKey)
+        XCTAssertTrue(ProfileLibrary.isFullyReadable(saved))
+        play("music", 100)
+        launch()
+        let profile = try XCTUnwrap(services.profiles.profiles.first)
+        XCTAssertEqual(profile, AudioProfile(
+            id: try XCTUnwrap(UUID(uuidString: "6F1C2B7E-0000-4000-8000-000000000001")), name: "Desk",
+            apps: ["music": AppPreference(deviceUID: "monitor", deviceName: "Monitor", appName: "Music", volume: 0.5)],
+            microphone: .locked(.init(uid: "mic", name: "USB Mic")), trigger: .init(uid: "monitor", name: "Monitor")))
+        XCTAssertTrue(audio.outputs.gains.isEmpty, "devices start at 100%, as they were")
+
+        services.profiles.apply(profile.id)
+        XCTAssertEqual(route("music")?.gain, 0.5)
+        XCTAssertEqual(services.profiles.active?.id, profile.id)
+        services.profiles.rename(profile.id, to: "Office")
+        XCTAssertNil(defaults.data(forKey: AppPreferenceStore.unreadableProfilesKey))
+        // An older version can still read what this one saves.
+        let header = try XCTUnwrap(JSONSerialization.jsonObject(with: XCTUnwrap(defaults.data(forKey: AppPreferenceStore.profilesKey))) as? [String: Any])
+        XCTAssertEqual(header["version"] as? Int, 1)
+        XCTAssertEqual(Set(header.keys), ["version", "profiles", "lastAppliedID"])
+    }
 
     func testProfileLinkedToTheDeviceAppliesOnTopOfItsVolume() {
         let profile = AudioProfile(name: "Desk", apps: ["music": AppPreference(volume: 0.5)], trigger: .init(uid: "monitor", name: "Monitor"))

@@ -22,16 +22,20 @@ struct OutputDevice: Identifiable, Hashable {
 
     var id: String { uid }
 
-    /// SF Symbol matching the device's physical connection, mirroring how SoundSource
-    /// distinguishes built-in speakers, headphones, Bluetooth, HDMI displays, etc.
+    /// Use the transport as a fallback for devices with custom names.
     var symbolName: String {
         switch transportType {
         case kAudioDeviceTransportTypeBuiltIn:
+            if name.localizedCaseInsensitiveContains("Mac mini") { return "macmini.fill" }
+            if name.localizedCaseInsensitiveContains("MacBook") { return "laptopcomputer" }
             return "hifispeaker.fill"
         case kAudioDeviceTransportTypeBluetooth, kAudioDeviceTransportTypeBluetoothLE:
+            if name.localizedCaseInsensitiveContains("AirPods Pro") { return "airpodspro" }
+            if name.localizedCaseInsensitiveContains("AirPods Max") { return "airpodsmax" }
+            if name.localizedCaseInsensitiveContains("AirPods") { return "airpods" }
             return "headphones"
         case kAudioDeviceTransportTypeHDMI, kAudioDeviceTransportTypeDisplayPort:
-            return "tv"
+            return "display"
         case kAudioDeviceTransportTypeUSB:
             return "cable.connector"
         case kAudioDeviceTransportTypeAirPlay:

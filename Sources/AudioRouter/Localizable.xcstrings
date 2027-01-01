@@ -104,6 +104,16 @@
         }
       }
     },
+    "Accessibility access is off, so the keys do nothing here. Turn on AudioRouter under Privacy & Security → Accessibility. The sliders in the panel still work." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El acceso de Accesibilidad está desactivado, así que las teclas no hacen nada aquí. Activa AudioRouter en Privacidad y seguridad → Accesibilidad. Los controles del panel siguen funcionando."
+          }
+        }
+      }
+    },
     "Add" : {
       "localizations" : {
         "es" : {
@@ -124,12 +134,22 @@
         }
       }
     },
-    "Allow Accessibility Access for the Keys…" : {
+    "Add an app or pin a microphone to save a profile" : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Permitir el acceso de Accesibilidad para las teclas…"
+            "value" : "Añade una app o fija un micrófono para guardar un perfil"
+          }
+        }
+      }
+    },
+    "Allow AudioRouter to route sound from individual apps." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permite a AudioRouter dirigir el sonido de cada app a una salida."
           }
         }
       }
@@ -254,6 +274,16 @@
         }
       }
     },
+    "Check microphone settings" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Revisa los ajustes del micrófono"
+          }
+        }
+      }
+    },
     "Choose App…" : {
       "localizations" : {
         "es" : {
@@ -274,12 +304,52 @@
         }
       }
     },
+    "Choose where apps play until their output returns." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elige dónde sonarán las apps hasta que vuelva su salida."
+          }
+        }
+      }
+    },
+    "Comfortable" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cómodo"
+          }
+        }
+      }
+    },
+    "Compact" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compacto"
+          }
+        }
+      }
+    },
     "Continue…" : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Continuar…"
+          }
+        }
+      }
+    },
+    "Control Monitors and DACs" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Controlar monitores y DAC"
           }
         }
       }
@@ -340,6 +410,16 @@
         }
       }
     },
+    "Dark" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oscuro"
+          }
+        }
+      }
+    },
     "Delete" : {
       "localizations" : {
         "es" : {
@@ -370,6 +450,26 @@
         }
       }
     },
+    "Edit sound effects volume" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Editar volumen de los efectos de sonido"
+          }
+        }
+      }
+    },
+    "Edit volume for %@" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Editar volumen de %@"
+          }
+        }
+      }
+    },
     "Follow System Input" : {
       "localizations" : {
         "es" : {
@@ -386,6 +486,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Olvidar los ajustes de esta app"
+          }
+        }
+      }
+    },
+    "General" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "General"
+          }
+        }
+      }
+    },
+    "Headphones" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auriculares"
+          }
+        }
+      }
+    },
+    "Hi-Fi Speaker" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Altavoz de alta fidelidad"
           }
         }
       }
@@ -416,6 +546,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No cambiarlo"
+          }
+        }
+      }
+    },
+    "Light" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Claro"
           }
         }
       }
@@ -480,16 +620,6 @@
         }
       }
     },
-    "MICROPHONE" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "MICRÓFONO"
-          }
-        }
-      }
-    },
     "Makes it the system's default output" : {
       "localizations" : {
         "es" : {
@@ -520,12 +650,32 @@
         }
       }
     },
+    "Menu Bar Icon" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Icono de la barra de menús"
+          }
+        }
+      }
+    },
     "Microphone" : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Micrófono"
+          }
+        }
+      }
+    },
+    "Microphone & Shortcuts" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Micrófono y atajos"
           }
         }
       }
@@ -566,6 +716,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Silenciar %@"
+          }
+        }
+      }
+    },
+    "Mute or unmute the current input from any app." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Silencia o activa el micrófono desde cualquier app."
           }
         }
       }
@@ -636,16 +796,6 @@
         }
       }
     },
-    "OUTPUT DEVICES" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "DISPOSITIVOS DE SALIDA"
-          }
-        }
-      }
-    },
     "Off" : {
       "localizations" : {
         "es" : {
@@ -662,6 +812,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Abrir ajustes de privacidad…"
+          }
+        }
+      }
+    },
+    "Open Settings…" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abrir Ajustes…"
+          }
+        }
+      }
+    },
+    "Output" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Salida"
           }
         }
       }
@@ -686,6 +856,16 @@
         }
       }
     },
+    "Panel Size" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tamaño del panel"
+          }
+        }
+      }
+    },
     "Play on %@" : {
       "localizations" : {
         "es" : {
@@ -701,7 +881,17 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sonar en la salida predeterminada"
+            "value" : "Usar la salida del sistema"
+          }
+        }
+      }
+    },
+    "Privacy" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Privacidad"
           }
         }
       }
@@ -722,6 +912,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nombre del perfil"
+          }
+        }
+      }
+    },
+    "Profiles" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Perfiles"
           }
         }
       }
@@ -836,12 +1036,32 @@
         }
       }
     },
+    "Speaker" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Altavoz"
+          }
+        }
+      }
+    },
+    "Start AudioRouter when you sign in to your Mac." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abre AudioRouter al iniciar sesión en el Mac."
+          }
+        }
+      }
+    },
     "Stay Silent Until It's Back" : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Quedarse en silencio hasta que vuelva"
+            "value" : "Silenciar hasta que vuelva"
           }
         }
       }
@@ -862,6 +1082,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cambiando a %@…"
+          }
+        }
+      }
+    },
+    "System" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sistema"
+          }
+        }
+      }
+    },
+    "System Audio" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Audio del sistema"
           }
         }
       }
@@ -912,6 +1152,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "La marca es el 100 %, el volumen propio de la app"
+          }
+        }
+      }
+    },
+    "Theme" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tema"
           }
         }
       }
@@ -996,12 +1246,32 @@
         }
       }
     },
+    "Updates & About" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Actualizaciones y acerca de"
+          }
+        }
+      }
+    },
     "Use %@ as the system's default output" : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Usar %@ como salida predeterminada del sistema"
+          }
+        }
+      }
+    },
+    "Use the keyboard's volume keys when the default output has no volume control of its own. macOS asks for Accessibility access so AudioRouter can receive them. Without it, the sliders in the panel still work." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usa las teclas de volumen del teclado cuando la salida predeterminada no tiene control de volumen propio. macOS pide acceso de Accesibilidad para que AudioRouter pueda recibirlas. Sin él, los controles del panel siguen funcionando."
           }
         }
       }
@@ -1016,12 +1286,12 @@
         }
       }
     },
-    "Volume Keys Control Monitors and DACs" : {
+    "Volume Keys" : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Las teclas de volumen controlan monitores y DAC"
+            "value" : "Teclas de volumen"
           }
         }
       }
@@ -1072,6 +1342,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Esperando sonido de %@…"
+          }
+        }
+      }
+    },
+    "Waveform" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Onda sonora"
           }
         }
       }

@@ -54,6 +54,8 @@ final class FakeRoute: AppRoute {
     var responds = true
     var cutCount: UInt32 = 0
     var isSilent = false
+    var holeCheckCount: UInt32 = 0
+    var scatteredHoleCount: UInt32 = 0
     private var sounds: UInt32 = 0
     /// While it's heard, there has always been more sound since the last look.
     var soundCount: UInt32 {
@@ -202,6 +204,14 @@ final class FakeAlertVolume: AlertVolumeControlling {
     var reads = 0, writes = 0
     func read() -> Float? { reads += 1; return value }
     func write(_ value: Float) { writes += 1; self.value = value }
+}
+
+@MainActor
+final class FakeAccessibility: AccessibilityChecking {
+    var trusted = false
+    private(set) var checks = 0, requests = 0
+    var isTrusted: Bool { checks += 1; return trusted }
+    func request() { requests += 1 }
 }
 
 extension OutputDevice {

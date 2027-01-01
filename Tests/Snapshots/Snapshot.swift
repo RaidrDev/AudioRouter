@@ -16,6 +16,10 @@ struct Snapshot {
                 let appearance = NSAppearance(named: name)!
                 NSApp.appearance = appearance
                 let image = render(scenario, appearance: appearance)
+                if theme == "light", !scenario.name.hasPrefix("popover"), !scenario.name.hasPrefix("settings") {
+                    let height = folder.appending(path: "apps-\(scenario.name)-\(suffix).txt")
+                    try! String(Int((appsHeight + 10) * 3)).write(to: height, atomically: true, encoding: .utf8)
+                }
                 let file = folder.appending(path: "panel-\(scenario.name)-\(theme)-\(suffix).png")
                 try! image.representation(using: .png, properties: [:])!.write(to: file)
             }
@@ -25,6 +29,7 @@ struct Snapshot {
         exit(0)
     }
 
+    @MainActor static var appsHeight: CGFloat = 0
     @MainActor static var accessibilityTrees: [String: [String]] = [:]
 
     /// What VoiceOver finds in the panel, in order.
@@ -54,7 +59,11 @@ struct Snapshot {
         let services = scenario.makeServices()
         services.start()
         services.panelVisibilityChanged(true)
+        let preferences = MemoryDefaults()
+        if scenario.name == "compact" { preferences.set("compact", forKey: "panelSize") }
         let view = NSHostingView(rootView: MenuContentView(services: services, isPanelVisible: true)
+            .defaultAppStorage(preferences)
+            .environment(\.snapshotHoveredApp, scenario.name == "hover" ? "com.apple.Music" : nil)
             .environmentObject(scenario.makeUpdater())
             .environmentObject(LaunchAtLoginController()))
         let window = NSWindow(contentRect: NSRect(x: -4000, y: -4000, width: 460, height: 600), styleMask: [.borderless], backing: .buffered, defer: false)
@@ -65,21 +74,149 @@ struct Snapshot {
         RunLoop.main.run(until: Date().addingTimeInterval(0.6))
         window.setContentSize(view.fittingSize)
         RunLoop.main.run(until: Date().addingTimeInterval(0.2))
-        if appearance.name == .darkAqua { accessibilityTrees[scenario.name] = accessibilityTree(of: view) }
+        if scenario.name.hasPrefix("microphone") {
+            press(String(localized: "Microphone"), in: view)
+            window.setContentSize(view.fittingSize)
+            RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+        }
+        if scenario.name == "edit" {
+            _ = accessibilityTree(of: view)
+            press(String(localized: "Edit volume for \(Scenario.speakers.name)"), in: view)
+            precondition(accessibilityTree(of: view).contains { $0.contains("AXTextField") })
+        }
+        let target: NSView
+        if scenario.name.hasPrefix("settings") {
+            press(String(localized: "Settings"), in: view)
+            let settings = NSApp.windows.compactMap { $0 as? SettingsWindow }.first!
+            precondition(settings.isVisible)
+            target = settings.contentView!.superview!
+            if scenario.name.hasPrefix("settings-keys") {
+                press(String(localized: "Microphone & Shortcuts"), in: target)
+                precondition(accessibilityTree(of: target).contains { $0.contains(String(localized: "Control Monitors and DACs")) })
+            }
+        } else if scenario.name.hasPrefix("popover") {
+            let name = services.processStore.processes.first { $0.id == "com.apple.Music" }!.name
+            let existing = Set(NSApp.windows.map(ObjectIdentifier.init))
+            press(String(localized: "Output for \(name)"), in: view)
+            guard let popover = NSApp.windows.first(where: { $0.isVisible && !existing.contains(ObjectIdentifier($0)) }),
+                  let content = popover.contentView else { preconditionFailure("Popover did not open") }
+            precondition(content.bounds.height < 450, "Popover should fit on screen")
+            target = content
+        } else {
+            target = view
+        }
+        if appearance.name == .darkAqua {
+            let tree = accessibilityTree(of: target)
+            if scenario.name == "profiles-missing" {
+                precondition(tree.contains { $0.contains("AXStaticText") && $0.contains(Scenario.headphones.name)
+                    && $0.contains(scenario.profiles.profiles[0].name) }, "VoiceOver should read the inline profile warning")
+            }
+            accessibilityTrees[scenario.name] = tree
+        }
         let scale = 3.0
         let image = NSBitmapImageRep(
-            bitmapDataPlanes: nil, pixelsWide: Int(view.bounds.width * scale), pixelsHigh: Int(view.bounds.height * scale),
+            bitmapDataPlanes: nil, pixelsWide: Int(target.bounds.width * scale), pixelsHigh: Int(target.bounds.height * scale),
             bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
-        image.size = view.bounds.size
-        view.cacheDisplay(in: view.bounds, to: image)
-        if scenario.name == "main", appearance.name == .darkAqua {
+        image.size = target.bounds.size
+        target.cacheDisplay(in: target.bounds, to: image)
+        if appearance.name == .darkAqua && (scenario.name == "main" || scenario.name == "settings") {
+            checkSystemTheme(target)
+        }
+        if scenario.name == "edit" {
+            checkVolumeEditing(view, services)
+        }
+        if scenario.name == "software" {
+            checkSoftwareVolume(view, services.systemAudio)
+        }
+        if scenario.name == "microphone", appearance.name == .darkAqua {
             checkMicrophoneUpdates(view, services.microphone)
+            press(String(localized: "Output"), in: view)
+            precondition(accessibilityTree(of: view).contains { $0.contains(String(localized: "Sound Effects")) })
         }
         if scenario.name == "profiles", appearance.name == .darkAqua {
-            checkProfiles(view, services.profiles)
+            checkProfiles(target, services.profiles)
+        }
+        if let settings = target.window as? SettingsWindow {
+            if appearance.name == .darkAqua {
+                let key = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [.command, .capsLock],
+                    timestamp: 0, windowNumber: settings.windowNumber, context: nil, characters: "W",
+                    charactersIgnoringModifiers: "W", isARepeat: false, keyCode: 13)!
+                precondition(settings.performKeyEquivalent(with: key))
+            } else {
+                settings.standardWindowButton(.closeButton)!.performClick(nil)
+            }
+            precondition(!settings.isVisible)
         }
         window.close()
         return image
+    }
+
+    @MainActor static func checkSystemTheme(_ target: NSView) {
+        func find(_ view: NSView) -> WindowTheme.ThemeView? {
+            if let theme = view as? WindowTheme.ThemeView { return theme }
+            for child in view.subviews {
+                if let theme = find(child) { return theme }
+            }
+            return nil
+        }
+        let theme = find(target)!
+        let window = target.window!
+        theme.theme = .light
+        precondition(window.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .aqua)
+        theme.theme = .system
+        precondition(window.appearance == nil)
+        precondition(window.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua)
+    }
+
+    @MainActor static func checkVolumeEditing(_ view: NSView, _ services: AppServices) {
+        let window = view.window!
+        func replaceSelection(_ value: String) -> NSTextView {
+            let editor = window.firstResponder as! NSTextView
+            precondition(editor.selectedRange() == NSRange(location: 0, length: editor.string.utf16.count))
+            editor.insertText(value, replacementRange: editor.selectedRange())
+            return editor
+        }
+        let device = Scenario.speakers
+        let label = String(localized: "Edit volume for \(device.name)")
+        replaceSelection("95").doCommand(by: #selector(NSResponder.cancelOperation(_:)))
+        RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+        precondition(services.systemAudio.deviceVolumes[device.uid] == 0.5)
+        press(label, in: view)
+        _ = replaceSelection("90")
+        services.systemAudio.setVolume(0.8, for: device)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+        precondition(!accessibilityTree(of: view).contains { $0.contains("AXTextField") })
+        precondition(services.systemAudio.deviceVolumes[device.uid] == 0.8)
+        press(label, in: view)
+        replaceSelection("75%").doCommand(by: #selector(NSResponder.insertNewline(_:)))
+        RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+        precondition(services.systemAudio.deviceVolumes[device.uid] == 0.75)
+        let app = services.processStore.processes.first { $0.id == "com.apple.Music" }!
+        press(String(localized: "Edit volume for \(app.name)"), in: view)
+        _ = replaceSelection("150")
+        window.makeFirstResponder(nil)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+        precondition(services.routing.preference(for: app.id).gain == 1.5)
+    }
+
+    /// A monitor without volume of its own behaves like any other row.
+    @MainActor static func checkSoftwareVolume(_ view: NSView, _ audio: SystemAudioController) {
+        let device = Scenario.monitor
+        let edit = String(localized: "Edit volume for \(device.name)")
+        _ = accessibilityTree(of: view)
+        press(edit, in: view)
+        let editor = view.window!.firstResponder as! NSTextView
+        precondition(editor.string == "60")
+        editor.insertText("30", replacementRange: editor.selectedRange())
+        editor.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+        RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+        precondition(audio.outputs.softwareVolumes[device.uid] == SoftwareVolume(volume: 0.3))
+        press(String(localized: "Mute \(device.name)"), in: view)
+        precondition(audio.outputs.softwareVolumes[device.uid] == SoftwareVolume(volume: 0.3, isMuted: true))
+        press(edit, in: view)
+        precondition(!accessibilityTree(of: view).contains { $0.contains("AXTextField") }, "muted outputs can't be edited")
+        press(String(localized: "Unmute \(device.name)"), in: view)
+        precondition(audio.outputs.softwareVolumes[device.uid] == SoftwareVolume(volume: 0.3))
     }
 
     /// Presses the real buttons: one applies a profile, the other opens the field for a new one.
@@ -153,6 +290,8 @@ struct Scenario {
     var fallback = FallbackOutput.systemDefault
     var availableVersion: String?
     var profiles = ProfileLibrary()
+    var defaultUID = "speakers"
+    var softwareVolumes: [String: SoftwareVolume] = [:]
 
     func makeUpdater() -> UpdaterController {
         let updater = UpdaterController()
@@ -163,6 +302,21 @@ struct Scenario {
     static var all: [Scenario] {
         [
             Scenario(name: "main"),
+            Scenario(name: "edit"),
+            Scenario(name: "compact"),
+            Scenario(name: "microphone"),
+            Scenario(name: "microphone-missing"),
+            Scenario(name: "hover"),
+            Scenario(name: "popover"),
+            Scenario(name: "popover-many", devices: [speakers, headphones, monitor] + (1...15).map {
+                OutputDevice(objectID: AudioObjectID(10 + $0), uid: "usb-\($0)", name: "USB \($0)",
+                             transportType: kAudioDeviceTransportTypeUSB)
+            }),
+            Scenario(name: "settings"),
+            Scenario(name: "settings-keys"),
+            Scenario(name: "settings-keys-denied"),
+            Scenario(name: "software", devices: [speakers, monitor, dac], preferences: ["com.apple.Music": AppPreference(volume: 0.65)],
+                     defaultUID: "monitor", softwareVolumes: ["monitor": SoftwareVolume(volume: 0.6), "dac": SoftwareVolume(volume: 0.4, isMuted: true)]),
             Scenario(name: "update", availableVersion: "0.4.1"),
             Scenario(name: "profiles", profiles: library(using: headphones)),
             Scenario(name: "profiles-missing", devices: [speakers, monitor], profiles: library(using: headphones)),
@@ -208,6 +362,7 @@ struct Scenario {
     static let speakers = OutputDevice(objectID: 1, uid: "speakers", name: isSpanish ? "Altavoces del MacBook Pro" : "MacBook Pro Speakers", transportType: kAudioDeviceTransportTypeBuiltIn)
     static let headphones = OutputDevice(objectID: 2, uid: "headphones", name: "AirPods Pro", transportType: kAudioDeviceTransportTypeBluetooth)
     static let monitor = OutputDevice(objectID: 3, uid: "monitor", name: "LG HDR 4K", transportType: kAudioDeviceTransportTypeDisplayPort)
+    static let dac = OutputDevice(objectID: 8, uid: "dac", name: "USB DAC", transportType: kAudioDeviceTransportTypeUSB)
 
     func makeServices() -> AppServices {
         let processes = FakeProcessSource(), devices = FakeDeviceSource(), alert = FakeAlertVolume()
@@ -220,25 +375,29 @@ struct Scenario {
                 playing: app.playing)
         }
         devices.list = self.devices
-        devices.defaultUID = "speakers"
+        devices.defaultUID = defaultUID
         devices.volumes = ["speakers": 0.5, "headphones": 0.4]
         devices.mutes = ["speakers": false, "headphones": false]
         let defaults = MemoryDefaults()
         AppPreferenceStore(defaults: defaults).save(preferences)
         AppPreferenceStore(defaults: defaults).saveFallback(fallback)
         AppPreferenceStore(defaults: defaults).saveProfiles(profiles)
+        AppPreferenceStore(defaults: defaults).saveSoftwareVolumes(softwareVolumes)
+        AppPreferenceStore(defaults: defaults).saveUsesVolumeKeys(name == "settings-keys-denied")
         let scheduler = ManualScheduler()
         let inputs = FakeInputSource()
         let mic = InputDevice(objectID: 4, uid: "builtin", name: Self.isSpanish ? "Micrófono del MacBook Pro" : "MacBook Pro Microphone")
-        inputs.list = [mic]
+        inputs.list = [mic, InputDevice(objectID: 6, uid: "pods", name: "AirPods Pro"),
+                       InputDevice(objectID: 7, uid: "studio", name: "Studio USB")]
         inputs.currentID = mic.objectID
         inputs.mutes[mic.uid] = name == "volume"
         let microphone = MicrophoneController(source: inputs, scheduler: scheduler, store: AppPreferenceStore(defaults: defaults))
-        if name == "main" { microphone.lock(to: mic) }
-        if name == "missing" { microphone.lock(to: InputDevice(objectID: 5, uid: "usb", name: "USB Mic")) }
+        if name == "main" || name == "microphone" { microphone.lock(to: mic) }
+        if name == "missing" || name == "microphone-missing" { microphone.lock(to: InputDevice(objectID: 5, uid: "usb", name: "USB Mic")) }
+        let systemAudio = SystemAudioController(source: devices, alert: alert, scheduler: scheduler, store: AppPreferenceStore(defaults: defaults))
         return AppServices(
             processStore: AudioProcessStore(source: processes, scheduler: scheduler),
-            systemAudio: SystemAudioController(source: devices, alert: alert, scheduler: scheduler, store: AppPreferenceStore(defaults: defaults)),
+            systemAudio: systemAudio,
             microphone: microphone,
             routing: RoutingManager(store: AppPreferenceStore(defaults: defaults), permission: FakePermission(permission), scheduler: scheduler) { [failsToRoute] process, device, source, gain, _ in
                 if failsToRoute { throw CoreAudioError.noResponse }
@@ -247,6 +406,8 @@ struct Scenario {
                 return route
             },
             profileStore: AppPreferenceStore(defaults: defaults),
-            scheduler: scheduler)
+            scheduler: scheduler,
+            volumeKeys: VolumeKeyController(systemAudio: systemAudio, store: AppPreferenceStore(defaults: defaults), scheduler: scheduler,
+                                            permission: FakeAccessibility(), makeTap: { _, _ in nil }))
     }
 }

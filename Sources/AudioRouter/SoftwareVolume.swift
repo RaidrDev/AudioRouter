@@ -13,7 +13,8 @@ struct SoftwareVolume: Codable, Equatable {
     var isMuted = false
 
     init(volume: Float = 1, isMuted: Bool = false) {
-        self.volume = volume.isFinite ? min(1, max(0, volume)) : 1
+        // Steps of 5% don't add up to exactly 1, and only at 1 is the sound left alone.
+        self.volume = volume.isFinite && volume < 0.9999 ? max(0, volume) : 1
         self.isMuted = isMuted
     }
 

@@ -3,7 +3,7 @@ import SwiftUI
 /// Native translucent vibrancy background, matching the look of system menu extras
 /// (and SoundSource's own panel) instead of SwiftUI's flat opaque default.
 struct VisualEffectView: NSViewRepresentable {
-    var material: NSVisualEffectView.Material = .hudWindow
+    var material: NSVisualEffectView.Material = .popover
 
     func makeNSView(context: Context) -> NSVisualEffectView {
         let view = NSVisualEffectView()
@@ -15,5 +15,17 @@ struct VisualEffectView: NSViewRepresentable {
 
     func updateNSView(_ nsView: NSVisualEffectView, context: Context) {
         nsView.material = material
+    }
+}
+
+extension View {
+    func panelSurface() -> some View {
+        background {
+            if #available(macOS 26.0, *) {
+                Color.clear.glassEffect(.regular, in: RoundedRectangle(cornerRadius: 19))
+            } else {
+                VisualEffectView()
+            }
+        }
     }
 }

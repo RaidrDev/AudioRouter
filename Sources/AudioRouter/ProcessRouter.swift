@@ -16,6 +16,10 @@ protocol AppRoute: AnyObject {
     /// Times the app's sound has stopped dead so far, and whether it has been silent for a while.
     var cutCount: UInt32 { get }
     var isSilent: Bool { get }
+    /// Times it has checked whether every buffer has a hole. If they do, they're already in the cuts.
+    var holeCheckCount: UInt32 { get }
+    /// Times it has found holes in only some buffers. They're in the cuts too.
+    var scatteredHoleCount: UInt32 { get }
     /// Buffers with something audible that have come through it so far.
     var soundCount: UInt32 { get }
     func start() throws
@@ -86,6 +90,8 @@ final class ProcessRouter: AppRoute {
     var callbackCount: UInt32 { renderer?.callbacks.count ?? 0 }
     var cutCount: UInt32 { renderer?.cuts.count ?? 0 }
     var isSilent: Bool { renderer?.isSilent ?? true }
+    var holeCheckCount: UInt32 { renderer?.holeChecks.count ?? 0 }
+    var scatteredHoleCount: UInt32 { renderer?.scatteredHoles.count ?? 0 }
     var soundCount: UInt32 { renderer?.soundCount ?? 0 }
 
     /// Creates the tap, which silences the app everywhere else, without starting the device.

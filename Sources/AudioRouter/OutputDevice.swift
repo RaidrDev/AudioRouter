@@ -78,4 +78,9 @@ struct OutputDevice: Identifiable, Hashable {
         guard let deviceID = try? SystemAudioObject.defaultOutputDevice(), deviceID.isValid else { return nil }
         return deviceID.readString(kAudioDevicePropertyDeviceUID)
     }
+
+    static func alertUID() -> String? {
+        guard let deviceID = try? SystemAudioObject.defaultAlertDevice(), deviceID.isValid else { return nil }
+        return deviceID.readString(kAudioDevicePropertyDeviceUID)
+    }
 }

@@ -32,6 +32,8 @@ Versions follow [Semantic Versioning](https://semver.org). Dates are year-month-
   AudioRouter now tries to bring it back within about 10.
 - On macOS 26, after a very short freeze, a routed app could crackle until its route was made
   again, all the time or on and off. AudioRouter now notices within a few seconds and fixes it.
+- Changing the volume of an app that plays on an output it picked itself no longer moves it to the
+  default output.
 
 ## [0.4.1] - 2026-12-30
 

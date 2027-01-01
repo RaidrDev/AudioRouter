@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import XCTest
 
 @MainActor
@@ -18,6 +19,7 @@ final class VolumeKeyTests: XCTestCase {
     private var shown: [String] = []
     private var audio: SystemAudioController!
     private var keys: VolumeKeyController!
+    private var subscription: AnyCancellable?
 
     override func setUp() async throws {
         devices.list = [.speakers, .monitor]
@@ -27,6 +29,7 @@ final class VolumeKeyTests: XCTestCase {
         store.saveSoftwareVolumes(["monitor": SoftwareVolume(volume: 0.5)])
         audio = SystemAudioController(source: devices, alert: FakeAlertVolume(), scheduler: scheduler, store: store)
         audio.start()
+        scheduler.advance(by: 60) // It has stopped looking for late controls.
         makeKeys()
     }
 
@@ -38,12 +41,19 @@ final class VolumeKeyTests: XCTestCase {
             return new
         }
         keys.showFeedback = { [unowned self] in shown.append("\($0.uid) \($1) \($2)") }
-        keys.update(audio.outputs)
+        subscription = audio.$outputs.sink { [keys] in keys?.update($0) }
     }
 
-    private func setDefault(_ device: OutputDevice) {
-        audio.setDefaultDevice(device)
-        keys.update(audio.outputs)
+    private func start() {
+        accessibility.trusted = true
+        keys.setEnabled(true)
+    }
+
+    /// Whether AudioRouter took it. What it does comes in the next turn.
+    private func press(_ press: VolumeKeyPress) -> Bool? {
+        let isTaken = tap?.press(press)
+        scheduler.advance(by: 0)
+        return isTaken
     }
 
     private var volume: SoftwareVolume? { audio.outputs.softwareVolumes["monitor"] }
@@ -128,9 +138,9 @@ final class VolumeKeyTests: XCTestCase {
         accessibility.trusted = true
         keys.setEnabled(true)
         XCTAssertNotNil(tap)
-        setDefault(.speakers)
+        audio.setDefaultDevice(.speakers)
         XCTAssertNil(tap, "macOS handles these")
-        setDefault(.monitor)
+        audio.setDefaultDevice(.monitor)
         XCTAssertNotNil(tap)
         XCTAssertEqual(tapsMade, 2)
     }
@@ -138,13 +148,13 @@ final class VolumeKeyTests: XCTestCase {
     func testKeysChangeTheVolumeAndShowIt() {
         accessibility.trusted = true
         keys.setEnabled(true)
-        XCTAssertEqual(tap?.press(.init(key: .up)), true)
+        XCTAssertEqual(press(.init(key: .up)), true)
         XCTAssertEqual(volume?.volume, 0.5625)
-        XCTAssertEqual(tap?.press(.init(key: .up, isDown: false)), true, "both halves of the press")
+        XCTAssertEqual(press(.init(key: .up, isDown: false)), true, "both halves of the press")
         XCTAssertEqual(volume?.volume, 0.5625)
-        XCTAssertEqual(tap?.press(.init(key: .down, isRepeat: true)), true)
+        XCTAssertEqual(press(.init(key: .down, isRepeat: true)), true)
         XCTAssertEqual(volume?.volume, 0.5)
-        _ = tap?.press(.init(key: .down, isFine: true))
+        _ = press(.init(key: .down, isFine: true))
         XCTAssertEqual(volume?.volume, 0.484375)
         XCTAssertEqual(shown, ["monitor 0.5625 false", "monitor 0.5 false", "monitor 0.484375 false"])
         XCTAssertEqual(devices.volumes, ["speakers": 0.5])
@@ -154,14 +164,72 @@ final class VolumeKeyTests: XCTestCase {
     func testMuteKey() {
         accessibility.trusted = true
         keys.setEnabled(true)
-        _ = tap?.press(.init(key: .mute))
+        _ = press(.init(key: .mute))
         XCTAssertEqual(volume?.gain, 0)
-        _ = tap?.press(.init(key: .mute, isRepeat: true))
+        _ = press(.init(key: .mute, isRepeat: true))
         XCTAssertEqual(volume?.gain, 0, "holding it down doesn't flicker")
-        _ = tap?.press(.init(key: .down))
+        _ = press(.init(key: .down))
         XCTAssertEqual(volume, SoftwareVolume(volume: 0.5, isMuted: true), "muted outputs keep their volume")
-        _ = tap?.press(.init(key: .up))
+        _ = press(.init(key: .up))
         XCTAssertEqual(volume, SoftwareVolume(volume: 0.5625))
+    }
+
+    func testTheTapIsAnsweredBeforeAnythingChanges() {
+        start()
+        let before = audio.outputs
+        for key: VolumeKeyPress.Key in [.up, .up, .mute, .up, .down] {
+            XCTAssertEqual(tap?.press(.init(key: key)), true)
+            XCTAssertEqual(tap?.press(.init(key: key, isDown: false)), true)
+        }
+        XCTAssertEqual(audio.outputs, before)
+        XCTAssertTrue(shown.isEmpty)
+        scheduler.advance(by: 0)
+        XCTAssertEqual(shown, ["monitor 0.5625 false", "monitor 0.625 false", "monitor 0.625 true", "monitor 0.6875 false", "monitor 0.625 false"],
+                       "all of them, in order")
+    }
+
+    /// macOS has to get this press, and the tap can't be released while it's being asked.
+    func testKeyIsLeftToMacOSIfTheDeviceHasItsOwnVolumeByNow() {
+        start()
+        devices.volumes["monitor"] = 0.8
+        XCTAssertEqual(tap?.press(.init(key: .up)), false)
+        XCTAssertNotNil(tap)
+        XCTAssertEqual(tap?.press(.init(key: .up, isDown: false)), false)
+        scheduler.advance(by: 0)
+        XCTAssertNil(tap)
+        XCTAssertEqual(devices.volumes["monitor"], 0.8)
+        XCTAssertTrue(shown.isEmpty)
+    }
+
+    func testKeyAlreadyTakenIsNotLostIfTheVolumeAppearsRightThen() {
+        start()
+        XCTAssertEqual(tap?.press(.init(key: .up)), true)
+        devices.volumes["monitor"] = 0.5
+        scheduler.advance(by: 0)
+        XCTAssertEqual(devices.volumes["monitor"], 0.5625)
+        XCTAssertNil(tap)
+        XCTAssertEqual(shown, ["monitor 0.5625 false"])
+    }
+
+    func testReleaseOfAKeyThatMacOSGotIsAlsoForMacOS() {
+        start()
+        XCTAssertEqual(press(.init(key: .up, isDown: false)), false)
+    }
+
+    func testWithoutPermissionToCaptureAudioMacOSGetsTheKeys() {
+        var asked = 0, canCapture = false
+        keys.canChangeSound = { canCapture }
+        keys.askToChangeSound = { asked += 1 }
+        start()
+        XCTAssertEqual(tap?.press(.init(key: .mute)), false)
+        XCTAssertEqual(asked, 0, "not from the tap")
+        XCTAssertEqual(press(.init(key: .mute, isDown: false)), false)
+        XCTAssertEqual(asked, 1)
+        XCTAssertEqual(volume, SoftwareVolume(volume: 0.5))
+        XCTAssertTrue(shown.isEmpty, "it would say that it's muted, and it isn't")
+        canCapture = true
+        XCTAssertEqual(press(.init(key: .mute)), true)
+        XCTAssertEqual(volume?.gain, 0)
     }
 
     /// The tap asks for this type by number, and reads the key through AppKit.

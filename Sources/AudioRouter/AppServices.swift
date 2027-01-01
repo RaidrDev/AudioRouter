@@ -27,6 +27,11 @@ final class AppServices {
         self.routing = routing
         profiles = ProfileController(store: profileStore, scheduler: scheduler, routing: routing, microphone: microphone)
         self.volumeKeys = volumeKeys ?? VolumeKeyController(systemAudio: systemAudio, store: profileStore, scheduler: scheduler)
+        self.volumeKeys.canChangeSound = { [routing] in routing.canCapture }
+        self.volumeKeys.askToChangeSound = { [routing] in
+            routing.refreshPermission()
+            if routing.permission == .notDetermined { routing.requestPermission() }
+        }
     }
 
     /// Safe to call any number of times; only the first does anything.
@@ -39,7 +44,7 @@ final class AppServices {
         microphone.start()
         systemAudio.$outputs
             .sink { [routing, profiles, volumeKeys] in
-                routing.update(devices: $0.devices, defaultDeviceUID: $0.defaultUID, deviceGains: $0.gains)
+                routing.update(devices: $0.devices, defaultDeviceUID: $0.defaultUID, alertDeviceUID: $0.alertUID, deviceGains: $0.gains)
                 profiles.update(devices: $0.devices)
                 volumeKeys.update($0)
             }

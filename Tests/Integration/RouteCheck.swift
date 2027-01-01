@@ -1,5 +1,6 @@
 import AppKit
 import AVFoundation
+import Combine
 import CoreAudio
 
 /// Routes a real app with real process taps between two loopback devices and listens to what
@@ -42,6 +43,7 @@ struct RouteCheck {
         try await route(from: two, to: sixteen)
         try await wholeApp(defaultDevice: sixteen, target: two)
         try await followingTheDefault(first: two, second: sixteen)
+        try await deviceVolume(on: two)
         try await transitions(first: two, second: sixteen)
         try await whenNothingWorks(first: two, second: sixteen)
         try await startingWithoutSound(first: two, second: sixteen)
@@ -281,6 +283,53 @@ struct RouteCheck {
         Report.check(heard.left.isTone(1000) && abs(heard.left.peak - 0.375) < 0.03, "with its boost back (\(heard))")
         Report.check(delay.map { $0 < 2 } ?? false, "it plays as soon as there's a device (\(delay.map { "\($0) s" } ?? "never"))")
         Report.check(atSecond.peakSinceReset == 0, "without a sound on the default output in between (\(atSecond.peakSinceReset))")
+    }
+
+    // MARK: Volume of a device without one
+
+    /// The loopback devices do have a volume, so this goes straight to what AudioRouter does for the
+    /// ones that don't. Nobody has set the app up.
+    @MainActor static func deviceVolume(on device: OutputDevice) async throws {
+        Report.section("A device turned down by AudioRouter")
+        try SystemAudioObject.setDefaultOutputDevice(device.objectID)
+        let store = AppPreferenceStore(defaults: UserDefaults(suiteName: "dev.raidr.audiorouter.routecheck.preferences")!)
+        store.save([:])
+        let routing = RoutingManager(store: store), processes = AudioProcessStore()
+        defer { routing.shutDown() }
+        func set(_ volume: SoftwareVolume) {
+            routing.update(devices: OutputDevice.listAll(), defaultDeviceUID: device.uid, deviceGains: volume.gain == 1 ? [:] : [device.uid: volume.gain])
+        }
+        set(SoftwareVolume())
+        processes.start()
+        let subscription = processes.$processes.sink { routing.update(processes: $0) }
+        defer { subscription.cancel() }
+        let recorder = try Recorder(device)
+        let player = try await launchPlayer()
+        _ = try await playerProcess()
+        try await Task.sleep(for: .seconds(1))
+
+        let original = await recorder.listenForTone()
+        Report.check(original.left.isTone(1000) && original.right.isTone(500) && routing.meterSample(for: playerID) == nil, "at 100% it plays without a route (\(original))")
+
+        set(SoftwareVolume(volume: 0.5))
+        try await Task.sleep(for: .seconds(2))
+        var heard = await recorder.listenForTone()
+        let decibels = 20 * log10(heard.left.peak / original.left.peak)
+        Report.check(heard.left.isTone(1000) && heard.right.isTone(500) && abs(decibels + 12) < 0.5, "at 50% it's 12 dB quieter (\(decibels) dB, \(heard))")
+        Report.check(routing.meterSample(for: playerID) != nil, "through a route")
+
+        set(SoftwareVolume(volume: 0.5, isMuted: true))
+        try await Task.sleep(for: .milliseconds(500))
+        heard = await recorder.listen()
+        Report.check(heard.isSilent, "muted, it's silent (\(heard))")
+
+        set(SoftwareVolume())
+        try await Task.sleep(for: .seconds(RoutingManager.dragPause + 1))
+        Report.check(routing.meterSample(for: playerID) == nil, "back at 100%, the route is gone")
+        heard = await recorder.listenForTone()
+        Report.check(heard.left.isTone(1000) && heard.right.isTone(500) && abs(heard.left.peak - original.left.peak) < 0.005 && abs(heard.right.peak - original.right.peak) < 0.005,
+                     "and it sounds the same as before (\(heard))")
+        try await quit(player)
     }
 
     // MARK: Changes while it plays

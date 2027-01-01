@@ -20,6 +20,7 @@ struct AudioProcess: Identifiable, Hashable {
     let kind: Kind
     /// The devices the app itself is playing on right now, whatever its route.
     var outputDeviceIDs: [AudioObjectID] = []
+    var playsAlerts = false
 }
 
 /// Who an audio process belongs to. Never changes while the process is alive, so it's
@@ -29,6 +30,8 @@ struct ProcessIdentity: Hashable {
     var name: String
     var bundleURL: URL?
     var kind: AudioProcess.Kind
+    /// It's macOS's own service for alert sounds.
+    var playsAlerts = false
 }
 
 @MainActor
@@ -118,7 +121,8 @@ final class AudioProcessStore: ObservableObject {
                 bundleURL: identity.bundleURL,
                 isRunningAudio: members.contains { source.isPlaying($0.objectID) },
                 kind: identity.kind,
-                outputDeviceIDs: Set(members.flatMap { source.outputDevices(of: $0.objectID) }).sorted()
+                outputDeviceIDs: Set(members.flatMap { source.outputDevices(of: $0.objectID) }).sorted(),
+                playsAlerts: identity.playsAlerts
             )
         }
         .sorted { lhs, rhs in
@@ -200,7 +204,13 @@ final class CoreAudioProcessSource: AudioProcessSource {
         }) {
             return identity(of: owner, fallbackName: rawName, pid: pid)
         }
-        return ProcessIdentity(key: "pid:\(pid)", name: rawName, bundleURL: nil, kind: .system)
+        return ProcessIdentity(key: "pid:\(pid)", name: rawName, bundleURL: nil, kind: .system, playsAlerts: Self.isAlertService(rawBundleID))
+    }
+
+    /// Its path and name can't be read, because it belongs to another user. Core Audio still gives
+    /// this, which has changed between versions of macOS.
+    nonisolated static func isAlertService(_ bundleID: String?) -> Bool {
+        bundleID == "systemsoundserverd" || bundleID?.hasPrefix("com.apple.audio.SystemSoundServer") == true
     }
 
     private func identity(of app: NSRunningApplication, fallbackName: String, pid: pid_t) -> ProcessIdentity {

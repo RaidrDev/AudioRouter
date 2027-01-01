@@ -126,6 +126,86 @@ final class SoftwareVolumeTests: XCTestCase {
         XCTAssertTrue(live.isEmpty)
     }
 
+    /// With the panel closed and nobody touching anything.
+    func testVolumeThatAppearsLateReplacesTheSavedOneByItself() {
+        for driverSaysSo in [true, false] {
+            store.saveSoftwareVolumes(["monitor": SoftwareVolume(volume: 0.5)])
+            devices.volumes["monitor"] = nil
+            play("music", 100)
+            launch()
+            XCTAssertEqual(live.map(\.gain), [0.25])
+            devices.volumes["monitor"] = 0.8
+            if driverSaysSo { devices.formatChanges.fire() }
+            scheduler.advance(by: driverSaysSo ? 0.2 : 1)
+            XCTAssertTrue(audio.outputs.softwareVolumes.isEmpty)
+            scheduler.advance(by: RoutingManager.dragPause)
+            XCTAssertTrue(live.isEmpty, "turned down once, not twice")
+            XCTAssertEqual(store.loadSoftwareVolumes(), [:], "it must not come back some day")
+            XCTAssertEqual(devices.volumes["monitor"], 0.8)
+        }
+    }
+
+    func testItStopsLookingForControlsSoon() {
+        launch()
+        let enumerations = devices.enumerations
+        scheduler.advance(by: 3600)
+        XCTAssertEqual(devices.enumerations, enumerations, "looking doesn't list every device again")
+        devices.volumes["monitor"] = 0.8 // Too late for the timers. Only macOS can say so.
+        scheduler.advance(by: 3600)
+        XCTAssertNotNil(audio.outputs.softwareVolumes["monitor"])
+        devices.formatChanges.fire()
+        scheduler.advance(by: 0.2)
+        XCTAssertNil(audio.outputs.softwareVolumes["monitor"])
+    }
+
+    func testMutedDeviceStaysMutedWhenItsOwnControlsAppear() {
+        launch()
+        audio.toggleMute(for: .monitor)
+        devices.volumes["monitor"] = 0.8
+        devices.mutes["monitor"] = false
+        devices.formatChanges.fire()
+        scheduler.advance(by: 0.2)
+        XCTAssertEqual(devices.mutes["monitor"], true)
+        XCTAssertTrue(audio.isMuted(.monitor))
+        XCTAssertTrue(audio.outputs.gains.isEmpty)
+    }
+
+    func testMuteOfTheDeviceThatAppearsLateAndAudioRoutersAreOne() {
+        launch()
+        services.panelVisibilityChanged(true)
+        audio.setVolume(0.5, for: .monitor)
+        audio.toggleMute(for: .monitor)
+        devices.mutes["monitor"] = false
+        services.panelVisibilityChanged(false)
+        services.panelVisibilityChanged(true)
+        XCTAssertEqual(audio.deviceMutes["monitor"], true, "it's silent, whoever did it")
+        audio.toggleMute(for: .monitor)
+        XCTAssertEqual(audio.deviceMutes["monitor"], false)
+        XCTAssertEqual(audio.outputs.gains, ["monitor": 0.25], "it sounds again")
+        XCTAssertEqual(devices.mutes["monitor"], false)
+        audio.toggleMute(for: .monitor)
+        XCTAssertEqual(audio.deviceMutes["monitor"], true)
+        XCTAssertEqual(devices.mutes["monitor"], true)
+        audio.toggleMute(for: .monitor)
+        XCTAssertEqual(audio.outputs.gains, ["monitor": 0.25])
+        XCTAssertEqual(devices.mutes["monitor"], false)
+    }
+
+    func testSliderFollowsTheVolumeThatAppearedLate() {
+        devices.list = [.monitor] // Hearing about another one would refresh this one too.
+        launch()
+        services.panelVisibilityChanged(true)
+        devices.volumes["monitor"] = 0.8
+        devices.formatChanges.fire()
+        scheduler.advance(by: 0.2)
+        XCTAssertEqual(audio.deviceVolumes["monitor"], 0.8)
+        devices.volumes["monitor"] = 0.3 // From the monitor's own buttons.
+        devices.volumeChanges.fire()
+        scheduler.advance(by: 0.06)
+        XCTAssertEqual(audio.deviceVolumes["monitor"], 0.3)
+        XCTAssertEqual(devices.volumeChanges.liveCount, 1)
+    }
+
     func testMuteOfTheDeviceItselfIsUsedIfItHasOne() {
         devices.mutes["monitor"] = false
         launch()
@@ -262,6 +342,27 @@ final class SoftwareVolumeTests: XCTestCase {
         XCTAssertNotNil(route("music"))
     }
 
+    func testChangingTheVolumeOfAnAppThatPickedItsDeviceDoesNotMoveIt() {
+        devices.defaultUID = "speakers"
+        play("music", 100, on: .headphones)
+        launch()
+        routing.setVolume(0.5, for: "music")
+        XCTAssertEqual(live.map(\.device), [.headphones])
+        routing.setVolume(1, for: "music")
+        XCTAssertEqual(live.map(\.gain), [1], "until the drag ends")
+        routing.setVolume(0.8, for: "music")
+        XCTAssertEqual(routes.map(\.device), [.headphones])
+        // It goes to the default one by itself, and follows it from then on.
+        move(100, to: .speakers)
+        XCTAssertEqual(live.map(\.device), [.speakers])
+        audio.setDefaultDevice(.headphones)
+        XCTAssertEqual(live.map(\.device), [.headphones])
+        move(100, to: .headphones)
+        scheduler.advance(by: 5)
+        XCTAssertEqual(routes.count, 3)
+        XCTAssertEqual(live.map(\.gain), [0.8])
+    }
+
     // MARK: Apps that aren't playing
 
     func testQuietAppsAreReadyOneByOneWithoutStartingTheDevice() {
@@ -285,6 +386,50 @@ final class SoftwareVolumeTests: XCTestCase {
         audio.setVolume(1, for: .monitor)
         scheduler.advance(by: 2)
         XCTAssertTrue(live.isEmpty)
+    }
+
+    private func addAlertService() {
+        processes.entries[200] = .init(pid: 200, identity: ProcessIdentity(key: "pid:200", name: "systemsoundserverd", bundleURL: nil, kind: .system, playsAlerts: true), playing: false)
+    }
+
+    func testAlertsAreReadyBeforeTheySound() {
+        addAlertService()
+        launch()
+        XCTAssertTrue(routes.isEmpty)
+        audio.toggleMute(for: .monitor)
+        XCTAssertEqual(route("pid:200")?.gain, 0)
+        XCTAssertEqual(route("pid:200")?.isRunning, false)
+        processes.entries[200]?.playing = true
+        processes.entries[200]?.outputs = [OutputDevice.monitor.objectID]
+        processes.activity.fire()
+        scheduler.advance(by: 0.1)
+        XCTAssertEqual(routes.count, 1)
+        XCTAssertEqual(live.map(\.isRunning), [true])
+        audio.toggleMute(for: .monitor)
+        scheduler.advance(by: 2)
+        XCTAssertTrue(live.isEmpty)
+    }
+
+    func testAlertsOnAnotherDeviceAreLeftThere() {
+        addAlertService()
+        devices.separateAlertUID = "speakers"
+        launch()
+        audio.setVolume(0.5, for: .monitor)
+        scheduler.advance(by: 1)
+        XCTAssertTrue(live.isEmpty)
+
+        devices.defaultUID = "speakers"
+        devices.separateAlertUID = "monitor"
+        changeDevices(devices.list, defaultUID: "speakers")
+        XCTAssertEqual(live.map(\.device), [.monitor])
+        XCTAssertEqual(live.map(\.gain), [0.25])
+    }
+
+    func testAlertServiceIsRecognized() {
+        XCTAssertTrue(CoreAudioProcessSource.isAlertService("systemsoundserverd"))
+        XCTAssertTrue(CoreAudioProcessSource.isAlertService("com.apple.audio.SystemSoundServer-OSX"))
+        XCTAssertFalse(CoreAudioProcessSource.isAlertService("com.apple.mediaremoted"))
+        XCTAssertFalse(CoreAudioProcessSource.isAlertService(nil))
     }
 
     func testQuietAppThatCannotBeTappedDoesNotKeepTheOthersWaiting() {
@@ -454,6 +599,31 @@ final class SoftwareVolumeTests: XCTestCase {
         XCTAssertEqual(live.map(\.gain), [0.25])
     }
 
+    /// It picked the monitor itself, and the speakers could be at any volume.
+    func testAppOnATurnedDownDeviceThatFailsIsNotMovedToTheDefault() {
+        devices.defaultUID = "speakers"
+        brokenDevices = ["monitor"]
+        play("music", 100, on: .monitor)
+        launch()
+        audio.setVolume(0.2, for: .monitor)
+        XCTAssertEqual(live.map(\.device), [nil])
+        scheduler.advance(by: 600)
+        XCTAssertEqual(live.map(\.device), [nil])
+        XCTAssertTrue(routes.allSatisfy { $0.device != .speakers })
+    }
+
+    /// Without the headphones it would be back on the monitor, that it picked itself.
+    func testAppWhoseChosenDeviceFailsGoesWhereItWouldBeWithoutIt() {
+        devices.defaultUID = "speakers"
+        store.save(["music": AppPreference(deviceUID: "headphones")])
+        store.saveSoftwareVolumes(["monitor": SoftwareVolume(volume: 0.5)])
+        brokenDevices = ["headphones"]
+        play("music", 100, on: .monitor)
+        launch()
+        XCTAssertEqual(live.map(\.device), [.monitor])
+        XCTAssertEqual(live.map(\.gain), [0.25])
+    }
+
     func testAppWhoseOwnDeviceIsMissingIsTurnedDownOnTheDefault() {
         store.save(["music": AppPreference(deviceUID: "gone", volume: 1.5)])
         store.saveSoftwareVolumes(["monitor": SoftwareVolume(volume: 0.5)])
@@ -484,6 +654,23 @@ final class SoftwareVolumeTests: XCTestCase {
         permission.status = .authorized
         scheduler.advance(by: RoutingManager.permissionPollInterval + 0.1)
         XCTAssertEqual(live.map(\.gain), [0.25])
+    }
+
+    func testVolumeKeysAreLeftToMacOSWithoutIt() {
+        permission.status = .notDetermined
+        permission.answer = .denied
+        play("music", 100)
+        launch()
+        let keys = services.volumeKeys
+        XCTAssertFalse(keys.canChangeSound())
+        keys.askToChangeSound()
+        XCTAssertEqual(permission.requests, 1)
+        XCTAssertFalse(keys.canChangeSound())
+        keys.askToChangeSound()
+        XCTAssertEqual(permission.requests, 1, "macOS only asks once")
+        permission.status = .authorized
+        keys.askToChangeSound()
+        XCTAssertTrue(keys.canChangeSound())
     }
 
     // MARK: Profiles

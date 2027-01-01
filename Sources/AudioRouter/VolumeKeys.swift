@@ -52,8 +52,10 @@ final class VolumeKeyTap {
     private let handler: @MainActor (VolumeKeyPress) -> Bool
     private let onDisabled: @MainActor () -> Void
 
-    /// The handler says whether the press was for AudioRouter. If it wasn't, macOS gets it. Without
-    /// the Accessibility permission this returns nil, and never asks for it.
+    /// The handler says whether the press was for AudioRouter. If it wasn't, macOS gets it. Every key
+    /// waits for its answer, and macOS switches off a tap that is slow, so it only has to decide. It
+    /// must not release the tap either. Without the Accessibility permission this returns nil, and
+    /// never asks for it.
     @MainActor
     init?(handler: @escaping @MainActor (VolumeKeyPress) -> Bool, onDisabled: @escaping @MainActor () -> Void) {
         self.handler = handler
@@ -129,6 +131,11 @@ final class VolumeKeyController: ObservableObject {
     /// Called after each press that did something, with the device, its volume and whether it's muted.
     var showFeedback: (OutputDevice, Float, Bool) -> Void = { _, _, _ in }
 
+    /// Without the permission to capture audio, no volume set here reaches the sound.
+    var canChangeSound: () -> Bool = { true }
+    /// Called after a press that was left to macOS because of that.
+    var askToChangeSound: () -> Void = {}
+
     private let systemAudio: SystemAudioController
     private let store: AppPreferenceStore
     private let scheduler: any Scheduling
@@ -138,6 +145,11 @@ final class VolumeKeyController: ObservableObject {
     private var tap: AnyObject?
     private var poll: ScheduledAction?
     private var restart: ScheduledAction?
+    /// The keys being held down that macOS didn't get.
+    private var taken: Set<VolumeKeyPress.Key> = []
+    /// What to do as soon as the tap has answered, in order.
+    private var pending: [@MainActor () -> Void] = []
+    private var nextTurn: ScheduledAction?
 
     init(systemAudio: SystemAudioController, store: AppPreferenceStore, scheduler: any Scheduling,
          permission: any AccessibilityChecking = SystemAccessibility(),
@@ -185,6 +197,7 @@ final class VolumeKeyController: ObservableObject {
         guard isTrusted, hasSoftwareDefault else {
             tap = nil
             restart = nil
+            taken = []
             return
         }
         guard tap == nil else { return }
@@ -199,19 +212,48 @@ final class VolumeKeyController: ObservableObject {
         }
     }
 
-    /// Whether the press was for a device whose volume is AudioRouter's.
+    /// Whether the press was for a device whose volume is AudioRouter's. This is called from the tap,
+    /// so the rest waits: the first step down from 100% makes the routes of every app, and a change
+    /// of device can release the tap itself.
     private func handle(_ press: VolumeKeyPress) -> Bool {
+        // macOS gets both halves of a press, or neither.
+        guard press.isDown else { return taken.remove(press.key) != nil }
+        taken.remove(press.key)
         guard let device = systemAudio.outputs.softwareDefault else { return false }
-        guard press.isDown else { return true }
+        guard !systemAudio.hasOwnVolume(device) else {
+            afterAnswering { [systemAudio] in systemAudio.refreshDevices() }
+            return false
+        }
+        guard canChangeSound() else {
+            if !press.isRepeat { afterAnswering { [weak self] in self?.askToChangeSound() } }
+            return false
+        }
+        taken.insert(press.key)
+        afterAnswering { [weak self] in self?.apply(press, to: device) }
+        return true
+    }
+
+    private func afterAnswering(_ action: @escaping @MainActor () -> Void) {
+        pending.append(action)
+        guard nextTurn == nil else { return }
+        nextTurn = scheduler.schedule(after: 0) { [weak self] in
+            guard let self else { return }
+            nextTurn = nil
+            let actions = pending
+            pending = []
+            for action in actions { action() }
+        }
+    }
+
+    private func apply(_ press: VolumeKeyPress, to device: OutputDevice) {
         switch press.key {
         case .mute:
-            guard !press.isRepeat else { return true }
+            guard !press.isRepeat else { return }
             systemAudio.toggleMute(for: device)
         case .up, .down:
             systemAudio.stepVolume(of: device, up: press.key == .up, fine: press.isFine)
         }
-        guard let volume = systemAudio.outputs.softwareVolumes[device.uid]?.volume else { return true }
+        guard let volume = systemAudio.volume(of: device) else { return }
         showFeedback(device, volume, systemAudio.isMuted(device))
-        return true
     }
 }

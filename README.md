@@ -73,13 +73,16 @@ on its way to the device, on top of each app's own volume, and remembers the vol
 At 100% it leaves the sound alone. Otherwise apps play through AudioRouter, so it needs the
 system audio permission, they play in stereo, and quitting it brings the device back to 100%.
 An app that opens for the first time, or a monitor that reconnects, can be heard at full volume
-for a moment. So can an app that plays on several outputs at once.
+for a moment. An app that plays on several outputs at once isn't turned down. Alert sounds are,
+but the first one since macOS started its sound service can begin at full volume, and so can the
+sounds of other background services, like a notification. Any of them can lose its first instant.
 
 macOS's volume keys do nothing on these devices. To use them, turn on **Control Monitors and
 DACs** in **Settings → Microphone & Shortcuts** and allow AudioRouter under Privacy & Security →
 Accessibility. It only receives media keys, never what you type, and only while such a device is
 the default output. If you don't allow it, the slider, the mute button and the percentage in the
-panel work all the same.
+panel work all the same. Without the system audio permission AudioRouter can't change the sound,
+so macOS gets the keys as usual.
 
 It doesn't use DDC/CI, which changes the monitor's own volume: on Apple Silicon that takes a
 private API, many monitors, adapters and docks ignore it, and DACs don't have it.

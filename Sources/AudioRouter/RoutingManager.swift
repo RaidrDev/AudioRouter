@@ -215,6 +215,7 @@ final class RoutingManager: ObservableObject {
     private var processes: [AudioProcess] = []
     private var devices: [OutputDevice] = []
     private var defaultDeviceUID: String?
+    private var alertDeviceUID: String?
     /// The volume of the devices AudioRouter turns down itself, because they can't. Never 1.
     private var deviceGains: [String: Float] = [:]
     private var lastDeviceGainChange: TimeInterval = 0
@@ -268,7 +269,7 @@ final class RoutingManager: ObservableObject {
     }
 
     /// `deviceGains` has the devices whose volume is up to AudioRouter and isn't at 100%.
-    func update(devices: [OutputDevice], defaultDeviceUID: String?, deviceGains: [String: Float] = [:]) {
+    func update(devices: [OutputDevice], defaultDeviceUID: String?, alertDeviceUID: String? = nil, deviceGains: [String: Float] = [:]) {
         if defaultDeviceUID != self.defaultDeviceUID, let old = defaultDevice {
             let earlier = handover.flatMap { $0.until > scheduler.now ? $0.from : nil } ?? []
             handover = (earlier.union([old.objectID]), scheduler.now + Self.handoverTime)
@@ -277,6 +278,7 @@ final class RoutingManager: ObservableObject {
         self.deviceGains = deviceGains
         self.devices = devices
         self.defaultDeviceUID = defaultDeviceUID
+        self.alertDeviceUID = alertDeviceUID
         // While asleep devices go and come back as they please. What matters is what's there on waking.
         if !isAsleep { noteConnections(grace: Self.reconnectGrace) }
         noteOwnOutputs()
@@ -307,7 +309,7 @@ final class RoutingManager: ObservableObject {
         movingApps = []
         if let handover, scheduler.now >= handover.until { self.handover = nil }
         for process in processes where !process.outputDeviceIDs.isEmpty {
-            let isOnDefault = process.outputDeviceIDs == [defaultDevice?.objectID]
+            let isOnDefault = process.outputDeviceIDs == [usualDevice(of: process)?.objectID]
             // It was following the default, and hasn't had time to get to the new one.
             if !isOnDefault, ownOutputs[process.id] == nil, let handover, process.outputDeviceIDs.contains(where: handover.from.contains) {
                 movingApps.insert(process.id)
@@ -320,7 +322,15 @@ final class RoutingManager: ObservableObject {
 
     /// Where macOS plays an app if it's let go. nil if that's nowhere, or several places at once.
     private func ownDevice(of id: String) -> OutputDevice? {
-        if let own = ownOutputs[id] { devices.first { $0.objectID == own } } else { defaultDevice }
+        if let own = ownOutputs[id] { return devices.first { $0.objectID == own } }
+        return processes.first { $0.id == id }.map(usualDevice) ?? defaultDevice
+    }
+
+    /// The same, for an app that needs a route anyway. Changing its volume doesn't move it.
+    private func homeDevice(of id: String) -> OutputDevice? { ownDevice(of: id) ?? defaultDevice }
+
+    private func usualDevice(of process: AudioProcess) -> OutputDevice? {
+        process.playsAlerts ? device(alertDeviceUID) ?? defaultDevice : defaultDevice
     }
 
     private func source(of process: AudioProcess) -> OutputDevice? {
@@ -499,7 +509,7 @@ final class RoutingManager: ObservableObject {
 
     // MARK: Reconciling
 
-    private var canCapture: Bool { permission == .authorized || permission == .unavailable }
+    var canCapture: Bool { permission == .authorized || permission == .unavailable }
 
     func reconcile() {
         guard !isAsleep else { return }
@@ -526,10 +536,11 @@ final class RoutingManager: ObservableObject {
         }
         // A device that was turned down turns down every app on it, not only the ones someone set up.
         // They get their taps before they play, or each sound would start at full volume. Not the
-        // background services: there are dozens, and most never play anything.
+        // background services: there are dozens, and most never play anything. Only the one for
+        // alerts, which are so short that they'd be over before they were turned down.
         if canCapture {
             for process in processes where preferences[process.id] == nil
-                && (process.kind == .app || process.isRunningAudio || routes[process.id] != nil) {
+                && (process.kind == .app || process.playsAlerts || process.isRunningAudio || routes[process.id] != nil) {
                 guard case .play(let device, let appGain) = follow(process.id, appGain: 1) else { continue }
                 wanted[process.id] = target(process, device, appGain: appGain, isForDevice: true)
             }
@@ -537,13 +548,13 @@ final class RoutingManager: ObservableObject {
         // An app that is leaving a device that was turned down stays in its route until it gets to
         // the new one. Let go before that, it would be heard at full volume on the old one.
         let leaving = Set(routes.filter { wanted[$0.key] == nil && $0.value.isForDevice && movingApps.contains($0.key) }.keys)
-        // An app back at 100% on the default output doesn't need a route, but dropping it in the
+        // An app back at 100% where macOS plays it doesn't need a route, but dropping it in the
         // middle of a sound would be heard, e.g. every time the slider goes past 100%.
         if canCapture {
             for (id, active) in routes where wanted[id] == nil && preferences[id]?.deviceUID == nil && !leaving.contains(id) {
                 // A device can't go past 100%, so its routes only wait for the end of the drag.
                 if active.isForDevice, scheduler.now >= lastDeviceGainChange + Self.dragPause { continue }
-                guard let device = active.isForDevice ? ownDevice(of: id) : defaultDevice, active.signature.device == device,
+                guard let device = active.isForDevice ? ownDevice(of: id) : homeDevice(of: id), active.signature.device == device,
                       let process = processes.first(where: { $0.id == id }), process.isRunningAudio
                 else { continue }
                 wanted[id] = target(process, device, appGain: 1, isForDevice: active.isForDevice)
@@ -739,7 +750,8 @@ final class RoutingManager: ObservableObject {
         return (follow(id, appGain: gain), .deviceMissing(name: name, substitute: .systemDefault))
     }
 
-    /// macOS already plays every app on the default output. A route is only needed to change its volume.
+    /// macOS already plays every app on the default output, or on the one it picked itself. A route
+    /// is only needed to change its volume.
     private func follow(_ id: String, appGain: Float) -> Decision {
         guard appGain != 1 else {
             // Unless the device can't be turned down any other way. The app may have picked it itself.
@@ -748,8 +760,8 @@ final class RoutingManager: ObservableObject {
         }
         // For an instant after the default device is unplugged there's no default. Letting go of
         // the app then would play it at full volume on whatever macOS picks next.
-        guard let defaultDevice else { return .silence }
-        return .play(defaultDevice, appGain: appGain)
+        guard let device = homeDevice(of: id) else { return .silence }
+        return .play(device, appGain: appGain)
     }
 
     /// Where an app plays while its device is there but doesn't work: the same as if it wasn't.
@@ -770,7 +782,9 @@ final class RoutingManager: ObservableObject {
             case .systemDefault: break
             }
         }
-        if isTurnedDown, let defaultDevice { others.append(defaultDevice) }
+        // Where it would go without that device. An app that picked its device itself, or that follows
+        // the default one, has nowhere else: another device could be at any volume.
+        if isTurnedDown, preferences[id]?.deviceUID != nil, case .play(let device, _) = follow(id, appGain: appGain) { others.append(device) }
         return others.filter { $0 != failed }.map { self.target(target.process, $0, appGain: appGain, isForDevice: target.isForDevice) }
             + (isTurnedDown ? [silence] : [])
     }

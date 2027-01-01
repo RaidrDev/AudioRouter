@@ -32,7 +32,7 @@ final class RoutingTests: XCTestCase {
     private func launch() {
         services = AppServices(
             processStore: AudioProcessStore(source: processes, scheduler: scheduler),
-            systemAudio: SystemAudioController(source: devices, alert: alert, scheduler: scheduler),
+            systemAudio: SystemAudioController(source: devices, alert: alert, scheduler: scheduler, store: AppPreferenceStore(defaults: defaults)),
             microphone: MicrophoneController(source: FakeInputSource(), scheduler: scheduler, store: AppPreferenceStore(defaults: defaults)),
             routing: RoutingManager(store: AppPreferenceStore(defaults: defaults), permission: permission, scheduler: scheduler, repairsTaps: true) { [unowned self] process, device, source, gain, _ in
                 if let creationError { throw creationError }
@@ -580,11 +580,13 @@ final class RoutingTests: XCTestCase {
         XCTAssertEqual(routes.count, 1)
     }
 
-    func testOutputsWithoutVolumeAreNotShownAsFullVolume() {
+    func testOnlyVolumesThatCanBeSetAreShown() {
+        let combined = OutputDevice(objectID: 50, uid: "combined", name: "Combined", transportType: kAudioDeviceTransportTypeAggregate)
+        devices.list = [.speakers, combined]
         launch()
         services.panelVisibilityChanged(true)
         XCTAssertEqual(services.systemAudio.deviceVolumes, ["speakers": 0.5])
-        XCTAssertNil(services.systemAudio.deviceMutes["headphones"])
+        XCTAssertNil(services.systemAudio.deviceMutes["combined"])
         devices.volumes["speakers"] = 0.7
         devices.volumeChanges.fire()
         scheduler.advance(by: 0.1)
@@ -606,7 +608,7 @@ final class RoutingTests: XCTestCase {
         XCTAssertEqual(services.systemAudio.deviceMutes, ["speakers": false, "monitor": true])
 
         changeDevices([.speakers, .monitor, .headphones])
-        XCTAssertEqual(devices.volumeReads, 5)
+        XCTAssertEqual(devices.volumeReads, 4, "the headphones have no volume to read")
         XCTAssertEqual(devices.muteReads, 5)
         XCTAssertEqual(devices.volumeChanges.liveCount, 3)
     }
@@ -620,7 +622,7 @@ final class RoutingTests: XCTestCase {
 
         scheduler.advance(by: 0.1)
 
-        XCTAssertEqual(devices.volumeReads, 2)
+        XCTAssertEqual(devices.volumeReads, 1)
         XCTAssertEqual(devices.muteReads, 2)
         XCTAssertEqual(devices.volumeChanges.liveCount, 0)
         services.panelVisibilityChanged(true)

@@ -16,7 +16,7 @@ struct Snapshot {
                 let appearance = NSAppearance(named: name)!
                 NSApp.appearance = appearance
                 let image = render(scenario, appearance: appearance)
-                if theme == "light", !scenario.name.hasPrefix("popover"), scenario.name != "settings" {
+                if theme == "light", !scenario.name.hasPrefix("popover"), !scenario.name.hasPrefix("settings") {
                     let height = folder.appending(path: "apps-\(scenario.name)-\(suffix).txt")
                     try! String(Int((appsHeight + 10) * 3)).write(to: height, atomically: true, encoding: .utf8)
                 }
@@ -85,11 +85,15 @@ struct Snapshot {
             precondition(accessibilityTree(of: view).contains { $0.contains("AXTextField") })
         }
         let target: NSView
-        if scenario.name == "settings" {
+        if scenario.name.hasPrefix("settings") {
             press(String(localized: "Settings"), in: view)
             let settings = NSApp.windows.compactMap { $0 as? SettingsWindow }.first!
             precondition(settings.isVisible)
             target = settings.contentView!.superview!
+            if scenario.name.hasPrefix("settings-keys") {
+                press(String(localized: "Microphone & Shortcuts"), in: target)
+                precondition(accessibilityTree(of: target).contains { $0.contains(String(localized: "Control Monitors and DACs")) })
+            }
         } else if scenario.name.hasPrefix("popover") {
             let name = services.processStore.processes.first { $0.id == "com.apple.Music" }!.name
             let existing = Set(NSApp.windows.map(ObjectIdentifier.init))
@@ -120,6 +124,9 @@ struct Snapshot {
         }
         if scenario.name == "edit" {
             checkVolumeEditing(view, services)
+        }
+        if scenario.name == "software" {
+            checkSoftwareVolume(view, services.systemAudio)
         }
         if scenario.name == "microphone", appearance.name == .darkAqua {
             checkMicrophoneUpdates(view, services.microphone)
@@ -190,6 +197,26 @@ struct Snapshot {
         window.makeFirstResponder(nil)
         RunLoop.main.run(until: Date().addingTimeInterval(0.2))
         precondition(services.routing.preference(for: app.id).gain == 1.5)
+    }
+
+    /// A monitor without volume of its own behaves like any other row.
+    @MainActor static func checkSoftwareVolume(_ view: NSView, _ audio: SystemAudioController) {
+        let device = Scenario.monitor
+        let edit = String(localized: "Edit volume for \(device.name)")
+        _ = accessibilityTree(of: view)
+        press(edit, in: view)
+        let editor = view.window!.firstResponder as! NSTextView
+        precondition(editor.string == "60")
+        editor.insertText("30", replacementRange: editor.selectedRange())
+        editor.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+        RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+        precondition(audio.outputs.softwareVolumes[device.uid] == SoftwareVolume(volume: 0.3))
+        press(String(localized: "Mute \(device.name)"), in: view)
+        precondition(audio.outputs.softwareVolumes[device.uid] == SoftwareVolume(volume: 0.3, isMuted: true))
+        press(edit, in: view)
+        precondition(!accessibilityTree(of: view).contains { $0.contains("AXTextField") }, "muted outputs can't be edited")
+        press(String(localized: "Unmute \(device.name)"), in: view)
+        precondition(audio.outputs.softwareVolumes[device.uid] == SoftwareVolume(volume: 0.3))
     }
 
     /// Presses the real buttons: one applies a profile, the other opens the field for a new one.
@@ -263,6 +290,8 @@ struct Scenario {
     var fallback = FallbackOutput.systemDefault
     var availableVersion: String?
     var profiles = ProfileLibrary()
+    var defaultUID = "speakers"
+    var softwareVolumes: [String: SoftwareVolume] = [:]
 
     func makeUpdater() -> UpdaterController {
         let updater = UpdaterController()
@@ -284,6 +313,10 @@ struct Scenario {
                              transportType: kAudioDeviceTransportTypeUSB)
             }),
             Scenario(name: "settings"),
+            Scenario(name: "settings-keys"),
+            Scenario(name: "settings-keys-denied"),
+            Scenario(name: "software", devices: [speakers, monitor, dac], preferences: ["com.apple.Music": AppPreference(volume: 0.65)],
+                     defaultUID: "monitor", softwareVolumes: ["monitor": SoftwareVolume(volume: 0.6), "dac": SoftwareVolume(volume: 0.4, isMuted: true)]),
             Scenario(name: "update", availableVersion: "0.4.1"),
             Scenario(name: "profiles", profiles: library(using: headphones)),
             Scenario(name: "profiles-missing", devices: [speakers, monitor], profiles: library(using: headphones)),
@@ -329,6 +362,7 @@ struct Scenario {
     static let speakers = OutputDevice(objectID: 1, uid: "speakers", name: isSpanish ? "Altavoces del MacBook Pro" : "MacBook Pro Speakers", transportType: kAudioDeviceTransportTypeBuiltIn)
     static let headphones = OutputDevice(objectID: 2, uid: "headphones", name: "AirPods Pro", transportType: kAudioDeviceTransportTypeBluetooth)
     static let monitor = OutputDevice(objectID: 3, uid: "monitor", name: "LG HDR 4K", transportType: kAudioDeviceTransportTypeDisplayPort)
+    static let dac = OutputDevice(objectID: 8, uid: "dac", name: "USB DAC", transportType: kAudioDeviceTransportTypeUSB)
 
     func makeServices() -> AppServices {
         let processes = FakeProcessSource(), devices = FakeDeviceSource(), alert = FakeAlertVolume()
@@ -341,13 +375,15 @@ struct Scenario {
                 playing: app.playing)
         }
         devices.list = self.devices
-        devices.defaultUID = "speakers"
+        devices.defaultUID = defaultUID
         devices.volumes = ["speakers": 0.5, "headphones": 0.4]
         devices.mutes = ["speakers": false, "headphones": false]
         let defaults = MemoryDefaults()
         AppPreferenceStore(defaults: defaults).save(preferences)
         AppPreferenceStore(defaults: defaults).saveFallback(fallback)
         AppPreferenceStore(defaults: defaults).saveProfiles(profiles)
+        AppPreferenceStore(defaults: defaults).saveSoftwareVolumes(softwareVolumes)
+        AppPreferenceStore(defaults: defaults).saveUsesVolumeKeys(name == "settings-keys-denied")
         let scheduler = ManualScheduler()
         let inputs = FakeInputSource()
         let mic = InputDevice(objectID: 4, uid: "builtin", name: Self.isSpanish ? "Micrófono del MacBook Pro" : "MacBook Pro Microphone")
@@ -358,9 +394,10 @@ struct Scenario {
         let microphone = MicrophoneController(source: inputs, scheduler: scheduler, store: AppPreferenceStore(defaults: defaults))
         if name == "main" || name == "microphone" { microphone.lock(to: mic) }
         if name == "missing" || name == "microphone-missing" { microphone.lock(to: InputDevice(objectID: 5, uid: "usb", name: "USB Mic")) }
+        let systemAudio = SystemAudioController(source: devices, alert: alert, scheduler: scheduler, store: AppPreferenceStore(defaults: defaults))
         return AppServices(
             processStore: AudioProcessStore(source: processes, scheduler: scheduler),
-            systemAudio: SystemAudioController(source: devices, alert: alert, scheduler: scheduler),
+            systemAudio: systemAudio,
             microphone: microphone,
             routing: RoutingManager(store: AppPreferenceStore(defaults: defaults), permission: FakePermission(permission), scheduler: scheduler) { [failsToRoute] process, device, source, gain, _ in
                 if failsToRoute { throw CoreAudioError.noResponse }
@@ -369,6 +406,8 @@ struct Scenario {
                 return route
             },
             profileStore: AppPreferenceStore(defaults: defaults),
-            scheduler: scheduler)
+            scheduler: scheduler,
+            volumeKeys: VolumeKeyController(systemAudio: systemAudio, store: AppPreferenceStore(defaults: defaults), scheduler: scheduler,
+                                            permission: FakeAccessibility(), makeTap: { _, _ in nil }))
     }
 }

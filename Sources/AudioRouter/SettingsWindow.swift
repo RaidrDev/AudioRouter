@@ -18,7 +18,7 @@ final class SettingsWindow: NSWindow {
         if !window.isVisible {
             window.contentView = NSHostingView(rootView: SettingsContent(
                 profiles: services.profiles, processes: services.processStore,
-                microphone: services.microphone, updater: updater, login: login, appList: appList)
+                microphone: services.microphone, volumeKeys: services.volumeKeys, updater: updater, login: login, appList: appList)
                 .environmentObject(services.routing)
                 .environmentObject(services.systemAudio)
                 .environment(\.isPanelVisible, true))
@@ -51,6 +51,7 @@ private struct SettingsContent: View {
     @ObservedObject var profiles: ProfileController
     @ObservedObject var processes: AudioProcessStore
     @ObservedObject var microphone: MicrophoneController
+    @ObservedObject var volumeKeys: VolumeKeyController
     @ObservedObject var updater: UpdaterController
     @ObservedObject var login: LaunchAtLoginController
     @Binding var appList: PanelAppList
@@ -98,6 +99,7 @@ private struct SettingsContent: View {
                                 .fixedSize()
                             }
                         }
+                        volumeKeysSection
                     case .profiles:
                         section("Profiles") {
                             ProfilesSection(profiles: profiles, microphone: microphone, apps: appList.entries(
@@ -205,6 +207,24 @@ private struct SettingsContent: View {
                 row("System Audio", "Allow AudioRouter to route sound from individual apps.") {
                     Button("Privacy Settings…") { SystemSettings.openAudioCapturePrivacy() }
                 }
+            }
+        }
+    }
+
+    private var volumeKeysSection: some View {
+        section("Volume Keys") {
+            row("Control Monitors and DACs", volumeKeys.needsPermission
+                ? "Accessibility access is off, so the keys do nothing here. Turn on AudioRouter under Privacy & Security → Accessibility. The sliders in the panel still work."
+                : "Use the keyboard's volume keys when the default output has no volume control of its own. macOS asks for Accessibility access so AudioRouter can receive them. Without it, the sliders in the panel still work.") {
+                if volumeKeys.needsPermission {
+                    Button("Open Settings…") {
+                        volumeKeys.requestPermission()
+                        SystemSettings.openAccessibilityPrivacy()
+                    }
+                }
+                Toggle("Control Monitors and DACs", isOn: Binding(get: { volumeKeys.isEnabled }, set: { volumeKeys.setEnabled($0) }))
+                    .labelsHidden()
+                    .toggleStyle(.switch)
             }
         }
     }

@@ -7,6 +7,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var scroll = MenuVolumeScroll()
     let services = AppServices()
     let updater = UpdaterController()
+    private let volumeHUD = VolumeHUD()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         ProcessRouter.destroyLeakedAggregates()
@@ -15,6 +16,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 .announcement: message, .priority: NSAccessibilityPriorityLevel.high.rawValue
             ])
         }
+        services.volumeKeys.showFeedback = { [volumeHUD] in volumeHUD.show($0, volume: $1, isMuted: $2) }
         services.start()
         wheelMonitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
             guard let self, let content = event.window?.contentView else { return event }

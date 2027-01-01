@@ -104,6 +104,16 @@
         }
       }
     },
+    "Accessibility access is off, so the keys do nothing here. Turn on AudioRouter under Privacy & Security → Accessibility. The sliders in the panel still work." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El acceso de Accesibilidad está desactivado, así que las teclas no hacen nada aquí. Activa AudioRouter en Privacidad y seguridad → Accesibilidad. Los controles del panel siguen funcionando."
+          }
+        }
+      }
+    },
     "Add" : {
       "localizations" : {
         "es" : {
@@ -330,6 +340,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Continuar…"
+          }
+        }
+      }
+    },
+    "Control Monitors and DACs" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Controlar monitores y DAC"
           }
         }
       }
@@ -796,6 +816,16 @@
         }
       }
     },
+    "Open Settings…" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abrir Ajustes…"
+          }
+        }
+      }
+    },
     "Output" : {
       "localizations" : {
         "es" : {
@@ -1236,12 +1266,32 @@
         }
       }
     },
+    "Use the keyboard's volume keys when the default output has no volume control of its own. macOS asks for Accessibility access so AudioRouter can receive them. Without it, the sliders in the panel still work." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usa las teclas de volumen del teclado cuando la salida predeterminada no tiene control de volumen propio. macOS pide acceso de Accesibilidad para que AudioRouter pueda recibirlas. Sin él, los controles del panel siguen funcionando."
+          }
+        }
+      }
+    },
     "Version %@" : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Versión %@"
+          }
+        }
+      }
+    },
+    "Volume Keys" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Teclas de volumen"
           }
         }
       }

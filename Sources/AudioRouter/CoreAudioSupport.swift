@@ -314,6 +314,14 @@ enum SystemAudioObject {
         )
     }
 
+    static func defaultAlertDevice() throws -> AudioObjectID {
+        try AudioObjectID.systemObject.read(
+            kAudioHardwarePropertyDefaultSystemOutputDevice,
+            as: AudioObjectID.unknown,
+            context: "defaultAlertDevice"
+        )
+    }
+
     static func allDevices() throws -> [AudioObjectID] {
         try AudioObjectID.systemObject.readArray(
             kAudioHardwarePropertyDevices,

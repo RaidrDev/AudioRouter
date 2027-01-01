@@ -78,7 +78,7 @@ final class PanelPreferencesTests: XCTestCase {
         source.list = [.speakers]
         source.defaultUID = "speakers"
         source.volumes["speakers"] = 0.4
-        let audio = SystemAudioController(source: source, alert: FakeAlertVolume())
+        let audio = SystemAudioController(source: source, alert: FakeAlertVolume(), store: AppPreferenceStore(defaults: MemoryDefaults()))
         audio.start()
         source.mutes["speakers"] = true
         audio.adjustDefaultVolume(steps: 4)
@@ -94,7 +94,7 @@ final class PanelPreferencesTests: XCTestCase {
         let source = FakeDeviceSource()
         source.list = [.speakers, .headphones]
         source.defaultUID = "speakers"
-        let audio = SystemAudioController(source: source, alert: FakeAlertVolume())
+        let audio = SystemAudioController(source: source, alert: FakeAlertVolume(), store: AppPreferenceStore(defaults: MemoryDefaults()))
         audio.start()
         source.volumes["speakers"] = 0.98
         audio.adjustDefaultVolume(steps: 1)

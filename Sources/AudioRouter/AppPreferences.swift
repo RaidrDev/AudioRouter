@@ -47,6 +47,8 @@ final class AppPreferenceStore {
     static let key = "dev.raidr.audiorouter.appPreferences"
     static let fallbackKey = "dev.raidr.audiorouter.fallbackOutput"
     static let microphoneKey = "dev.raidr.audiorouter.microphone"
+    static let softwareVolumesKey = "dev.raidr.audiorouter.softwareVolumes"
+    static let volumeKeysKey = "dev.raidr.audiorouter.volumeKeys"
     static let profilesKey = "dev.raidr.audiorouter.profiles"
     /// Profiles this version couldn't read, as they were before saving over them.
     static let unreadableProfilesKey = "dev.raidr.audiorouter.profiles.unreadable"
@@ -97,6 +99,21 @@ final class AppPreferenceStore {
     func saveMicrophone(_ preference: MicrophoneController.Preference) {
         defaults.set(try? JSONEncoder().encode(preference), forKey: Self.microphoneKey)
     }
+
+    /// Keyed by device UID, connected or not.
+    func loadSoftwareVolumes() -> [String: SoftwareVolume] {
+        defaults.data(forKey: Self.softwareVolumesKey).flatMap {
+            try? JSONDecoder().decode([String: SoftwareVolume].self, from: $0)
+        } ?? [:]
+    }
+
+    func saveSoftwareVolumes(_ volumes: [String: SoftwareVolume]) {
+        guard let data = try? JSONEncoder().encode(volumes.filter { !$0.value.isDefault }) else { return }
+        defaults.set(data, forKey: Self.softwareVolumesKey)
+    }
+
+    func loadUsesVolumeKeys() -> Bool { defaults.object(forKey: Self.volumeKeysKey) as? Bool ?? false }
+    func saveUsesVolumeKeys(_ enabled: Bool) { defaults.set(enabled as Any, forKey: Self.volumeKeysKey) }
 
     func loadProfiles() -> ProfileLibrary {
         defaults.data(forKey: Self.profilesKey).flatMap { try? JSONDecoder().decode(ProfileLibrary.self, from: $0) } ?? .init()

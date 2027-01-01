@@ -145,7 +145,18 @@ final class FakeDeviceSource: OutputDeviceSource {
 
     func devices() -> [OutputDevice] { enumerations += 1; return list }
     func defaultDeviceUID() -> String? { defaultUID }
-    func setDefault(_ device: OutputDevice) { defaultUID = device.uid }
+    /// nil if it's the default one, like almost always.
+    var separateAlertUID: String?
+    func alertDeviceUID() -> String? { separateAlertUID ?? defaultUID }
+    var rejectDefault = false
+    var onSetDefault: () -> Void = {}
+    func setDefault(_ device: OutputDevice) throws {
+        onSetDefault()
+        if rejectDefault { throw CoreAudioError.noResponse }
+        defaultUID = device.uid
+        separateAlertUID = nil
+    }
+    func hasVolume(_ device: OutputDevice) -> Bool { volumes[device.uid] != nil }
     func volume(of device: OutputDevice) -> Float? {
         volumeReads += 1
         return volumes[device.uid]
@@ -158,7 +169,11 @@ final class FakeDeviceSource: OutputDeviceSource {
     func setMuted(_ muted: Bool, of device: OutputDevice) { mutes[device.uid] = muted }
     func observeDevices(_ handler: @escaping @MainActor () -> Void) -> AnyObject? { deviceChanges.add(handler) }
     func observeFormat(of device: OutputDevice, _ handler: @escaping @MainActor () -> Void) -> AnyObject? { formatChanges.add(handler) }
-    func observeVolume(of device: OutputDevice, _ handler: @escaping @MainActor () -> Void) -> AnyObject? { volumeChanges.add(handler) }
+    func observeVolume(of device: OutputDevice, _ handler: @escaping @MainActor () -> Void) -> AnyObject? {
+        // Like the real one: a volume that appears later isn't listened to.
+        let hadVolume = volumes[device.uid] != nil
+        return volumeChanges.add { [unowned self] in if hadVolume || mutes[device.uid] != nil { handler() } }
+    }
 }
 
 @MainActor
@@ -197,6 +212,14 @@ final class FakeAlertVolume: AlertVolumeControlling {
     var reads = 0, writes = 0
     func read() -> Float? { reads += 1; return value }
     func write(_ value: Float) { writes += 1; self.value = value }
+}
+
+@MainActor
+final class FakeAccessibility: AccessibilityChecking {
+    var trusted = false
+    private(set) var checks = 0, requests = 0
+    var isTrusted: Bool { checks += 1; return trusted }
+    func request() { requests += 1 }
 }
 
 extension OutputDevice {

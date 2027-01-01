@@ -27,7 +27,7 @@ Requires macOS 14.4 or later, on Apple Silicon or Intel.
 - **Live level meters** show the signal before AudioRouter adjusts the volume. Apps playing
   directly through macOS have no meter signal. Opening the panel never starts a capture.
 - **Your outputs in one place**: change the default one and the volume of each
-  device that allows it.
+  device.
 - **Updates itself**, with signed updates and after asking you.
 - **Speaks English and Spanish.**
 
@@ -64,6 +64,28 @@ Shutdown, restart, logout and update relaunches leave mute unchanged without
 prompting. After a crash or force quit there is no prompt and the microphone
 may stay muted. Reopen AudioRouter,
 check the input and choose **Unmute** if needed.
+
+### Monitors and DACs without volume control (in the source build)
+
+Most HDMI and DisplayPort monitors, and many USB DACs, don't let macOS change their volume.
+AudioRouter gives them a slider and a mute button anyway: it turns down the sound of every app
+on its way to the device, on top of each app's own volume, and remembers the volume of each one.
+At 100% it leaves the sound alone. Otherwise apps play through AudioRouter, so it needs the
+system audio permission, they play in stereo, and quitting it brings the device back to 100%.
+An app that opens for the first time, or a monitor that reconnects, can be heard at full volume
+for a moment. An app that plays on several outputs at once isn't turned down. Alert sounds are,
+but the first one since macOS started its sound service can begin at full volume, and so can the
+sounds of other background services, like a notification. Any of them can lose its first instant.
+
+macOS's volume keys do nothing on these devices. To use them, turn on **Control Monitors and
+DACs** in **Settings → Microphone & Shortcuts** and allow AudioRouter under Privacy & Security →
+Accessibility. It only receives media keys, never what you type, and only while such a device is
+the default output. If you don't allow it, the slider, the mute button and the percentage in the
+panel work all the same. Without the system audio permission AudioRouter can't change the sound,
+so macOS gets the keys as usual.
+
+It doesn't use DDC/CI, which changes the monitor's own volume: on Apple Silicon that takes a
+private API, many monitors, adapters and docks ignore it, and DACs don't have it.
 
 ### Profiles (in the source build)
 

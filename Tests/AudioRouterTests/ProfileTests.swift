@@ -38,7 +38,7 @@ final class ProfileTests: XCTestCase {
     private func launch() {
         services = AppServices(
             processStore: AudioProcessStore(source: processes, scheduler: scheduler),
-            systemAudio: SystemAudioController(source: devices, alert: FakeAlertVolume(), scheduler: scheduler),
+            systemAudio: SystemAudioController(source: devices, alert: FakeAlertVolume(), scheduler: scheduler, store: store),
             microphone: MicrophoneController(source: inputs, scheduler: scheduler, store: store),
             routing: RoutingManager(store: store, permission: FakePermission(.authorized), scheduler: scheduler) { [unowned self] process, device, source, gain, _ in
                 let route = FakeRoute(process: process, device: device, source: source, gain: gain)

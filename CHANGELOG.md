@@ -16,6 +16,12 @@ Versions follow [Semantic Versioning](https://semver.org). Dates are year-month-
   there is one, and bring them back with one click.
 - Link a profile to an output device to apply it whenever that device connects. Short
   dropouts and waking from sleep don't undo what you've changed since.
+- Volume and mute for outputs that have none of their own, like most HDMI and DisplayPort
+  monitors and many USB DACs. AudioRouter turns down the apps playing on them and remembers
+  the volume of each device. At 100% it doesn't touch the sound.
+- Optionally, the keyboard's volume keys control those outputs too. It's off by default,
+  in Settings → Microphone & Shortcuts, and takes the Accessibility permission. Without it,
+  the sliders in the panel work all the same.
 
 ### Fixed
 
@@ -26,6 +32,8 @@ Versions follow [Semantic Versioning](https://semver.org). Dates are year-month-
   AudioRouter now tries to bring it back within about 10.
 - On macOS 26, after a very short freeze, a routed app could crackle until its route was made
   again, all the time or on and off. AudioRouter now notices within a few seconds and fixes it.
+- Changing the volume of an app that plays on an output it picked itself no longer moves it to the
+  default output.
 
 ## [0.4.1] - 2026-12-30
 

@@ -57,7 +57,7 @@
 
 <h2 id="two-outputs">Spotify on the headphones, Chrome on the speakers</h2>
 <ol>
-  <li>Connect the headphones and click the speaker icon in the menu bar. Both outputs appear at the top of the panel.</li>
+  <li>Connect the headphones and click the AudioRouter icon in the menu bar. Both outputs appear at the top of the panel.</li>
   <li>Play something in Spotify and in Chrome. If one isn't playing yet, use Add App.</li>
   <li>In the menu next to Spotify, choose the headphones.</li>
   <li>In the menu next to Google Chrome, choose the Mac's speakers.</li>
@@ -67,14 +67,14 @@
 
 <h2 id="one-app-volume">Turn down or mute one app</h2>
 <ol>
-  <li>Click the speaker icon in the menu bar and find the app. If it isn't playing yet, use Add App.</li>
+  <li>Click the AudioRouter icon in the menu bar and find the app. If it isn't playing yet, use Add App.</li>
   <li>Drag its slider or click the percentage to type a value up to 200% and press Return. Click the speaker next to the app to mute it.</li>
 </ol>
 <p>The other apps and the Mac's own volume stay as they were. You don't have to choose an output: with System Default, the app follows whichever output your Mac is using and keeps its volume there.</p>
 <p><strong>To go back,</strong> click the speaker again to unmute, or set the slider to the 100% mark. On System Default, an app at 100% can play directly through macOS when the equalizer and software volume aren't changing its sound.</p>
 
 <h2 id="settings">Open and personalize the mixer</h2>
-<p>Click the gear in the menu bar panel to open the separate <strong>Settings</strong> window. In <strong>General</strong>, choose the system, light or dark theme, one of four menu bar icons and the compact or comfortable panel size. The panel uses the Mac’s translucent background and Liquid Glass controls on macOS 26 and later. Its segmented LED meters show audio levels in dB for apps AudioRouter is handling.</p>
+<p>Click the gear in the menu bar panel to open the separate <strong>Settings</strong> window. In <strong>General</strong>, choose the system, light or dark theme, one of four menu bar icons and the compact or comfortable panel size. The panel uses the Mac’s translucent background and Liquid Glass controls on macOS 26 and later. It has segmented level meters for apps AudioRouter is handling.</p>
 <p>Scroll over the menu bar icon to adjust the default output’s volume. In the app list, scroll horizontally over a slider to change its volume and vertically to browse apps.</p>
 <img src="/assets/settings-en.webp" width="600" height="452" alt="General tab of the separate Settings window, with theme, menu bar icon and panel size controls" loading="lazy">
 
@@ -82,15 +82,16 @@
 <p>Use the output slider, percentage or mute button in the panel for HDMI and DisplayPort monitors and USB DACs that lack hardware volume control. AudioRouter remembers the level for each device and lowers the apps playing through it in software. Below 100% or when muted, it needs the system audio recording permission. Quitting AudioRouter restores the device to full volume.</p>
 <p>To use your keyboard’s volume keys when one of these devices is the default output, enable <strong>Control Monitors and DACs</strong> in <strong>Settings → Microphone &amp; Shortcuts</strong> and allow AudioRouter in <strong>System Settings → Privacy &amp; Security → Accessibility</strong>. The option is off by default. The panel controls work without Accessibility permission.</p>
 <img src="/assets/software-en.webp" width="460" height="375" alt="Mixer with a volume slider for an LG monitor and a muted USB DAC" loading="lazy">
+<p>Aggregate and multi-output devices have no volume slider of their own. The panel shows <strong>Volume is set on the device</strong> for those outputs.</p>
 
 <h2 id="equalizer">Equalize an app</h2>
 <p>Click the sliders icon in an app’s row. Adjust ten bands from 31 Hz to 16 kHz, up to 12 dB in either direction, or start with one of six presets. Use the switch to hear the original sound without losing your settings, or choose <strong>Reset</strong> to return all bands to zero. The equalizer follows the app to any output and can be saved in a profile.</p>
-<img src="/assets/equalizer-en.webp" width="380" height="345" alt="Equalizer for Music showing ten band sliders, a preset selector and the on/off switch" loading="lazy">
+<img src="/assets/equalizer-en.webp" width="380" height="345" alt="Equalizer for Music switched on, with ten band sliders and the Bass Boost preset selected" loading="lazy">
 
 <h2 id="profiles">Save and apply profiles</h2>
-<p>Open <strong>Profiles</strong> in the mixer and choose <strong>Save Current…</strong> to save each listed app’s output, volume, mute and equalizer, along with a locked microphone if you have one. Click a profile to restore those settings. Closed apps pick them up when they open.</p>
+<p>Under <strong>Profiles</strong> in the mixer, choose <strong>Save Current…</strong> to save each listed app’s output, volume, mute and equalizer, along with a locked microphone if you have one. Click a profile to restore those settings. Closed apps pick them up when they open.</p>
 <p>In <strong>Settings → Profiles</strong>, you can rename, update or delete a profile and choose an output under <strong>Apply When Connected</strong> to apply it automatically when that device connects.</p>
-<img src="/assets/profiles-en.webp" width="460" height="438" alt="Mixer with the Profiles section open and the Save Current button visible" loading="lazy">
+<img src="/assets/profiles-en.webp" width="460" height="438" alt="Mixer showing saved profiles and the Save Current button under Profiles" loading="lazy">
 
 <h2 id="microphone">Choose and mute your microphone</h2>
 <p>Open the panel and choose <strong>Microphone → Lock to…</strong> to keep your Mac or USB mic as the system input. If it disconnects, macOS picks a fallback until it returns. Choose <strong>Follow System Input</strong> to unlock. Apps that open the Bluetooth headset mic directly can still trigger call mode.</p>

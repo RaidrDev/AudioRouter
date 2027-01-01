@@ -126,7 +126,7 @@ panel explains why under **Profiles**. Click the profile to change it.
 ## Install
 
 1. Download the disk image, drag AudioRouter to Applications and open it.
-2. Click the speaker icon in the menu bar and pick an output next to an app that's
+2. Click the AudioRouter icon in the menu bar and pick an output next to an app that's
    playing, or add one that isn't.
 3. macOS asks to let AudioRouter record system audio. Say yes: to play an app's
    sound somewhere else, it has to read it first. It's never saved or sent.

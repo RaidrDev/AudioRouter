@@ -6,8 +6,8 @@ Versions follow [Semantic Versioning](https://semver.org). Dates are year-month-
 
 ### Added
 
-- Redesigned the menu bar as a compact mixer with one row per app, segmented LED meters
-  in dB, a native translucent background and Liquid Glass controls on macOS 26 and later.
+- Redesigned the menu bar as a compact mixer with one row per app, segmented level meters,
+  a native translucent background and Liquid Glass controls on macOS 26 and later.
 - Open the dedicated Settings window from the gear in the panel. Choose the theme,
   one of four menu bar icons and the panel size in General.
 - Scroll over volume sliders to adjust them. In the app list, scroll horizontally to
@@ -20,8 +20,7 @@ Versions follow [Semantic Versioning](https://semver.org). Dates are year-month-
 - Profiles: save the outputs, volumes, mutes and equalizers of your apps, with the locked
   microphone if there is one, and bring them back with one click.
 - Link a profile to an output device to apply it whenever that device connects. Short
-  dropouts and waking from sleep don't undo what you've changed since. The Profiles
-  section explains what a profile saves.
+  dropouts and waking from sleep don't undo what you've changed since.
 - Volume and mute for outputs that have none of their own, like most HDMI and DisplayPort
   monitors and many USB DACs. AudioRouter turns down the apps playing on them and remembers
   the volume of each device. At 100% it doesn't touch the sound.

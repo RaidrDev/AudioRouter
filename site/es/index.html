@@ -31,11 +31,13 @@
 <link rel="apple-touch-icon" href="/assets/icon-256.png">
 <link rel="preload" href="/assets/fonts/hanken-grotesk.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/styles.css">
+<meta name="robots" content="noindex">
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "AudioRouter", "description": "Envía cada app del Mac a una salida de audio distinta y ajusta su volumen por separado. AudioRouter es gratis y de código abierto, sin drivers virtuales: usa los process taps nativos de Core Audio en macOS 14.4 o posterior.", "url": "https://audiorouter.raidrdev.com/es/", "inLanguage": "es", "image": "https://audiorouter.raidrdev.com/assets/icon-1024.png", "applicationCategory": "UtilitiesApplication", "operatingSystem": "macOS 14.4 or later", "softwareVersion": "0.4.1", "downloadUrl": "https://github.com/RaidrDev/AudioRouter/releases/download/v0.4.1/AudioRouter-0.4.1.dmg", "license": "https://opensource.org/license/mit", "isAccessibleForFree": true, "softwareHelp": "https://audiorouter.raidrdev.com/es/ayuda/", "screenshot": "https://audiorouter.raidrdev.com/assets/panel-es.webp", "releaseNotes": "https://github.com/RaidrDev/AudioRouter/blob/main/CHANGELOG.md", "sameAs": "https://github.com/RaidrDev/AudioRouter", "author": {"@type": "Organization", "name": "RaidrDev", "url": "https://github.com/RaidrDev"}, "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}}</script>
 </head>
 <body>
 <a class="skip-link" href="#main">Saltar al contenido</a>
 <header class="site-header">
+<p class="draft" role="note">Borrador de la versión 0.5.0. La descarga sigue siendo la 0.4.1.</p>
 
   <div class="wrap">
     <a class="brand" href="/es/"><img src="/assets/favicon-64.png" alt="" width="34" height="34">AudioRouter</a>
@@ -57,7 +59,7 @@
     <p class="facts">Gratis y de código abierto · macOS 14.4+</p>
   </div>
   <figure class="panel">
-    <img src="/assets/panel-es.webp" width="460" height="342" alt="El panel de AudioRouter: arriba, los dispositivos de salida con su volumen; debajo, cada app con el dispositivo por el que suena. Música suena por los AirPods Pro al 65 %." fetchpriority="high">
+    <img src="/assets/panel-es.webp" width="460" height="376" alt="El panel de AudioRouter: arriba, los dispositivos de salida con su volumen; debajo, cada app con el dispositivo por el que suena. Música suena por los AirPods Pro al 65 %." fetchpriority="high">
     <figcaption>Panel real con apps y dispositivos de ejemplo.</figcaption>
   </figure>
 </section>
@@ -65,24 +67,34 @@
 <section class="wrap tour" id="como-funciona">
   <div>
     <h2>En tu barra de menús</h2>
-    <p>Pulsa el icono del altavoz para elegir dónde suena cada app y a qué volumen.</p>
+    <p>Elige por dónde suena cada app y consulta su nivel en dB en el mezclador compacto y translúcido. Haz clic en el engranaje para abrir la ventana de Ajustes y elegir el tema, el icono de la barra de menús y el tamaño del panel.</p>
   </div>
   <div>
     <details>
       <summary><h3>Volumen para cada app</h3></summary>
-      <p>Baja una app, silénciala o súbela hasta el 150 %, en su propio dispositivo o en la salida que use el Mac en cada momento. Un limitador evita que los momentos fuertes saturen.</p>
-      <img src="/assets/volume-es.webp" width="460" height="221" alt="Tres apps en el panel: Música al 40 % en los AirPods Pro, Safari al 130 % en la salida predeterminada y FaceTime silenciada." loading="lazy">
+      <p>Baja una app, silénciala o sube su volumen hasta el 200 % en su propio dispositivo o en la salida que use el Mac. Haz clic en el porcentaje para editarlo directamente.</p>
+      <img src="/assets/volume-es.webp" width="460" height="177" alt="Tres apps en el panel: Música al 40 % en los AirPods Pro, Safari al 130 % en la salida predeterminada y FaceTime silenciada." loading="lazy">
     </details>
     <details>
       <summary><h3>Recuerda tus ajustes</h3></summary>
       <p>Añade una app antes de que suene. Su dispositivo y su volumen vuelven cada vez que la reinicias, o reinicias el Mac.</p>
-      <img src="/assets/ahead-es.webp" width="460" height="221" alt="Podcasts y TV en el panel, aún sin sonar, cada una con su dispositivo y su volumen ya elegidos." loading="lazy">
+      <img src="/assets/ahead-es.webp" width="460" height="179" alt="Podcasts y TV en el panel, aún sin sonar, cada una con su dispositivo y su volumen ya elegidos." loading="lazy">
     </details>
     <details>
       <summary><h3>Si se desconecta un dispositivo</h3></summary>
       <p>Sus apps esperan dos segundos en silencio, por si fue un corte breve. Después suenan por la salida predeterminada del Mac, <strong>que pueden ser los altavoces</strong>, con el volumen que tenían, pero nunca por encima del 100 %. Cuando el dispositivo vuelve, ellas también.</p>
-      <p><strong>¿Prefieres silencio?</strong> Elígelo antes de desconectar: en el menú de ajustes del panel, abre «Si se desconecta un dispositivo» y marca «Quedarse en silencio hasta que vuelva».</p>
-      <img src="/assets/missing-es.webp" width="460" height="193" alt="Música al 65 % en el panel. Un aviso dice que los AirPods Pro no están conectados y que suena por la salida predeterminada hasta que vuelvan." loading="lazy">
+      <p><strong>¿Prefieres silencio?</strong> Elígelo antes de desconectar: en Ajustes → General, abre «Si se desconecta un dispositivo» y marca «Silenciar hasta que vuelva».</p>
+      <img src="/assets/missing-es.webp" width="460" height="166" alt="Música al 65 % en el panel. Un aviso dice que los AirPods Pro no están conectados y que suena por la salida predeterminada hasta que vuelvan." loading="lazy">
+    </details>
+    <details>
+      <summary><h3>Volumen para monitores y DAC</h3></summary>
+      <p>Baja el volumen o silencia monitores HDMI y DisplayPort y DAC USB sin control de volumen por hardware. También puedes habilitar las teclas de volumen en Ajustes. Vienen desactivadas para estas salidas.</p>
+      <p><a href="/es/ayuda/#volumen-por-software">Configurar el volumen por software y las teclas de volumen</a></p>
+    </details>
+    <details>
+      <summary><h3>Ecualizador de diez bandas por app</h3></summary>
+      <p>Elige uno de los seis preajustes o configura las diez bandas a mano. Guarda el ecualizador, la salida, el volumen y el silencio de cada app en un perfil.</p>
+      <p><a href="/es/ayuda/#ecualizador">Usar el ecualizador y los perfiles</a></p>
     </details>
   </div>
 </section>

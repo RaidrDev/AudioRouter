@@ -5,11 +5,12 @@ browser on the speakers and your music on the headphones, at the same time.
 Free and open source.
 
 <!-- version on offer, written by site-src/build.py -->
+> **This describes version 0.5.0, which isn't out yet.** The download is still 0.4.1: the [changelog](CHANGELOG.md) says what each one has. The help and privacy pages will be online with the new version.
 <!-- end -->
 
-<img src="docs/readme/audiorouter-panel.png" width="646" alt="The AudioRouter 0.3.0 menu bar panel: output devices with their volume, the Sound Effects slider, and Music and Safari each with its own output and volume">
+<img src="docs/screenshot.png" width="460" alt="The AudioRouter menu bar mixer with output volume, per-app routing and volume, and segmented level meters">
 
-**[Download](https://audiorouter.raidrdev.com)** · [Descargar en español](https://audiorouter.raidrdev.com/es/) · [Help](https://audiorouter.raidrdev.com/help/) · [Privacy](https://audiorouter.raidrdev.com/privacy/) · [What's new](CHANGELOG.md)
+**[Download](https://audiorouter.raidrdev.com)** · [Descargar en español](https://audiorouter.raidrdev.com/es/) · <!--[-->Help<!--](https://audiorouter.raidrdev.com/help/)--> · <!--[-->Privacy<!--](https://audiorouter.raidrdev.com/privacy/)--> · [What's new](CHANGELOG.md)
 
 Requires macOS 14.4 or later, on Apple Silicon or Intel.
 
@@ -65,7 +66,7 @@ prompting. After a crash or force quit there is no prompt and the microphone
 may stay muted. Reopen AudioRouter,
 check the input and choose **Unmute** if needed.
 
-### Monitors and DACs without volume control (in the source build)
+### Monitors and DACs without volume control
 
 Most HDMI and DisplayPort monitors, and many USB DACs, don't let macOS change their volume.
 AudioRouter gives them a slider and a mute button anyway: it turns down the sound of every app
@@ -87,7 +88,7 @@ so macOS gets the keys as usual.
 It doesn't use DDC/CI, which changes the monitor's own volume: on Apple Silicon that takes a
 private API, many monitors, adapters and docks ignore it, and DACs don't have it.
 
-### Equalizer (in the source build)
+### Equalizer
 
 The sliders icon next to each app opens its equalizer: ten bands from 31 Hz to 16 kHz, up to
 12 dB up or down, and presets for voices, bass, treble, films and late nights. The switch turns it
@@ -98,7 +99,7 @@ Equalizing needs AudioRouter to play the app, as when you change its volume. An 
 default output with the equalizer off or flat goes back to macOS the next time it pauses. Bands next
 to each other add up, and if a boost would clip, the app is turned down just enough.
 
-### Profiles (in the source build)
+### Profiles
 
 Under **Profiles** in the panel, **Save Current…** keeps the output, volume,
 mute and equalizer of every app in the list, plus the locked microphone if there is one.
@@ -117,10 +118,10 @@ panel explains why under **Profiles**. Click the profile to change it.
 
 ## Two things to try first
 
-- [Spotify on the headphones, Chrome on the speakers](https://audiorouter.raidrdev.com/help/#two-outputs)
-  ([en español](https://audiorouter.raidrdev.com/es/ayuda/#dos-salidas))
-- [Turn down or mute one app](https://audiorouter.raidrdev.com/help/#one-app-volume)
-  ([en español](https://audiorouter.raidrdev.com/es/ayuda/#volumen-de-una-app))
+- <!--[-->Spotify on the headphones, Chrome on the speakers<!--](https://audiorouter.raidrdev.com/help/#two-outputs)-->
+  (<!--[-->en español<!--](https://audiorouter.raidrdev.com/es/ayuda/#dos-salidas)-->)
+- <!--[-->Turn down or mute one app<!--](https://audiorouter.raidrdev.com/help/#one-app-volume)-->
+  (<!--[-->en español<!--](https://audiorouter.raidrdev.com/es/ayuda/#volumen-de-una-app)-->)
 
 ## Install
 
@@ -133,7 +134,7 @@ panel explains why under **Profiles**. Click the profile to change it.
 If you said no, turn it on in System Settings → Privacy & Security → Screen &
 System Audio Recording → System Audio Recording Only. To uninstall, quit it from
 the Settings window and move it to the Trash; the
-[help page](https://audiorouter.raidrdev.com/help/#uninstall) covers the rest.
+<!--[-->help page<!--](https://audiorouter.raidrdev.com/help/#uninstall)--> covers the rest.
 
 ## How it works
 

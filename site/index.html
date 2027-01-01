@@ -31,11 +31,13 @@
 <link rel="apple-touch-icon" href="/assets/icon-256.png">
 <link rel="preload" href="/assets/fonts/hanken-grotesk.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/styles.css">
+<meta name="robots" content="noindex">
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "AudioRouter", "description": "Route each Mac app to a different audio output and set its volume separately. AudioRouter is free and open source, with no virtual drivers: it uses native Core Audio process taps on macOS 14.4 or later.", "url": "https://audiorouter.raidrdev.com/", "inLanguage": "en", "image": "https://audiorouter.raidrdev.com/assets/icon-1024.png", "applicationCategory": "UtilitiesApplication", "operatingSystem": "macOS 14.4 or later", "softwareVersion": "0.4.1", "downloadUrl": "https://github.com/RaidrDev/AudioRouter/releases/download/v0.4.1/AudioRouter-0.4.1.dmg", "license": "https://opensource.org/license/mit", "isAccessibleForFree": true, "softwareHelp": "https://audiorouter.raidrdev.com/help/", "screenshot": "https://audiorouter.raidrdev.com/assets/panel-en.webp", "releaseNotes": "https://github.com/RaidrDev/AudioRouter/blob/main/CHANGELOG.md", "sameAs": "https://github.com/RaidrDev/AudioRouter", "author": {"@type": "Organization", "name": "RaidrDev", "url": "https://github.com/RaidrDev"}, "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}}</script>
 </head>
 <body>
 <a class="skip-link" href="#main">Skip to content</a>
 <header class="site-header">
+<p class="draft" role="note">Draft for version 0.5.0. The download is still 0.4.1.</p>
 
   <div class="wrap">
     <a class="brand" href="/"><img src="/assets/favicon-64.png" alt="" width="34" height="34">AudioRouter</a>
@@ -57,7 +59,7 @@
     <p class="facts">Free and open source · macOS 14.4+</p>
   </div>
   <figure class="panel">
-    <img src="/assets/panel-en.webp" width="460" height="342" alt="The AudioRouter panel: output devices with their volume at the top, and below them each app with the device it plays on. Music plays on AirPods Pro at 65%." fetchpriority="high">
+    <img src="/assets/panel-en.webp" width="460" height="376" alt="The AudioRouter panel: output devices with their volume at the top, and below them each app with the device it plays on. Music plays on AirPods Pro at 65%." fetchpriority="high">
     <figcaption>Actual panel with sample apps and devices.</figcaption>
   </figure>
 </section>
@@ -65,24 +67,34 @@
 <section class="wrap tour" id="how-it-works">
   <div>
     <h2>In your menu bar</h2>
-    <p>Click the speaker icon to choose where each app plays and set its volume.</p>
+    <p>Choose where each app plays and see its level in dB on the compact, translucent mixer. Click the gear to open the separate Settings window and choose the theme, menu bar icon and panel size.</p>
   </div>
   <div>
     <details>
       <summary><h3>Volume for every app</h3></summary>
-      <p>Turn an app down, mute it or boost it up to 150%, on its own device or on whichever output the Mac is using. A limiter stops loud passages from clipping.</p>
-      <img src="/assets/volume-en.webp" width="460" height="221" alt="Three apps in the panel: Music at 40% on AirPods Pro, Safari at 130% on the system default and FaceTime muted." loading="lazy">
+      <p>Turn an app down, mute it or boost it up to 200% on its own device or the Mac’s current output. Click the percentage to edit it directly.</p>
+      <img src="/assets/volume-en.webp" width="460" height="178" alt="Three apps in the panel: Music at 40% on AirPods Pro, Safari at 130% on the system default and FaceTime muted." loading="lazy">
     </details>
     <details>
       <summary><h3>Remembers your settings</h3></summary>
       <p>Add an app before it plays. Its device and volume come back every time you restart it or your Mac.</p>
-      <img src="/assets/ahead-en.webp" width="460" height="221" alt="Podcasts and TV in the panel, not playing yet, each with its device and volume already chosen." loading="lazy">
+      <img src="/assets/ahead-en.webp" width="460" height="179" alt="Podcasts and TV in the panel, not playing yet, each with its device and volume already chosen." loading="lazy">
     </details>
     <details>
       <summary><h3>If a device disconnects</h3></summary>
       <p>Its apps wait two seconds in silence, in case it was a short dropout. Then they play on the Mac's default output, <strong>which may be the speakers</strong>, at the volume you had set but never above 100%. When the device is back, so are they.</p>
-      <p><strong>Rather have silence?</strong> Choose it before you disconnect: in the panel's settings menu, open “When a Device Is Disconnected” and pick “Stay Silent Until It's Back”.</p>
-      <img src="/assets/missing-en.webp" width="460" height="179" alt="Music at 65% in the panel. A notice says that AirPods Pro isn't connected and that it's playing on the system default until it's back." loading="lazy">
+      <p><strong>Rather have silence?</strong> Choose it before you disconnect: in Settings → General, open “When a Device Is Disconnected” and pick “Stay Silent Until It's Back”.</p>
+      <img src="/assets/missing-en.webp" width="460" height="166" alt="Music at 65% in the panel. A notice says that AirPods Pro isn't connected and that it's playing on the system default until it's back." loading="lazy">
+    </details>
+    <details>
+      <summary><h3>Volume for monitors and DACs</h3></summary>
+      <p>Turn down or mute HDMI and DisplayPort monitors and USB DACs that lack hardware volume control. You can also enable the keyboard volume keys in Settings. They’re off by default for these outputs.</p>
+      <p><a href="/help/#software-volume">Set up software volume and volume keys</a></p>
+    </details>
+    <details>
+      <summary><h3>Ten-band equalizer for each app</h3></summary>
+      <p>Start with one of six presets or adjust ten bands by hand. Save each app’s equalizer, output, volume and mute together in a profile.</p>
+      <p><a href="/help/#equalizer">Use the equalizer and profiles</a></p>
     </details>
   </div>
 </section>

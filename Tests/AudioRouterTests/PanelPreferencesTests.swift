@@ -17,6 +17,15 @@ final class PanelPreferencesTests: XCTestCase {
         XCTAssertEqual(VolumePercent.parse("-1", maximum: 200), 0)
     }
 
+    func testVolumeEditRejectsUnchangedAndStaleDrafts() {
+        let edit = VolumeEdit(original: 0.504)
+        XCTAssertEqual(edit.initialText, "50")
+        XCTAssertNil(edit.result("50", current: 0.504, maximum: 100))
+        XCTAssertNil(edit.result("75", current: 0.8, maximum: 100))
+        XCTAssertNil(edit.result(nil, current: 0.504, maximum: 100))
+        XCTAssertEqual(edit.result("75%", current: 0.504, maximum: 100), 0.75)
+    }
+
     func testAppearanceStorage() {
         let suite = UUID().uuidString
         let defaults = UserDefaults(suiteName: suite)!
@@ -24,7 +33,7 @@ final class PanelPreferencesTests: XCTestCase {
         let theme = AppStorage(wrappedValue: PanelTheme.system, "panelTheme", store: defaults)
         let icon = AppStorage(wrappedValue: MenuIcon.hifi, "menuIcon", store: defaults)
         let size = AppStorage(wrappedValue: PanelSize.comfortable, "panelSize", store: defaults)
-        XCTAssertNil(theme.wrappedValue.scheme)
+        XCTAssertNil(theme.wrappedValue.appearance)
         XCTAssertEqual(icon.wrappedValue, .hifi)
         XCTAssertEqual(size.wrappedValue.width, 460)
         theme.wrappedValue = .dark
@@ -33,8 +42,8 @@ final class PanelPreferencesTests: XCTestCase {
         XCTAssertEqual(defaults.string(forKey: "panelTheme"), "dark")
         XCTAssertEqual(defaults.string(forKey: "menuIcon"), "headphones")
         XCTAssertEqual(defaults.string(forKey: "panelSize"), "compact")
-        XCTAssertEqual(PanelTheme.light.scheme, .light)
-        XCTAssertEqual(PanelTheme.dark.scheme, .dark)
+        XCTAssertEqual(PanelTheme.light.appearance?.name, .aqua)
+        XCTAssertEqual(PanelTheme.dark.appearance?.name, .darkAqua)
         XCTAssertLessThan(PanelSize.compact.width, PanelSize.comfortable.width)
         for option in MenuIcon.allCases {
             XCTAssertNotNil(NSImage(systemSymbolName: option.rawValue, accessibilityDescription: nil))
@@ -43,12 +52,42 @@ final class PanelPreferencesTests: XCTestCase {
 
     func testWheelAndTrackpad() {
         var scroll = MenuVolumeScroll()
-        XCTAssertEqual(scroll.steps(x: 0, y: 3, inverted: false, precise: false, phase: [], momentum: []), 1)
+        XCTAssertEqual(scroll.steps(x: 0, y: 3, inverted: false, precise: false, phase: [], momentum: []), 3)
         XCTAssertEqual(scroll.steps(x: 0, y: 1, inverted: true, precise: false, phase: [], momentum: []), -1)
         XCTAssertEqual(scroll.steps(x: 9, y: 1, inverted: false, precise: false, phase: [], momentum: []), 0)
         XCTAssertEqual(scroll.steps(x: 0, y: 12, inverted: true, precise: true, phase: .began, momentum: []), 0)
         XCTAssertEqual(scroll.steps(x: 0, y: 9, inverted: true, precise: true, phase: .changed, momentum: []), -1)
         XCTAssertEqual(scroll.steps(x: 0, y: 30, inverted: false, precise: true, phase: [], momentum: .changed), 0)
+    }
+
+    func testScrollKeepsWholeStepsAndFractionButCapsFastEvents() {
+        var scroll = MenuVolumeScroll()
+        func steps(_ delta: CGFloat) -> Int {
+            scroll.steps(x: 0, y: delta, inverted: false, precise: true, phase: .changed, momentum: [])
+        }
+        XCTAssertEqual(steps(55), 2)
+        XCTAssertEqual(steps(5), 1)
+        XCTAssertEqual(steps(-65), -3)
+        XCTAssertEqual(steps(-500), -4)
+        XCTAssertEqual(steps(-1), 0)
+        XCTAssertEqual(scroll.steps(x: 0, y: 12, inverted: true, precise: false, phase: [], momentum: []), -4)
+    }
+
+    func testMutedOutputRejectsWheelAndDirectVolumeChanges() {
+        let source = FakeDeviceSource()
+        source.list = [.speakers]
+        source.defaultUID = "speakers"
+        source.volumes["speakers"] = 0.4
+        let audio = SystemAudioController(source: source, alert: FakeAlertVolume())
+        audio.start()
+        source.mutes["speakers"] = true
+        audio.adjustDefaultVolume(steps: 4)
+        audio.setVolume(1, for: .speakers)
+        XCTAssertEqual(source.volumes["speakers"], 0.4)
+        XCTAssertNil(audio.deviceVolumes["speakers"])
+        source.mutes["speakers"] = false
+        audio.adjustDefaultVolume(steps: 2)
+        XCTAssertEqual(source.volumes["speakers"], 0.5)
     }
 
     func testClosedPanelUsesLiveDefaultVolume() {

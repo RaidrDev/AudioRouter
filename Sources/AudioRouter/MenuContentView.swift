@@ -79,7 +79,7 @@ struct MenuContentView: View {
         .padding(.bottom, 10)
         .frame(width: size.width)
         .panelSurface()
-        .preferredColorScheme(theme.scheme)
+        .background(WindowTheme(theme: theme))
         #if SCREENSHOT_MODE
         // Only set by scripts/snapshots.sh. The real background shows what's behind the
         // window, and there's nothing behind an off-screen render.
@@ -492,7 +492,8 @@ private struct OutputDeviceRow: View {
                     .disabled(isMuted)
                     .opacity(isMuted ? 0.35 : 1)
 
-                EditableVolume(value: binding, label: Text("Volume of \(device.name)"))
+                EditableVolume(value: binding, label: Text("Edit volume for \(device.name)"))
+                    .disabled(isMuted)
             } else {
                 Spacer(minLength: 0)
                 Text("Volume is set on the device")
@@ -583,7 +584,7 @@ private struct AppRow: View {
                     #endif
                     .help("The mark is 100%, the app's own volume")
 
-                EditableVolume(value: volumeBinding, label: Text("Volume of \(app.name)"), maximum: 200)
+                EditableVolume(value: volumeBinding, label: Text("Edit volume for \(app.name)"), maximum: 200)
 
                 deviceMenu
                 if !app.isPlaying {
@@ -782,7 +783,7 @@ private struct SystemVolumeRow: View {
 
             FlatSlider(value: $value, label: label, range: 0...1)
 
-            EditableVolume(value: $value, label: label)
+            EditableVolume(value: $value, label: Text("Edit sound effects volume"))
         }
     }
 }
@@ -799,16 +800,17 @@ private struct EditableVolume: View {
     @Binding var value: Float
     let label: Text
     var maximum = 100
-    @State private var draft: String?
+    @Environment(\.isEnabled) private var enabled
+    @State private var draft: VolumeEdit?
 
     var body: some View {
         let percent = Int((value * 100).rounded())
         Group {
-            if let initial = draft {
-                PercentField(initial: initial, onFinish: finish)
+            if let draft {
+                PercentField(initial: draft.initialText, onFinish: finish)
                     .accessibilityLabel(label)
             } else {
-                Button { draft = String(percent) } label: {
+                Button { draft = VolumeEdit(original: value) } label: {
                     Text("\(percent)%")
                         .font(.system(size: 11, weight: value > 1 ? .bold : .regular))
                         .monospacedDigit()
@@ -823,12 +825,16 @@ private struct EditableVolume: View {
             }
         }
         .frame(width: 39, height: 21)
+        .onChange(of: value) { draft = nil }
+        .onChange(of: enabled) { if !enabled { draft = nil } }
     }
 
     private func finish(_ text: String?) {
-        guard draft != nil else { return }
-        draft = nil
-        if let text, let parsed = VolumePercent.parse(text, maximum: maximum) { value = parsed }
+        guard let draft else { return }
+        self.draft = nil
+        if enabled, let parsed = draft.result(text, current: value, maximum: maximum) {
+            value = parsed
+        }
     }
 }
 

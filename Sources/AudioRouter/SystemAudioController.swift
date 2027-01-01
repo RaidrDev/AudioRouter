@@ -156,6 +156,7 @@ final class SystemAudioController: ObservableObject {
     }
 
     func setVolume(_ value: Float, for device: OutputDevice) {
+        guard source.isMuted(device) != true else { return }
         deviceVolumes[device.uid] = value
         source.setVolume(value, of: device)
     }

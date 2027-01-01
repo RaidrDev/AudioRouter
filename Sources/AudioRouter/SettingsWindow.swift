@@ -132,7 +132,7 @@ private struct SettingsContent: View {
             .padding(.vertical, 12)
         }
         .frame(width: 600, height: 420)
-        .preferredColorScheme(theme.scheme)
+        .background(WindowTheme(theme: theme))
         #if SCREENSHOT_MODE
         .background(ScreenshotBackground())
         #endif
@@ -151,7 +151,7 @@ private struct SettingsContent: View {
                             Text("Dark").tag(PanelTheme.dark)
                         }
                         .labelsHidden()
-                        .frame(width: 232)
+                        .frame(width: 232, alignment: .trailing)
                     }
                     HStack {
                         Text("Menu Bar Icon").fontWeight(.medium)
@@ -163,7 +163,7 @@ private struct SettingsContent: View {
                             Image(systemName: MenuIcon.waveform.rawValue).accessibilityLabel("Waveform").tag(MenuIcon.waveform)
                         }
                         .labelsHidden()
-                        .frame(width: 232)
+                        .frame(width: 232, alignment: .trailing)
                     }
                     HStack {
                         Text("Panel Size").fontWeight(.medium)
@@ -173,7 +173,7 @@ private struct SettingsContent: View {
                             Text("Comfortable").tag(PanelSize.comfortable)
                         }
                         .labelsHidden()
-                        .frame(width: 232)
+                        .frame(width: 232, alignment: .trailing)
                     }
                 }
                 .pickerStyle(.segmented)
@@ -198,7 +198,7 @@ private struct SettingsContent: View {
                         }
                     }
                     .labelsHidden()
-                    .frame(width: 232)
+                    .frame(width: 232, alignment: .trailing)
                 }
             }
             section("Privacy") {

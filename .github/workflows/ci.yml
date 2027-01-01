@@ -36,7 +36,7 @@ jobs:
             # Keep the Swift exclusions in sync with Tests/Integration/run.sh.
             routing:
               - '{Sources/AudioRouter,Tests/Integration,.github/workflows}/**'
-              - '!Sources/AudioRouter/{AudioRouterApp,UpdaterController,MenuContentView,LevelMeter,PanelSupport,SettingsWindow,ProfilesSection,FlatSlider,VisualEffectView}.swift'
+              - '!Sources/AudioRouter/{AudioRouterApp,UpdaterController,MenuContentView,LevelMeter,PanelSupport,PanelPreferences,SettingsWindow,ProfilesSection,FlatSlider,VisualEffectView}.swift'
               # RouteCheck builds its own app bundle and does not package app resources.
               - '!Sources/AudioRouter/{Localizable.xcstrings,InfoPlist.xcstrings,Info.plist,AudioRouter.entitlements}'
               - '!Sources/AudioRouter/Assets.xcassets/**'

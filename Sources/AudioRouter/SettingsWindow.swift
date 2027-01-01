@@ -57,6 +57,10 @@ private struct SettingsContent: View {
     @EnvironmentObject private var routing: RoutingManager
     @EnvironmentObject private var systemAudio: SystemAudioController
 
+    @AppStorage("panelTheme") private var theme = PanelTheme.system
+    @AppStorage("menuIcon") private var icon = MenuIcon.hifi
+    @AppStorage("panelSize") private var size = PanelSize.comfortable
+
     private enum Page { case general, microphone, profiles, about }
     @State private var page: Page = .general
 
@@ -128,6 +132,7 @@ private struct SettingsContent: View {
             .padding(.vertical, 12)
         }
         .frame(width: 600, height: 420)
+        .background(WindowTheme(theme: theme))
         #if SCREENSHOT_MODE
         .background(ScreenshotBackground())
         #endif
@@ -136,6 +141,44 @@ private struct SettingsContent: View {
     private var general: some View {
         Group {
             section("General") {
+                VStack(spacing: 10) {
+                    HStack {
+                        Text("Theme").fontWeight(.medium)
+                        Spacer()
+                        Picker("Theme", selection: $theme) {
+                            Text("System").tag(PanelTheme.system)
+                            Text("Light").tag(PanelTheme.light)
+                            Text("Dark").tag(PanelTheme.dark)
+                        }
+                        .labelsHidden()
+                        .frame(width: 232, alignment: .trailing)
+                    }
+                    HStack {
+                        Text("Menu Bar Icon").fontWeight(.medium)
+                        Spacer()
+                        Picker("Menu Bar Icon", selection: $icon) {
+                            Image(systemName: MenuIcon.hifi.rawValue).accessibilityLabel("Hi-Fi Speaker").tag(MenuIcon.hifi)
+                            Image(systemName: MenuIcon.speaker.rawValue).accessibilityLabel("Speaker").tag(MenuIcon.speaker)
+                            Image(systemName: MenuIcon.headphones.rawValue).accessibilityLabel("Headphones").tag(MenuIcon.headphones)
+                            Image(systemName: MenuIcon.waveform.rawValue).accessibilityLabel("Waveform").tag(MenuIcon.waveform)
+                        }
+                        .labelsHidden()
+                        .frame(width: 232, alignment: .trailing)
+                    }
+                    HStack {
+                        Text("Panel Size").fontWeight(.medium)
+                        Spacer()
+                        Picker("Panel Size", selection: $size) {
+                            Text("Compact").tag(PanelSize.compact)
+                            Text("Comfortable").tag(PanelSize.comfortable)
+                        }
+                        .labelsHidden()
+                        .frame(width: 232, alignment: .trailing)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .padding(14)
+                Divider().padding(.horizontal, 14)
                 row("Launch at Login", "Start AudioRouter when you sign in to your Mac.") {
                     Toggle("Launch at Login", isOn: Binding(get: { login.isEnabled }, set: {
                         if $0 != login.isEnabled { login.toggle() }
@@ -155,7 +198,7 @@ private struct SettingsContent: View {
                         }
                     }
                     .labelsHidden()
-                    .frame(width: 232)
+                    .frame(width: 232, alignment: .trailing)
                 }
             }
             section("Privacy") {

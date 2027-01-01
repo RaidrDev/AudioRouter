@@ -8,7 +8,8 @@ struct MenuContentView: View {
     @ObservedObject private var microphone: MicrophoneController
     @EnvironmentObject var updater: UpdaterController
     @EnvironmentObject var launchAtLogin: LaunchAtLoginController
-    @Environment(\.colorScheme) private var colorScheme
+    @AppStorage("panelTheme") private var theme = PanelTheme.system
+    @AppStorage("panelSize") private var size = PanelSize.comfortable
     @State private var showingInput = false
     @State private var isPanelVisible = false
     /// Apps listed since the panel opened. One back at 100% has nothing to remember, but its row
@@ -76,14 +77,13 @@ struct MenuContentView: View {
         }
         .padding(.horizontal, 10)
         .padding(.bottom, 10)
-        .frame(width: 460)
-        .panelSurface(dark: colorScheme == .dark)
+        .frame(width: size.width)
+        .panelSurface()
+        .background(WindowTheme(theme: theme))
         #if SCREENSHOT_MODE
         // Only set by scripts/snapshots.sh. The real background shows what's behind the
         // window, and there's nothing behind an off-screen render.
         .background(ScreenshotBackground())
-        #else
-        .background(VisualEffectView())
         #endif
     }
 
@@ -445,6 +445,7 @@ private struct AddAppMenu: View {
 /// active device right now (Core Audio exposes both regardless of activity).
 private struct OutputDeviceRow: View {
     let device: OutputDevice
+    @AppStorage("panelSize") private var size = PanelSize.comfortable
 
     @EnvironmentObject var systemAudio: SystemAudioController
     @State private var isHovering = false
@@ -453,6 +454,7 @@ private struct OutputDeviceRow: View {
     private var isMuted: Bool { systemAudio.deviceMutes[device.uid] ?? false }
 
     var body: some View {
+        let fixedVolumeWidth: CGFloat = size == .compact ? 118 : 150
         HStack(spacing: 9) {
             Button {
                 systemAudio.setDefaultDevice(device)
@@ -469,7 +471,7 @@ private struct OutputDeviceRow: View {
                         .lineLimit(1)
                         .truncationMode(.middle)
                         .minimumScaleFactor(0.85)
-                        .frame(width: systemAudio.deviceVolumes[device.uid] == nil ? 150 : 166, alignment: .leading)
+                        .frame(width: systemAudio.deviceVolumes[device.uid] == nil ? fixedVolumeWidth : 166, alignment: .leading)
                 }
                 .contentShape(Rectangle())
             }
@@ -484,17 +486,14 @@ private struct OutputDeviceRow: View {
                 MuteButton(name: device.name, isMuted: isMuted) { systemAudio.toggleMute(for: device) }
                     .disabled(systemAudio.deviceMutes[device.uid] == nil)
 
-                FlatSlider(value: Binding(get: { systemAudio.deviceVolumes[device.uid] ?? volume }, set: { systemAudio.setVolume($0, for: device) }),
-                           label: Text("Volume of \(device.name)"), range: 0...1)
+                let binding = Binding(get: { systemAudio.deviceVolumes[device.uid] ?? volume },
+                                      set: { systemAudio.setVolume($0, for: device) })
+                FlatSlider(value: binding, label: Text("Volume of \(device.name)"), range: 0...1)
                     .disabled(isMuted)
                     .opacity(isMuted ? 0.35 : 1)
 
-                Text("\(Int((volume * 100).rounded()))%")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-                    .monospacedDigit()
-                    .frame(width: 32, alignment: .trailing)
-                    .accessibilityHidden(true)
+                EditableVolume(value: binding, label: Text("Edit volume for \(device.name)"))
+                    .disabled(isMuted)
             } else {
                 Spacer(minLength: 0)
                 Text("Volume is set on the device")
@@ -504,7 +503,7 @@ private struct OutputDeviceRow: View {
             }
         }
         .padding(.horizontal, 14)
-        .padding(.vertical, 5)
+        .padding(.vertical, size == .compact ? 2 : 5)
         .background(isHovering ? Color.primary.opacity(0.05) : .clear)
         .onHover { isHovering = $0 }
     }
@@ -531,6 +530,7 @@ private struct MuteButton: View {
 }
 
 private struct AppRow: View {
+    @AppStorage("panelSize") private var size = PanelSize.comfortable
     let app: AppEntry
     let devices: [OutputDevice]
     let onRemove: () -> Void
@@ -584,13 +584,7 @@ private struct AppRow: View {
                     #endif
                     .help("The mark is 100%, the app's own volume")
 
-                Text("\(Int((preference.gain * 100).rounded()))%")
-                    .font(.system(size: 11, weight: preference.gain > 1 ? .bold : .regular))
-                    .foregroundStyle(preference.gain > 1 ? Color.primary : Color.secondary)
-                    .monospacedDigit()
-                    .frame(width: 39, height: 21)
-                    .background(preference.gain > 1 ? Color.orange.opacity(0.24) : .clear, in: Capsule())
-                    .accessibilityHidden(true)
+                EditableVolume(value: volumeBinding, label: Text("Edit volume for \(app.name)"), maximum: 200)
 
                 deviceMenu
                 if !app.isPlaying {
@@ -623,7 +617,7 @@ private struct AppRow: View {
             }
         }
         .padding(.horizontal, 14)
-        .padding(.vertical, 7)
+        .padding(.vertical, size == .compact ? 3 : 7)
         .background(isHovering ? Color.primary.opacity(0.06) : .clear)
         .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
         .padding(.horizontal, 6)
@@ -789,12 +783,7 @@ private struct SystemVolumeRow: View {
 
             FlatSlider(value: $value, label: label, range: 0...1)
 
-            Text("\(Int((value * 100).rounded()))%")
-                .font(.system(size: 11))
-                .foregroundStyle(.secondary)
-                .monospacedDigit()
-                .frame(width: 32, alignment: .trailing)
-                .accessibilityHidden(true)
+            EditableVolume(value: $value, label: Text("Edit sound effects volume"))
         }
     }
 }
@@ -805,4 +794,98 @@ private struct SystemVolumeRow: View {
         .environmentObject(UpdaterController())
         .environmentObject(LaunchAtLoginController())
         .onAppear { services.start() }
+}
+
+private struct EditableVolume: View {
+    @Binding var value: Float
+    let label: Text
+    var maximum = 100
+    @Environment(\.isEnabled) private var enabled
+    @State private var draft: VolumeEdit?
+
+    var body: some View {
+        let percent = Int((value * 100).rounded())
+        Group {
+            if let draft {
+                PercentField(initial: draft.initialText, onFinish: finish)
+                    .accessibilityLabel(label)
+            } else {
+                Button { draft = VolumeEdit(original: value) } label: {
+                    Text("\(percent)%")
+                        .font(.system(size: 11, weight: value > 1 ? .bold : .regular))
+                        .monospacedDigit()
+                        .foregroundStyle(value > 1 ? Color.primary : Color.secondary)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background(value > 1 ? Color.orange.opacity(0.24) : .clear, in: Capsule())
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(label)
+                .accessibilityValue(Text("\(percent)%"))
+            }
+        }
+        .frame(width: 39, height: 21)
+        .onChange(of: value) { draft = nil }
+        .onChange(of: enabled) { if !enabled { draft = nil } }
+    }
+
+    private func finish(_ text: String?) {
+        guard let draft else { return }
+        self.draft = nil
+        if enabled, let parsed = draft.result(text, current: value, maximum: maximum) {
+            value = parsed
+        }
+    }
+}
+
+/// Keep selection and Escape local to the field editor, including on macOS 14.
+private struct PercentField: NSViewRepresentable {
+    let initial: String
+    let onFinish: (String?) -> Void
+    @Environment(\.isPanelVisible) private var visible
+
+    func makeNSView(context: Context) -> Field {
+        let field = Field(string: initial)
+        field.controlSize = .small
+        field.font = .monospacedDigitSystemFont(ofSize: 11, weight: .regular)
+        field.alignment = .center
+        field.usesSingleLineMode = true
+        field.delegate = field
+        return field
+    }
+
+    func updateNSView(_ field: Field, context: Context) {
+        field.onFinish = onFinish
+        if !visible {
+            Task { @MainActor in field.commit() }
+        }
+    }
+
+    final class Field: NSTextField, NSTextFieldDelegate {
+        var onFinish: ((String?) -> Void)?
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            guard window != nil else { return }
+            Task { @MainActor [weak self] in
+                guard let self, window?.makeFirstResponder(self) == true else { return }
+                currentEditor()?.selectAll(nil)
+            }
+        }
+
+        func commit() {
+            onFinish?(currentEditor()?.string ?? stringValue)
+        }
+
+        func controlTextDidEndEditing(_ notification: Notification) { commit() }
+
+        func control(_ control: NSControl, textView: NSTextView, doCommandBy command: Selector) -> Bool {
+            switch command {
+            case #selector(cancelOperation(_:)): onFinish?(nil)
+            case #selector(insertNewline(_:)): commit()
+            default: return false
+            }
+            return true
+        }
+    }
 }

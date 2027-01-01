@@ -147,7 +147,16 @@ final class SystemAudioController: ObservableObject {
         }
     }
 
+    func adjustDefaultVolume(steps: Int) {
+        // Volume listeners are suspended while the panel is closed.
+        guard steps != 0, let uid = source.defaultDeviceUID(),
+              let device = devices.first(where: { $0.uid == uid }),
+              let volume = source.volume(of: device) else { return }
+        setVolume(min(1, max(0, volume + Float(steps) * 0.05)), for: device)
+    }
+
     func setVolume(_ value: Float, for device: OutputDevice) {
+        guard source.isMuted(device) != true else { return }
         deviceVolumes[device.uid] = value
         source.setVolume(value, of: device)
     }

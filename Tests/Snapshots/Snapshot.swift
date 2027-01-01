@@ -59,7 +59,10 @@ struct Snapshot {
         let services = scenario.makeServices()
         services.start()
         services.panelVisibilityChanged(true)
+        let preferences = MemoryDefaults()
+        if scenario.name == "compact" { preferences.set("compact", forKey: "panelSize") }
         let view = NSHostingView(rootView: MenuContentView(services: services, isPanelVisible: true)
+            .defaultAppStorage(preferences)
             .environment(\.snapshotHoveredApp, scenario.name == "hover" ? "com.apple.Music" : nil)
             .environmentObject(scenario.makeUpdater())
             .environmentObject(LaunchAtLoginController()))
@@ -75,6 +78,11 @@ struct Snapshot {
             press(String(localized: "Microphone"), in: view)
             window.setContentSize(view.fittingSize)
             RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+        }
+        if scenario.name == "edit" {
+            _ = accessibilityTree(of: view)
+            press(String(localized: "Edit volume for \(Scenario.speakers.name)"), in: view)
+            precondition(accessibilityTree(of: view).contains { $0.contains("AXTextField") })
         }
         let target: NSView
         if scenario.name == "settings" {
@@ -107,6 +115,12 @@ struct Snapshot {
             bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
         image.size = target.bounds.size
         target.cacheDisplay(in: target.bounds, to: image)
+        if appearance.name == .darkAqua && (scenario.name == "main" || scenario.name == "settings") {
+            checkSystemTheme(target)
+        }
+        if scenario.name == "edit" {
+            checkVolumeEditing(view, services)
+        }
         if scenario.name == "microphone", appearance.name == .darkAqua {
             checkMicrophoneUpdates(view, services.microphone)
             press(String(localized: "Output"), in: view)
@@ -128,6 +142,54 @@ struct Snapshot {
         }
         window.close()
         return image
+    }
+
+    @MainActor static func checkSystemTheme(_ target: NSView) {
+        func find(_ view: NSView) -> WindowTheme.ThemeView? {
+            if let theme = view as? WindowTheme.ThemeView { return theme }
+            for child in view.subviews {
+                if let theme = find(child) { return theme }
+            }
+            return nil
+        }
+        let theme = find(target)!
+        let window = target.window!
+        theme.theme = .light
+        precondition(window.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .aqua)
+        theme.theme = .system
+        precondition(window.appearance == nil)
+        precondition(window.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua)
+    }
+
+    @MainActor static func checkVolumeEditing(_ view: NSView, _ services: AppServices) {
+        let window = view.window!
+        func replaceSelection(_ value: String) -> NSTextView {
+            let editor = window.firstResponder as! NSTextView
+            precondition(editor.selectedRange() == NSRange(location: 0, length: editor.string.utf16.count))
+            editor.insertText(value, replacementRange: editor.selectedRange())
+            return editor
+        }
+        let device = Scenario.speakers
+        let label = String(localized: "Edit volume for \(device.name)")
+        replaceSelection("95").doCommand(by: #selector(NSResponder.cancelOperation(_:)))
+        RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+        precondition(services.systemAudio.deviceVolumes[device.uid] == 0.5)
+        press(label, in: view)
+        _ = replaceSelection("90")
+        services.systemAudio.setVolume(0.8, for: device)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+        precondition(!accessibilityTree(of: view).contains { $0.contains("AXTextField") })
+        precondition(services.systemAudio.deviceVolumes[device.uid] == 0.8)
+        press(label, in: view)
+        replaceSelection("75%").doCommand(by: #selector(NSResponder.insertNewline(_:)))
+        RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+        precondition(services.systemAudio.deviceVolumes[device.uid] == 0.75)
+        let app = services.processStore.processes.first { $0.id == "com.apple.Music" }!
+        press(String(localized: "Edit volume for \(app.name)"), in: view)
+        _ = replaceSelection("150")
+        window.makeFirstResponder(nil)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+        precondition(services.routing.preference(for: app.id).gain == 1.5)
     }
 
     /// Presses the real buttons: one applies a profile, the other opens the field for a new one.
@@ -211,6 +273,8 @@ struct Scenario {
     static var all: [Scenario] {
         [
             Scenario(name: "main"),
+            Scenario(name: "edit"),
+            Scenario(name: "compact"),
             Scenario(name: "microphone"),
             Scenario(name: "microphone-missing"),
             Scenario(name: "hover"),

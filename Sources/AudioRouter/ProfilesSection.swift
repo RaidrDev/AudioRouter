@@ -41,6 +41,10 @@ struct ProfilesSection: View {
                 .help("Save the apps' outputs and volumes, and the locked microphone, as a profile")
             }
 
+            if !profiles.canSave(apps) {
+                notice("Add an app or pin a microphone to save a profile")
+            }
+
             if !profiles.profiles.isEmpty {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 130), spacing: 6)], alignment: .leading, spacing: 6) {
                     ForEach(profiles.profiles) { profile in

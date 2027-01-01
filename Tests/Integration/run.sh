@@ -44,7 +44,7 @@ make_app TonePlayer dev.raidr.audiorouter.toneplayer Tests/Integration/TonePlaye
 make_app TonePlayer2 dev.raidr.audiorouter.toneplayer2 Tests/Integration/TonePlayer.swift
 # Keep the excluded sources in sync with the routing filter in .github/workflows/ci.yml.
 make_app RouteCheck dev.raidr.audiorouter.routecheck Tests/Integration/RouteCheck.swift \
-  $(ls Sources/AudioRouter/*.swift | grep -vE '/(AudioRouterApp|UpdaterController|MenuContentView|LevelMeter|PanelSupport|SettingsWindow|ProfilesSection|FlatSlider|VisualEffectView)\.swift$')
+  $(ls Sources/AudioRouter/*.swift | grep -vE '/(AudioRouterApp|UpdaterController|MenuContentView|LevelMeter|PanelSupport|PanelPreferences|SettingsWindow|ProfilesSection|FlatSlider|VisualEffectView)\.swift$')
 
 echo "==> Granting audio permissions to the test apps in this VM"
 # The loopback devices have inputs, so macOS asks for the microphone even for an app that only

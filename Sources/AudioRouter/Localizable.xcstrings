@@ -124,6 +124,16 @@
         }
       }
     },
+    "Add an app or pin a microphone to save a profile" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Añade una app o fija un micrófono para guardar un perfil"
+          }
+        }
+      }
+    },
     "Allow AudioRouter to route sound from individual apps." : {
       "localizations" : {
         "es" : {
@@ -294,6 +304,26 @@
         }
       }
     },
+    "Comfortable" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cómodo"
+          }
+        }
+      }
+    },
+    "Compact" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compacto"
+          }
+        }
+      }
+    },
     "Continue…" : {
       "localizations" : {
         "es" : {
@@ -360,6 +390,16 @@
         }
       }
     },
+    "Dark" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oscuro"
+          }
+        }
+      }
+    },
     "Delete" : {
       "localizations" : {
         "es" : {
@@ -386,6 +426,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Eliminar…"
+          }
+        }
+      }
+    },
+    "Edit sound effects volume" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Editar volumen de los efectos de sonido"
+          }
+        }
+      }
+    },
+    "Edit volume for %@" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Editar volumen de %@"
           }
         }
       }
@@ -420,6 +480,26 @@
         }
       }
     },
+    "Headphones" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auriculares"
+          }
+        }
+      }
+    },
+    "Hi-Fi Speaker" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Altavoz de alta fidelidad"
+          }
+        }
+      }
+    },
     "It's turned off, so apps keep playing on their usual output. Turn on AudioRouter under “System Audio Recording Only”." : {
       "localizations" : {
         "es" : {
@@ -446,6 +526,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No cambiarlo"
+          }
+        }
+      }
+    },
+    "Light" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Claro"
           }
         }
       }
@@ -536,6 +626,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Gestionar perfiles"
+          }
+        }
+      }
+    },
+    "Menu Bar Icon" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Icono de la barra de menús"
           }
         }
       }
@@ -726,6 +826,16 @@
         }
       }
     },
+    "Panel Size" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tamaño del panel"
+          }
+        }
+      }
+    },
     "Play on %@" : {
       "localizations" : {
         "es" : {
@@ -896,6 +1006,16 @@
         }
       }
     },
+    "Speaker" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Altavoz"
+          }
+        }
+      }
+    },
     "Start AudioRouter when you sign in to your Mac." : {
       "localizations" : {
         "es" : {
@@ -932,6 +1052,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cambiando a %@…"
+          }
+        }
+      }
+    },
+    "System" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sistema"
           }
         }
       }
@@ -992,6 +1122,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "La marca es el 100 %, el volumen propio de la app"
+          }
+        }
+      }
+    },
+    "Theme" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tema"
           }
         }
       }
@@ -1152,6 +1292,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Esperando sonido de %@…"
+          }
+        }
+      }
+    },
+    "Waveform" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Onda sonora"
           }
         }
       }

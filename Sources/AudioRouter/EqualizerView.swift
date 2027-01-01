@@ -47,6 +47,10 @@ private extension EqualizerSettings {
 private struct EqualizerEditor: View {
     let appName: String
     @Binding var equalizer: EqualizerSettings
+    /// A flat equalizer isn't worth saving, so here is where it stays on until a band moves.
+    @State private var isOnWhileFlat = false
+
+    private var isOn: Bool { equalizer.isEnabled || equalizer.isFlat && isOnWhileFlat }
 
     private static let bandWidth: CGFloat = 30
     private static let trackHeight: CGFloat = 116
@@ -63,7 +67,7 @@ private struct EqualizerEditor: View {
                         .truncationMode(.middle)
                 }
                 Spacer(minLength: 0)
-                Toggle("Equalizer", isOn: $equalizer.isEnabled)
+                Toggle("Equalizer", isOn: Binding(get: { isOn }, set: turn))
                     .toggleStyle(.switch)
                     .labelsHidden()
                     .controlSize(.small)
@@ -78,18 +82,21 @@ private struct EqualizerEditor: View {
                 scale
                 ForEach(EqualizerSettings.frequencies.indices, id: \.self, content: band)
             }
-            .opacity(equalizer.isEnabled ? 1 : 0.5)
+            .opacity(isOn ? 1 : 0.5)
 
             HStack {
                 Text("Moving a band turns the equalizer on.")
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
-                    .opacity(equalizer.isEnabled ? 0 : 1)
-                    .accessibilityHidden(equalizer.isEnabled)
+                    .opacity(isOn ? 0 : 1)
+                    .accessibilityHidden(isOn)
                 Spacer(minLength: 0)
-                Button("Reset") { equalizer = EqualizerSettings() }
+                Button("Reset") {
+                    isOnWhileFlat = false
+                    equalizer = EqualizerSettings()
+                }
                     .controlSize(.small)
-                    .disabled(equalizer == EqualizerSettings())
+                    .disabled(equalizer.isFlat && !isOn)
                     .help("Put every band back at 0 dB and turn the equalizer off")
             }
         }
@@ -97,9 +104,17 @@ private struct EqualizerEditor: View {
         .fixedSize(horizontal: true, vertical: true)
     }
 
+    private func turn(_ on: Bool) {
+        isOnWhileFlat = on
+        equalizer.isEnabled = on
+    }
+
     private func button(for preset: EqualizerPreset) -> some View {
-        let isSelected = equalizer.isEnabled && equalizer.preset == preset
-        return Button { equalizer = EqualizerSettings(preset) } label: {
+        let isSelected = isOn && equalizer.preset == preset
+        return Button {
+            isOnWhileFlat = true
+            equalizer = EqualizerSettings(preset)
+        } label: {
             Text(preset.name)
                 .font(.system(size: 11.5, weight: isSelected ? .semibold : .regular))
                 .lineLimit(1)
@@ -143,8 +158,10 @@ private struct EqualizerEditor: View {
                 .foregroundStyle(gain == 0 ? Color.secondary : Color.primary)
                 .frame(height: 13)
                 .accessibilityHidden(true)
-            BandSlider(gain: Binding(get: { equalizer.gains[band] }, set: { equalizer.setGain($0, band: band) }),
-                       name: Self.spokenName(band))
+            BandSlider(gain: Binding(get: { equalizer.gains[band] }, set: {
+                isOnWhileFlat = true
+                equalizer.setGain($0, band: band)
+            }), name: Self.spokenName(band))
                 .frame(height: Self.trackHeight)
             Text(verbatim: Self.shortName(band))
                 .foregroundStyle(.secondary)
@@ -178,12 +195,12 @@ struct BandSlider: View {
     private static let range = EqualizerSettings.range
     private static let knob = CGSize(width: 16, height: 11)
     @FocusState private var isFocused: Bool
+    /// Where the current drag took the knob. Kept with its start in case the end of the last one never came.
+    @State private var grab: (start: CGPoint, offset: CGFloat)?
 
     var body: some View {
         GeometryReader { geo in
-            // The knob stays inside the track, so its centre covers a bit less.
-            let travel = max(1, geo.size.height - Self.knob.height)
-            let y = travel * CGFloat((Self.range.upperBound - gain) / (Self.range.upperBound - Self.range.lowerBound)) + Self.knob.height / 2
+            let y = Self.knobCenter(for: gain, height: geo.size.height)
             let middle = geo.size.height / 2
 
             ZStack(alignment: .top) {
@@ -203,8 +220,15 @@ struct BandSlider: View {
             .frame(maxWidth: .infinity)
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance: 0).onChanged { drag in
-                set(Self.gain(at: (drag.location.y - Self.knob.height / 2) / travel))
-            })
+                let offset: CGFloat
+                if let grab, grab.start == drag.startLocation {
+                    offset = grab.offset
+                } else {
+                    offset = Self.grabOffset(at: drag.startLocation.y, gain: gain, height: geo.size.height)
+                    grab = (drag.startLocation, offset)
+                }
+                set(Self.gain(at: drag.location.y - offset, height: geo.size.height))
+            }.onEnded { _ in grab = nil })
         }
         .overlay {
             BandWheel { delta in set(gain + delta) }.accessibilityHidden(true)
@@ -221,7 +245,7 @@ struct BandSlider: View {
         }
         .help(Text(verbatim: "\(name): \(Self.text(gain)) dB"))
         .accessibilityRepresentation {
-            Slider(value: Binding(get: { gain }, set: set), in: Self.range, step: 1) { Text(verbatim: name) }
+            Slider(value: Binding(get: { gain }, set: set), in: Self.range, step: Self.step) { Text(verbatim: name) }
                 .accessibilityValue(Text(verbatim: "\(Self.text(gain)) dB"))
         }
     }
@@ -230,6 +254,22 @@ struct BandSlider: View {
         let new = Self.rounded(new)
         if new != gain { gain = new }
     }
+
+    /// The knob stays inside the track, so its centre covers a bit less.
+    private static func travel(_ height: CGFloat) -> CGFloat { max(1, height - knob.height) }
+
+    static func knobCenter(for gain: Float, height: CGFloat) -> CGFloat {
+        travel(height) * CGFloat((range.upperBound - gain) / (range.upperBound - range.lowerBound)) + knob.height / 2
+    }
+
+    /// How far from its centre the knob was taken, so that it doesn't jump to the pointer.
+    /// Anywhere else on the track it does go there.
+    static func grabOffset(at y: CGFloat, gain: Float, height: CGFloat) -> CGFloat {
+        let offset = y - knobCenter(for: gain, height: height)
+        return abs(offset) <= knob.height / 2 ? offset : 0
+    }
+
+    static func gain(at y: CGFloat, height: CGFloat) -> Float { gain(at: (y - knob.height / 2) / travel(height)) }
 
     /// From 0 at the top to 1 at the bottom.
     static func gain(at fraction: CGFloat) -> Float {

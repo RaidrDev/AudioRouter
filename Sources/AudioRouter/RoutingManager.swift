@@ -559,8 +559,9 @@ final class RoutingManager: ObservableObject {
         let leaving = Set(routes.filter { wanted[$0.key] == nil && $0.value.isForDevice && movingApps.contains($0.key) }.keys)
         // An app back at 100% and without equalizer where macOS plays it doesn't need a route, but
         // dropping it in the middle of a sound would be heard, e.g. every time the slider goes past 100%.
+        // It makes no difference if it's only there because the device chosen for it isn't connected.
         if canCapture {
-            for (id, active) in routes where wanted[id] == nil && preferences[id]?.deviceUID == nil && !leaving.contains(id) {
+            for (id, active) in routes where wanted[id] == nil && !leaving.contains(id) {
                 // A device can't go past 100%, so its routes only wait for the end of the drag.
                 if active.isForDevice, scheduler.now >= lastDeviceGainChange + Self.dragPause { continue }
                 guard let device = active.isForDevice ? ownDevice(of: id) : homeDevice(of: id), active.signature.device == device,

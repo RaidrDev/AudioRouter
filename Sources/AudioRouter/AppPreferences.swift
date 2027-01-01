@@ -18,7 +18,7 @@ struct AppPreference: Codable, Equatable {
     /// Whether AudioRouter has to touch this app's sound at all.
     var needsRoute: Bool { deviceUID != nil || gain != 1 || equalizer.isActive }
     /// Nothing worth remembering.
-    var isDefault: Bool { deviceUID == nil && volume == 1 && !isMuted && !isPinned && equalizer == EqualizerSettings() }
+    var isDefault: Bool { deviceUID == nil && volume == 1 && !isMuted && !isPinned && equalizer.isFlat }
 }
 
 extension AppPreference {

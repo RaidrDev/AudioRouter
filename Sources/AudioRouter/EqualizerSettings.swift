@@ -18,6 +18,8 @@ struct EqualizerSettings: Codable, Equatable {
     var isActive: Bool { isEnabled && !isFlat }
     /// What has to be heard right now.
     var activeGains: [Float] { isEnabled ? gains : Self.flat }
+    /// On or off is the same thing while every band is at 0 dB.
+    func matches(_ other: EqualizerSettings) -> Bool { gains == other.gains && (isFlat || isEnabled == other.isEnabled) }
     /// Read from the bands, so moving one away from a preset and back finds it again.
     var preset: EqualizerPreset? { EqualizerPreset.allCases.first { $0.gains == gains } }
 

@@ -102,7 +102,7 @@ final class ProfileController: ObservableObject {
         matchesMicrophone(profile) && profile.apps.allSatisfy { id, saved in
             let current = routing.preference(for: id)
             return current.deviceUID == saved.deviceUID && current.volume == saved.volume && current.isMuted == saved.isMuted
-                && (profile.includesEqualizer != true || current.equalizer == saved.equalizer)
+                && (profile.includesEqualizer != true || current.equalizer.matches(saved.equalizer))
         }
     }
 

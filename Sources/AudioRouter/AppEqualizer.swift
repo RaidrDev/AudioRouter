@@ -153,7 +153,7 @@ final class AppEqualizer: @unchecked Sendable {
     }
 
     /// After the sound stops, what's left in the filters shrinks towards zero without getting there,
-    /// and some processors are very slow with numbers that small.
+    /// and some processors are very slow with numbers that small. Either side can be the quiet one.
     func endBuffer() {
         for band in 0..<Self.bandCount {
             Self.settle(current.memory + band)
@@ -162,8 +162,8 @@ final class AppEqualizer: @unchecked Sendable {
     }
 
     private static func settle(_ memory: UnsafeMutablePointer<Memory>) {
-        let sum = abs(memory.pointee.l1) + abs(memory.pointee.l2) + abs(memory.pointee.r1) + abs(memory.pointee.r2)
-        if sum < 1e-15 { memory.pointee = Memory() }
+        if abs(memory.pointee.l1) + abs(memory.pointee.l2) < 1e-15 { (memory.pointee.l1, memory.pointee.l2) = (0, 0) }
+        if abs(memory.pointee.r1) + abs(memory.pointee.r2) < 1e-15 { (memory.pointee.r1, memory.pointee.r2) = (0, 0) }
     }
 
     private func forget() {

@@ -168,6 +168,31 @@ final class EqualizerFilterTests: XCTestCase {
         XCTAssertTrue(output.suffix(4800).allSatisfy { $0 == 0 })
     }
 
+    /// With one side silent, the other one's sound must not keep the remains of the silent one alive.
+    func testRingingEndsInRealSilenceOnEachSide() {
+        for silentLeft in [true, false] {
+            let equalizer = AppEqualizer(sampleRate: rate), sound = tone(100, level: 0.5)
+            equalizer.gains = gains([0: 12, 1: 12])
+            var silent: [Float] = [], loud: [Float] = []
+            for buffer in 0..<Int(3 * rate) / frames {
+                XCTAssertTrue(equalizer.beginBuffer(fades: false))
+                for frame in buffer * frames..<(buffer + 1) * frames {
+                    let fading: Float = frame < 4800 ? 0.5 : 0
+                    var left = silentLeft ? fading : sound(frame), right = silentLeft ? sound(frame) : fading
+                    equalizer.process(&left, &right)
+                    silent.append(silentLeft ? left : right)
+                    loud.append(silentLeft ? right : left)
+                }
+                equalizer.endBuffer()
+            }
+            XCTAssertGreaterThan(silent[4800..<9600].map(abs).max()!, 0.01, "it rings for a while")
+            // Forgotten at 1e-15, it never gets to the numbers that are slow to work with.
+            XCTAssertFalse(silent.contains { $0 != 0 && abs($0) < 1e-25 }, "silent left: \(silentLeft)")
+            XCTAssertTrue(silent.suffix(4800).allSatisfy { $0 == 0 })
+            XCTAssertGreaterThan(loud.suffix(4800).max()!, 0.5)
+        }
+    }
+
     // MARK: Doing nothing
 
     func testFlatIsNeverProcessed() {
@@ -390,6 +415,23 @@ final class EqualizerRoutingTests: XCTestCase {
         XCTAssertEqual(steps.add(-0.1, precise: false), -1)
     }
 
+    func testTakingTheKnobDoesNotMoveIt() {
+        let height: CGFloat = 116
+        for gain in stride(from: Float(-12), through: 12, by: 0.5) {
+            let center = BandSlider.knobCenter(for: gain, height: height)
+            for press in stride(from: center - 5, through: center + 5, by: 1) {
+                let offset = BandSlider.grabOffset(at: press, gain: gain, height: height)
+                XCTAssertEqual(BandSlider.gain(at: press - offset, height: height), gain)
+                // From there it follows the pointer: 105 points for 24 dB.
+                XCTAssertEqual(BandSlider.gain(at: press + 17.5 - offset, height: height), max(-12, gain - 4))
+            }
+        }
+        // Away from the knob, the track takes it to the pointer.
+        let offset = BandSlider.grabOffset(at: 23, gain: 0, height: height)
+        XCTAssertEqual(offset, 0)
+        XCTAssertEqual(BandSlider.gain(at: 23 - offset, height: height), 8)
+    }
+
     // MARK: Routes
 
     func testOnlyAnEqualizerThatDoesSomethingNeedsARoute() {
@@ -424,6 +466,41 @@ final class EqualizerRoutingTests: XCTestCase {
         setPlaying(true)
         XCTAssertEqual(routes.count, 1, "macOS plays it by itself again")
         XCTAssertNil(routing.preferences["music"])
+    }
+
+    /// The same while it's on the system's output because its own device isn't connected.
+    func testTurningItOffWithItsDeviceMissingAlsoWaitsForThePause() {
+        let missing = AppPreference(deviceUID: "headphones", deviceName: "Headphones", equalizer: bass)
+        devices.list = [.speakers]
+        store.save(["music": missing])
+        launch()
+        scheduler.advance(by: RoutingManager.reconnectGrace + 0.5)
+        XCTAssertEqual(live.map(\.device), [.speakers])
+        let made = routes.count
+        var passingZero = EqualizerSettings()
+        passingZero.setGain(0, band: 0)
+        for flat in [EqualizerSettings(isEnabled: false, gains: bass.gains), EqualizerSettings(.flat), passingZero] {
+            routing.setEqualizer(bass, for: "music")
+            routing.setEqualizer(flat, for: "music")
+            XCTAssertEqual(live.count, 1, "letting go of it in the middle of a sound would be heard")
+            XCTAssertEqual(live.first?.equalizerGains, EqualizerSettings.flat)
+            XCTAssertEqual(live.first?.gain, 1)
+            XCTAssertEqual(routing.states["music"], .deviceMissing(name: "Headphones", substitute: .systemDefault))
+        }
+        // Its volume goes through the same place.
+        routing.setVolume(0.5, for: "music")
+        routing.setVolume(1, for: "music")
+        XCTAssertEqual(live.map(\.gain), [1])
+        XCTAssertEqual(routes.count, made, "always the same route")
+        setPlaying(false)
+        XCTAssertTrue(live.isEmpty)
+        setPlaying(true)
+        XCTAssertEqual(routes.count, made, "macOS plays it by itself again")
+        // Back with its device, it goes there.
+        devices.list = [.speakers, .headphones]
+        devices.deviceChanges.fire()
+        scheduler.advance(by: 5)
+        XCTAssertEqual(live.map(\.device), [.headphones])
     }
 
     func testChangingBandsKeepsTheRouteAndTheRest() {
@@ -531,6 +608,29 @@ final class EqualizerRoutingTests: XCTestCase {
         routing.setEqualizer(bass, for: "music")
         XCTAssertEqual(permission.requests, 1)
         XCTAssertEqual(live.count, 1)
+    }
+
+    /// On with every band at 0 dB sounds the same as off, so there's nothing to remember.
+    func testOnButFlatIsNotAChange() {
+        launch()
+        routing.setEqualizer(EqualizerSettings(.flat), for: "music")
+        XCTAssertNil(routing.preferences["music"])
+        XCTAssertNil(store.load()["music"])
+        // The bands kept while it's off are.
+        routing.setEqualizer(EqualizerSettings(isEnabled: false, gains: bass.gains), for: "music")
+        XCTAssertNotNil(store.load()["music"])
+        routing.setEqualizer(EqualizerSettings(), for: "music")
+
+        let entry = AppEntry(id: "music", name: "music", bundleURL: nil, isPlaying: true)
+        routing.setVolume(0.5, for: "music")
+        services.profiles.saveCurrent(as: "Quiet", apps: [entry])
+        routing.setEqualizer(EqualizerSettings(.flat), for: "music")
+        XCTAssertEqual(services.profiles.active?.name, "Quiet")
+        routing.setEqualizer(bass, for: "music")
+        XCTAssertNil(services.profiles.active)
+        services.profiles.saveCurrent(as: "Bass", apps: [entry])
+        routing.setEqualizer(EqualizerSettings(isEnabled: false, gains: bass.gains), for: "music")
+        XCTAssertNil(services.profiles.active, "on or off matters once there are bands")
     }
 
     func testProfilesBringItBack() {

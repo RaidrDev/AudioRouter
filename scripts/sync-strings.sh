@@ -10,7 +10,17 @@ rm -rf "$DERIVED"
 mkdir -p build
 xcodegen generate --quiet
 xcodebuild build -project AudioRouter.xcodeproj -scheme AudioRouter -configuration Debug -derivedDataPath "$DERIVED" \
-  CODE_SIGNING_ALLOWED=NO ONLY_ACTIVE_ARCH=YES > build/strings.log 2>&1 || { grep error: build/strings.log; exit 1; }
+  CODE_SIGNING_ALLOWED=NO ONLY_ACTIVE_ARCH=YES > build/strings.log 2>&1 || {
+  status=$?
+  # A crash or a tool that gives up leaves no "error:" line, so show how the log ends too.
+  {
+    echo "The build failed (exit $status)."
+    grep error: build/strings.log || true
+    echo "--- End of build/strings.log"
+    tail -n 60 build/strings.log
+  } >&2
+  exit 1
+}
 
 SYNCED="$(mktemp -d)/Localizable.xcstrings"
 cp "$CATALOG" "$SYNCED"
